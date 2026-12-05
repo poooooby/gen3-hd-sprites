@@ -111,7 +111,22 @@ by `GameVersion.generation()` (`Engine.adapters`, filled in `main.lua`):
   (the intro's `drawBallRow` calls, which come before the animation, are held until the seam).
   With the EXTENDED HUD (`battle:extendedHUD()`: the HUD in window space) a WIDE battle is
   drawn the game's way, as is a battle another mod draws over a world of its own (Terrarium's
-  arena: `renderer.worldOverride` set for the frame). The field
+  arena: `renderer.worldOverride` set for the frame). So is every Gen 1 battle while Facets runs
+  (`Gen1.facets(Engine)`: `Engine.modRunning("facets")`, main.lua's `mod:find`, kept once true;
+  `stats.gen1Facets` counts the frames): its BATTLE BG clears the battle's sheet in `drawHUDs`
+  and lays its scene under `drawZonePass`'s picture, which the split draw broke (no Pokemon over
+  a scene; under Fill Screen its blurred borders round the battle and the enemy HUD cut). Facets
+  takes the lead there, and BATTLE BG WORLD is the game's. (A mod's `package.loaded` is not the
+  engine's and holds no other mod's modules: ask `mod:find`.) **BATTLE BG WORLD:** the engine's
+  `BattleState:bgMode()` "world" makes the battle see-through (`isOpaque` false), so the map is
+  drawn and dimmed under it (`Game.worldBgBattleDim`, `Game.drawBaseInStack`); under a filled
+  battle that broke its picture (with a SHADER FX preset such as retro-v3, the HUD's top rows
+  ran up the screen and the UI showed twice). While WoobleView fills the battle
+  (`Gen1.fillsBattle`: the battle pass, Battle Fit and Fill Screen on) the adapter's `bgMode`
+  answers "world" as "white" (`stats.gen1WorldBg` counts it), not for an arena, Facets or WIDE's
+  EXTENDED HUD (asked with `inBg` set, so `extendedHUD`'s own `bgMode` call gets the player's
+  setting); each battle draw puts `isOpaque` back in step (`opaqueInStep`), so Fill Screen
+  toggled mid-battle follows at once. BLACK and WHITE are untouched. The field
   pass is the shared one (`Renderer:beginWorldPass`, which `OverworldController` calls). A sprite
   mod should tag only what it draws in true colour: in the palette modes the world canvas is
   coloured zone by zone after it is drawn, which a window-resolution draw never reaches (Vivid

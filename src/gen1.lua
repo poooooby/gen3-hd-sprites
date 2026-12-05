@@ -29,6 +29,17 @@
 --                          the seam, so they stay with the UI. With the EXTENDED HUD (its HUD
 --                          drawn in window space) the battle is drawn the game's usual way.
 --
+--   BattleState:bgMode     BATTLE BG (the engine's option: WHITE, BLACK or WORLD), what fills the
+--                          screen round the 160x144 battle. WORLD leaves the battle see-through
+--                          (isOpaque false), so the map is drawn under it and dimmed; with Fill
+--                          Screen the battle is the whole screen, there is nothing round it, and
+--                          the map drawn and dimmed under the filled battle broke its picture
+--                          (with a SHADER FX preset, its top rows ran up the screen). So while
+--                          WoobleView fills the battle (Gen1.fillsBattle) a WORLD battle is
+--                          answered WHITE, and each battle draw puts isOpaque back in step (a
+--                          Fill Screen turned on or off mid-battle). Not for a battle WoobleView
+--                          leaves to the game (another mod's arena, Facets, WIDE's EXTENDED HUD).
+--
 --   DexEntryMenu.draw, SummaryMenu.draw   the Pokedex entry and the summary (the status screen):
 --                          a dex pass (src/engine.lua's wrapDex), so a sprite mod's tagged pic is
 --                          drawn at window resolution; with Fill Screen they are screen passes
@@ -39,7 +50,11 @@
 -- A battle another mod draws over a world of its own (Terrarium's 3D arena: its
 -- BattleState:draw sets the Renderer's world override before the game's draw runs) is drawn the
 -- game's usual way, as is any battle whose drawClassic another mod replaced before this one was
--- loaded (it is called through, not around).
+-- loaded (it is called through, not around). So is every battle while Facets runs its Game Boy
+-- parts (Gen1.facets): its BATTLE BG clears the battle's sheet in drawHUDs and lays its scene
+-- under drawZonePass's picture, which the split draw (the HUDs on a canvas of their own) broke
+-- (no Pokemon over a scene, its borders round a filled battle). Facets takes the lead: its
+-- scenes, boxes and borders round the game's own screen. BATTLE BG WORLD is then the game's too.
 
 local Gen1 = {}
 
@@ -92,6 +107,22 @@ local function noop() end
 
 --- Check the Gen 1 seams (raises when one is missing, before anything is wrapped) and return
 --- the function that wraps them, which src/engine.lua calls once its own seams are in place.
+--- Does WoobleView fill this frame's battle (the battle pass on, Battle Fit and Fill Screen)?
+function Gen1.fillsBattle(hd)
+  return (hd.enabled.battle and hd.fit.enabled and hd.fit.fill) and true or false
+end
+
+--- Is Facets running (enabled for this game; in Red, Blue and Yellow its Game Boy parts: BATTLE
+--- BG, BATTLE UI, its windows)? It takes the lead in their battles (see the header). Asked of
+--- Engine.modRunning (main.lua) each battle frame until it answers yes, then kept (its wraps
+--- stay in place once it has started).
+local facetsOn = false
+function Gen1.facets(Engine)
+  if facetsOn then return true end
+  facetsOn = type(Engine.modRunning) == "function" and Engine.modRunning("facets") == true
+  return facetsOn
+end
+
 function Gen1.prepare(Engine, hd)
   local need, ours = Engine.need, Engine.ours
   local BattleState = require("src.battle.BattleState")
@@ -100,6 +131,8 @@ function Gen1.prepare(Engine, hd)
   need(BattleState, "drawTextArea")
   need(BattleState, "drawZonePass")
   need(BattleState, "colorMode")
+  -- BATTLE BG (optional: without it the engine has no WORLD battle to overrule)
+  local bgMode = type(BattleState.bgMode) == "function" and BattleState.bgMode or nil
   local okT, Timing = pcall(require, "src.core.Timing")
   if not okT then Timing = nil end
   -- the WIDE layout (optional: without it a WIDE battle is drawn the game's usual way)
@@ -257,6 +290,19 @@ function Gen1.prepare(Engine, hd)
     local renderer = game and game.renderer
     return renderer ~= nil and renderer.worldOverride ~= nil
   end
+  -- a battle left to the game: another mod's arena, or Facets in the lead (see the header);
+  -- counted by which
+  local function leftToGame(battle)
+    if Gen1.facets(Engine) then
+      hd.stats.gen1Facets = (hd.stats.gen1Facets or 0) + 1
+      return true
+    end
+    if arena(battle) then
+      hd.stats.gen1Arena = (hd.stats.gen1Arena or 0) + 1
+      return true
+    end
+    return false
+  end
 
   --- Is this frame a whole screen of its own (see the header)? Read off the state stack the
   --- way Game:draw reads it.
@@ -286,6 +332,29 @@ function Gen1.prepare(Engine, hd)
   -- the phases that wait for the player (src/battle/BattleState.lua); any other is a turn
   -- playing, and Battle Fit only pulls out meanwhile (hd.setTurn)
   local WAITING = { menu = true, moveSelect = true, mimicSelect = true }
+
+  -- BATTLE BG's WORLD answered WHITE while WoobleView fills the battle (see the header). inBg:
+  -- the battle's own extendedHUD asks bgMode again, and is answered the player's setting
+  local inBg = false
+  local function worldBg(battle, ...)
+    local mode = bgMode(battle, ...)
+    if mode ~= "world" or inBg or not Gen1.fillsBattle(hd) or Gen1.facets(Engine) then return mode end
+    inBg = true
+    local okA, onArena = pcall(arena, battle)
+    local okE, extended = true, false
+    if type(battle.extendedHUD) == "function" then okE, extended = pcall(battle.extendedHUD, battle) end
+    inBg = false
+    if not okA or onArena or not okE or extended then return mode end
+    hd.stats.gen1WorldBg = (hd.stats.gen1WorldBg or 0) + 1
+    return "white"
+  end
+  -- the battle's opacity, as the game sets it from bgMode when it starts (enter)
+  local function opaqueInStep(battle)
+    if bgMode and type(battle) == "table" and type(battle.isOpaque) == "boolean" then
+      local ok, mode = pcall(battle.bgMode, battle)
+      if ok and type(mode) == "string" then battle.isOpaque = mode ~= "world" end
+    end
+  end
   local function noteTurn(battle)
     if not (hd.setTurn and type(battle) == "table") then return end
     -- (a move's animation counts wherever it plays: animPlaying)
@@ -303,8 +372,10 @@ function Gen1.prepare(Engine, hd)
     end
     if wideDraw and not ours[wideDraw] then
       WideBattle.draw = function(battle, ...)
+        opaqueInStep(battle)
+        if leftToGame(battle) then return wideDraw(battle, ...) end
         local okE, extended = pcall(battle.extendedHUD, battle)
-        if arena(battle) or (okE and extended) or not okE then
+        if (okE and extended) or not okE then
           hd.stats.gen1WideSkipped = (hd.stats.gen1WideSkipped or 0) + 1
           return wideDraw(battle, ...)
         end
@@ -323,10 +394,8 @@ function Gen1.prepare(Engine, hd)
     end
     if not ours[drawClassic] then
       BattleState.drawClassic = function(self, ...)
-        if arena(self) then
-          hd.stats.gen1Arena = (hd.stats.gen1Arena or 0) + 1
-          return drawClassic(self, ...)
-        end
+        opaqueInStep(self)
+        if leftToGame(self) then return drawClassic(self, ...) end
         hd.useLayout("gen1_og")
         noteTurn(self)
         local okP, errP = pcall(hd.beginPass, "battle", love.graphics.getCanvas())
@@ -344,6 +413,10 @@ function Gen1.prepare(Engine, hd)
         end
       end
       ours[BattleState.drawClassic] = true
+    end
+    if bgMode and not ours[BattleState.bgMode] then
+      BattleState.bgMode = worldBg
+      ours[BattleState.bgMode] = true
     end
     hd.fit.available = true
   end

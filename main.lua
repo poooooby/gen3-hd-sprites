@@ -39,6 +39,12 @@ return function(mod)
   Engine.adapters[1] = loadSibling(mod, "src/gen1.lua")
   Engine.adapters[2] = loadSibling(mod, "src/gen2.lua")
   Engine.adapters[3] = loadSibling(mod, "src/gen3.lua")
+  -- is another mod running (enabled for this game and started)? Through the engine's mod:find: a
+  -- mod's package.loaded is not the engine's, and holds no other mod's modules
+  Engine.modRunning = function(id)
+    local ok, found = pcall(function() return mod:find(id) end)
+    return ok and found ~= nil
+  end
   -- optional: without it the player's pad is the game's own (cut at the text box)
   Engine.Pads = loadSibling(mod, "src/pads.lua")
   Engine.Bar = loadSibling(mod, "src/bar.lua")

@@ -31,6 +31,14 @@ screen, which gives the Pokémon more room. In a double battle they leave room a
 WoobleDex's stat chips beside them. Gold, Silver and Crystal keep the game's own framed
 screen.
 
+In Red, Blue and Yellow, a filled battle is the whole screen, so the game's **BATTLE BG** option
+has nothing around the battle to colour: with it on WORLD, battles still fill the screen with
+their own field, and the map shows round the battle again when Fill Screen is off.
+
+With [Facets](https://github.com/ElvieBlooms/facets) in Red, Blue and Yellow, Facets takes the
+lead in battles: they keep the game's own screen, with Facets' battle scenes, boxes and borders
+round it, and WoobleView doesn't fit or fill them. Everywhere else WoobleView works as usual.
+
 With [OmniUI](https://github.com/1Jamie/omni_ui)'s modern UI on, the battles, menus and other
 screens it redraws are left to it: there WoobleView doesn't fit, fill or move anything, and 3D
 battles show the classic battle. Turn OmniUI's MODERN HIGH-RES UI off and WoobleView takes them
