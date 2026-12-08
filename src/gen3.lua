@@ -417,6 +417,19 @@ function Gen3.wrapFit(Engine, hd)
       }
       -- (the spot handed to battlerSpriteCenter, kept: it reads it there and then)
       local spotArg = {}
+      -- the species whose picture the battle draws for a battler: its own for the battle (a form it
+      -- took in battle, WoobleDex's School Wishiwashi or Blade Aegislash, is the battler's, while
+      -- its party Pokemon stays the base; the picture still held for a change not yet shown is
+      -- the display's stand-in), as the engine's own draw reads it. A transformed one: as before
+      local function shownSpecies(key, battler, mon)
+        local shown = battler
+        if okAnim and type(Anim.shownBattler) == "function" then
+          local okS, s = pcall(Anim.shownBattler, key, battler)
+          if okS and type(s) == "table" then shown = s end
+        end
+        local sp = type(shown) == "table" and not shown.expTransform and not shown.transformed and tonumber(shown.species)
+        return sp or Pokemon.speciesOf(mon)
+      end
       Engine.prefit = function()
         local B = BattleMod
         local st = B and B._st
@@ -440,7 +453,7 @@ function Gen3.wrapFit(Engine, hd)
               inBattle = type(pres) == "table" and pres.visible ~= false
             end
             if h and mon and not (st.absent and st.absent[id]) and inBattle then
-              local sp = Pokemon.speciesOf(mon)
+              local sp = shownSpecies(id, battler, mon)
               if sp then
                 local picSp, shiny, personality = Ui.picArgs(battler, sp)
                 local entry
@@ -467,7 +480,7 @@ function Gen3.wrapFit(Engine, hd)
         for side, spot in pairs(spots) do
           local battler = st[side]
           local mon = battler and battler.mon
-          local sp = mon and Pokemon.speciesOf and Pokemon.speciesOf(mon)
+          local sp = mon and Pokemon.speciesOf and shownSpecies(side, battler, mon)
           local pres = okAnim and type(Anim._present) == "table" and rawget(Anim._present, side == "player" and 0 or 1)
           local out = not (type(pres) == "table" and pres.visible == false)
           if sp then
