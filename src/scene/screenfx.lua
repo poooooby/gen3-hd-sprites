@@ -15,7 +15,8 @@
 -- in LOVE; the taps sample a copy of the world at their screen's size (each tap is a 2x2 average
 -- of their pixels, half a pixel off either way); the zoom blur is about the camera's target where
 -- it lands on the canvas; the lines and the vignette stop on the text box's line, or run to the
--- canvas's foot when the world shows beside the text box (as theirs does round the HD box).
+-- canvas's foot when the world shows beside the text box (as theirs does round the HD box), or
+-- stop on the Battle Text Box's top when that is drawn (it spans the screen).
 
 local ScreenFx = {}
 

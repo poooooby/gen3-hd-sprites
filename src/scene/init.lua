@@ -5211,10 +5211,12 @@ return function(deps)
       or Camera.glide(s.from, s.to, s.progress, s.poseKept)
     local haze, fog, sky, light = hazeFor(s, pose)
     -- (the world shows beside the text box when the UI's box is narrower than the view: the
-    -- vignette runs on down there, src/scene/screenfx.lua)
+    -- vignette runs on down there, src/scene/screenfx.lua; with the Battle Text Box, across the
+    -- screen, they end on its top)
     local ui = item.ui
     if light then
       light.introLow = ui ~= nil and (ui[1] > x + 1 or ui[1] + ui[3] < x + w - 1)
+      light.introBar = item.barY and (item.barY - y) or nil
     end
     local c = Render.draw(G, Camera, s, pose, proj, depth, smooth(s.progress), haze, fog, w, h, sky, light)
     if not c then return nil end

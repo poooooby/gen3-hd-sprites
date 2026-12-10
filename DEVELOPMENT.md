@@ -1744,7 +1744,8 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   `16 p^2 (1-p)^2`, impact `exp(-5q)(1-q)`, bars `smooth(frames/18)(1 - smooth((q-0.35)/0.65))`;
   a zoom blur about the target's canvas point, twelve speed lines (their hash), the indigo
   vignette down to the text box's line (to the canvas's foot when the UI's box is narrower than
-  the view), the landing's flash. The bars are drawn over the whole composite through
+  the view; to the Battle Text Box's top when that is drawn, the lines too: the world item's
+  `barY` from `hd.barDrawn` / `barRow`, `light.introBar`), the landing's flash. The bars are drawn over the whole composite through
   `hd.sceneOverlay` (`Scene.overlay`), called after every item when a world was drawn. Their
   curtain (BattleWorldCurtain) is the `"win0"` item's. Not exact: their atmosphere is laid over
   the battlers' shadows, ours under them (the shadows are stage items).

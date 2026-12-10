@@ -4806,6 +4806,10 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
         -- parallax), over the whole view; told where the UI's box is (the world shows beside a
         -- text box narrower than the view)
         item.ui = uiBox
+        -- (and the Battle Text Box's top on the screen, when it is drawn: the entrance's
+        -- vignette and speed lines end on it, src/scene/screenfx.lua)
+        local bf = self.barDrawn
+        item.barY = (bf ~= nil and bf >= (self.frames or 0) - 1 and self.barRow) and (uby + self.barRow * Uy) or nil
         if worldDraw(item, sx0, sy0, ssx, ssy, sceneBox or cover) then
           worldShown = item
         else
