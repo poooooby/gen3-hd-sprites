@@ -5171,6 +5171,8 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
     poolsTurn()
     self.giantTick()
     if self.asideTick then self.asideTick() end
+    -- (Fill Screen held off for a frame's battle OmniUI lays its UI over: src/gen3.lua)
+    if self.fit.fillHeld then self.fit.fill, self.fit.fillHeld = true, nil end
     -- (frames counted: the scene's drawnFrame, exports.battleWeatherDrawn)
     self.frames = (self.frames or 0) + 1
     self.recover()

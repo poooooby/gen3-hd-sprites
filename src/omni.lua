@@ -4,6 +4,14 @@
 -- 3D battle and no HD pass there, so the game draws that screen its own way under OmniUI's
 -- picture. The field goes on as usual: OmniUI only lays its menus and dialogue over it.
 --
+-- Except a battle whose picture OmniUI leaves to the game, its own answer: its exported
+-- themedStage(game) false (Gen 3: the game's background and stage, OmniUI's HP cards and console
+-- over them in the game's frame; Red to Crystal get OmniUI's themed arena). There WoobleView
+-- draws the battle - Battle Fit, the sizes, the 3D Battle Scene - under OmniUI's UI (Omni.over),
+-- without what would sit where OmniUI's UI goes: no Battle Text Box (its console is in the text
+-- box's place) and no Fill Screen (its cards and console are laid in the game's frame). An OmniUI
+-- without that export is stepped aside from, as before.
+--
 -- Which screen OmniUI draws is its own answer, ModernOverlay.getActiveScreen (nil when it
 -- yields the screen), asked only while OmniUI runs (mod:find: then require hands back the module
 -- it loaded - a mod's package.loaded is not the engine's) with its MODERN HIGH-RES UI option on.
@@ -52,14 +60,56 @@ return function(mod)
     return kindAt
   end
 
-  --- Does WoobleView step aside from this pass this frame? Never the field's.
-  function Omni.aside(pass)
-    if pass == "field" or pass == nil then return false end
-    if lastAsked[pass] == frame then return held[pass] end
+  -- OmniUI's themedStage export (its battle's picture is its own), found once; nil while it has
+  -- none (an older OmniUI, or not running yet)
+  local themed
+  local function themedStage()
+    if themed then return themed end
+    local ok, f = pcall(function()
+      local found = mod:find(ID)
+      return found and found.exports and found.exports.themedStage
+    end)
+    if ok and type(f) == "function" then themed = f end
+    return themed
+  end
+
+  --- Does OmniUI leave this pass's picture to the game, laying only its own UI over it? The
+  --- battle's, when its themedStage(game) answers false (asked once a frame).
+  local sharedAt, sharedNow = 0, false
+  function Omni.shares(pass)
+    if pass ~= "battle" then return false end
+    if sharedAt == frame then return sharedNow end
+    sharedAt, sharedNow = frame, false
+    local f = themedStage()
+    if not f then return false end
+    local okO, O = pcall(require, MODULE)
+    local game = mod.game or (okO and type(O) == "table" and O.currentGame) or nil
+    local ok, v = pcall(f, game)
+    sharedNow = ok and v == false
+    return sharedNow
+  end
+
+  -- Does OmniUI claim this pass's screen this frame (held while the pass keeps coming)?
+  local function claimed(pass)
+    if lastAsked[pass] == frame then return held[pass] == true end
     local was = lastAsked[pass] == frame - 1 and held[pass]
     lastAsked[pass] = frame
     held[pass] = Omni.kind() ~= nil or was == true
     return held[pass]
+  end
+
+  --- Does WoobleView step aside from this pass this frame? Never the field's, nor a battle whose
+  --- picture OmniUI leaves to the game (Omni.over).
+  function Omni.aside(pass)
+    if pass == "field" or pass == nil then return false end
+    return claimed(pass) and not Omni.shares(pass)
+  end
+
+  --- Is this pass one WoobleView draws with OmniUI's UI over it (a claimed battle OmniUI leaves
+  --- the picture of to the game)? Then no Battle Text Box and no Fill Screen in it.
+  function Omni.over(pass)
+    if pass ~= "battle" then return false end
+    return claimed(pass) and Omni.shares(pass)
   end
 
   --- What Omni.aside(pass) answers this frame, without counting as asked: for the exports
@@ -67,9 +117,10 @@ return function(mod)
   --- keep a claimed pass held after OmniUI lets it go.
   function Omni.peek(pass)
     if pass == "field" or pass == nil then return false end
-    if lastAsked[pass] == frame then return held[pass] == true end
-    local was = lastAsked[pass] == frame - 1 and held[pass] == true
-    return Omni.kind() ~= nil or was
+    local was
+    if lastAsked[pass] == frame then was = held[pass] == true
+    else was = (lastAsked[pass] == frame - 1 and held[pass] == true) or Omni.kind() ~= nil end
+    return was and not Omni.shares(pass)
   end
 
   --- A frame is over (hd.endFrame).

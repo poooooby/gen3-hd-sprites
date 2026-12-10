@@ -3044,6 +3044,54 @@ do
   package.loaded["mods.omni_ui.core.ModernOverlay"] = loaded
 end
 
+-- a battle whose picture OmniUI leaves to the game (its themedStage export false, Gen 3): WoobleView
+-- draws it under OmniUI's UI (Omni.over), the other screens it draws still stepped aside
+do
+  local G = fakeGraphics()
+  local hd = HD.new(G)
+  hd.install()
+  local base = canvas("ui", 240, 160)
+  local kind, themed, asked = "battle", false, nil
+  local loaded = package.loaded["mods.omni_ui.core.ModernOverlay"]
+  package.loaded["mods.omni_ui.core.ModernOverlay"] = { getActiveScreen = function() return kind end }
+  local game = { mods = { modOptions = { omni_ui = {} } } }
+  local exports = { themedStage = function(g) asked = g; return themed end }
+  local fakeMod = { game = game, find = function() return { exports = exports } end }
+  local Omni = dofile("src/omni.lua")(fakeMod)
+  hd.aside, hd.asideTick, hd.asidePeek, hd.over = Omni.aside, Omni.tick, Omni.peek, Omni.over
+  G.setCanvas(base)
+  check(hd.beginPass("battle", base) == true, "a battle OmniUI only lays its UI over is WoobleView's")
+  check(Omni.over("battle") == true and asked == game, "...drawn under OmniUI's UI (asked of themedStage with the game)")
+  hd.endPass()
+  local mod = {}
+  assert(loadfile("src/api.lua"))()(mod, hd, { active = true })
+  check(mod.exports.enabled("battle") == true, "...and the exports say the battle is on")
+  hd.endFrame()
+  kind = "party"
+  check(hd.beginPass("screen", base) == false and Omni.over("screen") == false,
+    "OmniUI's other screens are still stepped aside")
+  hd.endFrame()
+  hd.endFrame()
+  hd.endFrame()
+  kind, themed = "battle", true
+  check(hd.beginPass("battle", base) == false and Omni.over("battle") == false,
+    "its themed stage (Red to Crystal): the battle is stepped aside")
+  hd.endFrame()
+  hd.endFrame()
+  exports.themedStage = nil
+  check(hd.beginPass("battle", base) == false, "an OmniUI without themedStage: stepped aside as before")
+  hd.endFrame()
+  -- Fill Screen held off for a frame's battle under OmniUI (src/gen3.lua) comes back with the frame
+  hd.fit.fill, hd.fit.fillHeld = false, true
+  hd.endFrame()
+  check(hd.fit.fill == true and hd.fit.fillHeld == nil, "Fill Screen held off for one frame comes back after it")
+  hd.fit.fill, hd.fit.fillHeld = false, true
+  mod.exports.setFill(false)
+  hd.endFrame()
+  check(hd.fit.fill == false, "...unless it was set meanwhile")
+  package.loaded["mods.omni_ui.core.ModernOverlay"] = loaded
+end
+
 -- a sprite mod asking the exports (enabled) never changes when WoobleView steps aside: OmniUI
 -- claims the battle, then lets it go while the sprite mod keeps asking every frame (its live
 -- pics) and no battle pass comes for a while; the next battle is WoobleView's

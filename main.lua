@@ -79,6 +79,8 @@ return function(mod)
     local okO, Omni = pcall(function() return type(omniOf) == "function" and omniOf(mod) or nil end)
     if okO and type(Omni) == "table" then
       hd.aside, hd.asideTick, hd.asidePeek = Omni.aside, Omni.tick, Omni.peek
+      -- (a battle OmniUI lays its UI over, WoobleView drawing the picture: Omni.over)
+      hd.over = Omni.over
     end
   end
 
@@ -381,6 +383,8 @@ return function(mod)
     -- other mods draw for the game's own screen, Facets' battle scenes, at another size)
     hd.fit.fillAllowed = Engine.generation() ~= 2
     hd.fit.fill = hd.fit.fillAllowed and option("fill_screen", true) ~= false
+    -- (an option set wins over a Fill Screen held off for this frame: src/gen3.lua)
+    hd.fit.fillHeld = nil
     hd.barEnabled = option("battle_textbox", true) ~= false
     -- (3D Sizing: the 3D world's sizing; off, its battlers drawn and framed as outside it)
     -- (Off / Minimal / Medium / Accurate; a value saved by the old On / Off toggle reads as

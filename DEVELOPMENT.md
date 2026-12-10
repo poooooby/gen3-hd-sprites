@@ -84,11 +84,25 @@ presenters fall back to the game's own draw.
   (WoobleSpritePack's 64x64 battle stand-in clipped a big back such as Charizard's).
   It peeks (`Omni.peek`, `hd.asidePeek`), never asks: a sprite mod may call it every frame on any
   screen, and asks would keep a claimed pass held after OmniUI lets it go.
-- OmniUI's public API (menu items, option rows, summary tabs, render hooks) has nothing
-  WoobleView needs, and no way to ask where its battle cards are.
+- **A battle OmniUI only lays its UI over (Gen 3):** OmniUI's export `themedStage(game)` (OmniUI
+  0.5.2+) is false when it keeps the game's background and stage and lays only its HP cards and
+  console over them, in the game's frame (`Layout.sceneFrame`: `Renderer:frameRects`'s UI
+  viewport; Red to Crystal get its themed arena, `composeBattleScene`, and stay stepped aside).
+  Then `Omni.shares("battle")` is true: `Omni.aside` declines nothing there and `Omni.over`
+  (`hd.over`) says WoobleView draws the battle under OmniUI's UI. Gen 3's battle frame sets
+  `Engine.omniOver` from it (beside `Engine.asideNow`): no Battle Text Box (`Gen3.barWanted`;
+  OmniUI's console sits where the game's text box was, so the battlers keep the game's text-box
+  line), and Fill Screen held off for the frame (`fit.fill` false, `fit.fillHeld`; `hd.endFrame`
+  puts it back, and `applyOptions` / `exports.setFill` clear the hold): a filled battle runs past
+  the frame OmniUI's cards and console are laid in, and the player's Pokemon sat under its
+  console. Battle Fit, the sizes, the 3D Battle Scene and the Battle Camera all run. The export
+  is found once (`mod:find`) and asked once a frame; an OmniUI without it is stepped aside from.
+- OmniUI's public API otherwise (menu items, option rows, summary tabs, render hooks) has nothing
+  WoobleView needs.
 
 Tests: `hd_test` (no pass on a screen OmniUI draws, the field's goes on, the hold, overlay off /
-OmniUI not running).
+OmniUI not running; a battle under OmniUI's UI drawn, its other screens still stepped aside, a
+themed stage or no export stepped aside, the Fill Screen hold and its release).
 
 ## Generations
 
@@ -1660,7 +1674,8 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   bound in CONTROLS (`padBindings`) is untouched, `input.gamepad` stays unwrapped. The drivers skip
   `core.update`: checked in `scene_test`. Only after the
   entrance (`progress >= 1`), with the battlers drawn by a sprite mod (`hd.pair` has a side; the
-  game's own low-res battlers cannot move) and not while OmniUI has the battle. **Kept in
+  game's own low-res battlers cannot move) and not while OmniUI has the battle (it does while
+  OmniUI only lays its UI over it: `Engine.omniOver`). **Kept in
   view:** `Orbit.fit` bisects the dolly (1..`DOLLY_MAX` times the distance) until every battler's
   box (its body as last drawn, kept on its anchor by hd's composite, `f.body`; else
   `Scene.SPRITES` moved to its foot) lies inside the canvas over the text box (`VIEW`) or no

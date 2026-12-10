@@ -39,10 +39,13 @@ With [Facets](https://github.com/ElvieBlooms/facets) in Red, Blue and Yellow, Fa
 lead in battles: they keep the game's own screen, with Facets' battle scenes, boxes and borders
 round it, and WoobleView doesn't fit or fill them. Everywhere else WoobleView works as usual.
 
-With [OmniUI](https://github.com/1Jamie/omni_ui)'s modern UI on, the battles, menus and other
-screens it redraws are left to it: there WoobleView doesn't fit, fill or move anything, and 3D
-battles show the classic battle. Turn OmniUI's MODERN HIGH-RES UI off and WoobleView takes them
-back.
+With [OmniUI](https://github.com/1Jamie/omni_ui)'s modern UI on, its HP boxes and menus go over
+the Gen 3 games' battles, and WoobleView still draws the battle underneath: Battle Fit, true sizes
+and 3D battles all work. The battle stays inside the game's frame, where OmniUI lays out its boxes,
+so Fill Screen and the Battle Text Box sit those battles out (OmniUI's own menu takes the text
+box's place). Red to Crystal's battles, and the menus and other screens OmniUI redraws, are left
+to it: there WoobleView doesn't fit, fill or move anything. Turn OmniUI's MODERN HIGH-RES UI off
+and WoobleView takes them all back.
 
 When KantoGear's GEAR screens take the battle's menus to their own screen, nothing is left at
 the bottom of the battle, so your Pokémon's HP box moves down into that space to sit level

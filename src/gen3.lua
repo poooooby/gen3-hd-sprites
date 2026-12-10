@@ -699,6 +699,12 @@ function Gen3.prepare(Engine, hd)
         -- (a battle OmniUI draws: the game's own, no shift either - src/omni.lua)
         local okA, aside = pcall(function() return hd.aside and hd.enabled.battle and hd.aside("battle") end)
         Engine.asideNow = okA and aside == true
+        -- (a battle OmniUI lays its HP cards and console over: no Battle Text Box - src/omni.lua)
+        local okO, over = pcall(function() return hd.over and hd.enabled.battle and hd.over("battle") end)
+        Engine.omniOver = okO and over == true
+        -- (and no Fill Screen: OmniUI lays its cards and console in the game's frame; held off
+        -- for this frame, hd.endFrame puts it back)
+        if Engine.omniOver and hd.fit.fill then hd.fit.fill, hd.fit.fillHeld = false, true end
         pcall(wrapBoxes)
         if Engine.lookStep then
           local okL, errL = pcall(Engine.lookStep, Battle)
@@ -805,6 +811,7 @@ function Gen3.wrapBar(Engine, hd)
   -- with the battle's text box)
   local function wanted()
     return hd.barEnabled ~= false and hd.enabled.battle and (hd.capturing("battle") or panelScreen())
+      and not Engine.omniOver
       and Bar.LAYOUT[layoutName() or ""] ~= nil
   end
   Gen3.barWanted = wanted
