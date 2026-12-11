@@ -422,6 +422,11 @@ function Gen3.wrapFit(Engine, hd)
       -- its party Pokemon stays the base; the picture still held for a change not yet shown is
       -- the display's stand-in), as the engine's own draw reads it. A transformed one: as before
       local function shownSpecies(key, battler, mon)
+        -- (a battler in disguise, WoobleDex's Illusion: `__ndxAbIllusion = { species, name }` until
+        -- a hit breaks it (false then). The battle draws the Pokemon it poses as, so the camera is
+        -- framed and the sides sized for that one, wherever this runs)
+        local ill = type(battler) == "table" and rawget(battler, "__ndxAbIllusion")
+        if type(ill) == "table" and tonumber(ill.species) then return tonumber(ill.species) end
         local shown = battler
         if okAnim and type(Anim.shownBattler) == "function" then
           local okS, s = pcall(Anim.shownBattler, key, battler)
