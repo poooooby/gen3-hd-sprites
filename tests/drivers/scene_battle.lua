@@ -263,6 +263,8 @@ local function body(game, log)
       local n = hd._sceneWarm(mapId)
       log(("%s warmed %s models in %.0f ms"):format(mapId, tostring(n), (love.timer.getTime() - tw) * 1000))
     end
+    -- SCENE_GLIDE_FILL=1 / 0: the entrance glide shot with Fill Screen on / off
+    if env("SCENE_GLIDE_FILL") then hd.setFill(env("SCENE_GLIDE_FILL") == "1") end
     local ok, err = BattleBridge.startWild(Runtime._mod, game,
       { species = speciesOf(env("SCENE_FOE") or "SPECIES_WURMPLE"), level = 3 }, { fade = false })
     if not ok then log("FAIL startWild", tostring(err)); return end

@@ -1023,7 +1023,8 @@ end
 --- the entrance's zoom blur, the bloom, the speed lines and vignette, the landing's flash
 --- (src/scene/screenfx.lua). `light` also carries the frame's weather (weather, weatherAmount,
 --- lightning, fogDensity, cave), `intro` (ScreenFx.intro), `diorama` (the blur's strength) and
---- `introLow` (true: the vignette runs to the canvas's foot).
+--- `introLow` (true: the vignette runs to the canvas's foot) and `introBar` (the Battle Text Box's
+--- top on the canvas, or nil: the vignette and the lines end there).
 function Render.after(G, Camera, target, p, proj, depth, haze, fog, w, h, light)
   local ex, ey, ez, rx, rz, ux, uy, uz, fx, fy, fz = Camera.basis(p)
   local o = afterO
@@ -1075,9 +1076,11 @@ function Render.after(G, Camera, target, p, proj, depth, haze, fog, w, h, light)
   end
   if S and okB and glow then pcall(S.bloomCompose, G, target, w, h, glow, bloom) end
   if F and intro then
-    -- (the text box's line, GBA row 112, on the canvas)
-    local floorY = proj[4] + 32 * proj[3] / Camera.F
-    pcall(F.atmosphere, G, target, w, h, intro, floorY, light.introLow and h or floorY)
+    -- (the text box's line, GBA row 112, on the canvas; the Battle Text Box's top when it is
+    -- drawn, which spans the screen)
+    local floorY, low = proj[4] + 32 * proj[3] / Camera.F, nil
+    if light.introBar then floorY = light.introBar; low = floorY else low = light.introLow and h or floorY end
+    pcall(F.atmosphere, G, target, w, h, intro, floorY, low)
     pcall(F.flash, G, target, w, h, intro.impact)
   end
 end
