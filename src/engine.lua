@@ -141,7 +141,8 @@ function Engine.install(hd)
       -- the canvas's pixels per game pixel, for the UI drawn larger to scale it sharply)
       -- Through zones (Red's SGB palettes) the shader maps each pixel's shade to a colour and
       -- keeps its alpha, un-premultiplied: a layer of ours (mostly clear) is blitted with
-      -- plain alpha blending there, or each clear pixel would add the zone's darkest colour
+      -- plain alpha blending there, or each clear pixel would add the zone's darkest colour. A
+      -- multiply layer (a tint over the field) is its own colours, not shades: no zones
       local function blit(c, obx, oby, osx, osy, obox, zk)
         local sx, sy, ox, oy = bs.sx, bs.sy, bs.ox, bs.oy
         local kx, ky = (osx or sx) / sx * (zk or 1), (osy or sy) / sy * (zk or 1)
@@ -153,11 +154,14 @@ function Engine.install(hd)
           if b1 then b1, b2 = b1 - ox, b2 - oy end
         end
         local mode, alpha
-        if bs.zoned then
+        local zones = bs.zoneList
+        if bs.zoned and love.graphics.getBlendMode() == "multiply" then
+          zones = nil
+        elseif bs.zoned then
           mode, alpha = love.graphics.getBlendMode()
           if alpha == "premultiplied" then love.graphics.setBlendMode(mode, "alphamultiply") end
         end
-        blitCanvas(bs.self, c, osx or sx, osy or sy, bs.zoneList, bs.zsx and bs.zsx * kx, bs.zsy and bs.zsy * ky,
+        blitCanvas(bs.self, c, osx or sx, osy or sy, zones, bs.zsx and bs.zsx * kx, bs.zsy and bs.zsy * ky,
                    (obx or bs.bx) - (obx and 0 or ox), (oby or bs.by) - (oby and 0 or oy),
                    b1, b2, b3, b4, bs.dpiX, bs.dpiY)
         if alpha == "premultiplied" then love.graphics.setBlendMode(mode, alpha) end

@@ -388,6 +388,74 @@ do
   check(mod.exports.features and mod.exports.features.quadPivots == true, "features.quadPivots is advertised")
 end
 
+-- ------- a multiply over the field (Viridian Forest's shade, a fog's dimming) after a tagged
+-- draw: a layer of its own on white, multiplied over the ground and the Pokemon beneath it
+do
+  local G = fakeGraphics()
+  local clears = {}
+  local clear = G.clear
+  G.clear = function(r, g, b, a)
+    clears[G.state.canvas] = { r, g, b, a }
+    return clear()
+  end
+  local hd = HD.new(G)
+  hd.install()
+  local base = canvas("world", 400, 240)
+  local mon, trees, rain = canvas("mon", 32, 32), canvas("trees", 400, 240), canvas("rain", 8, 8)
+  hd.tag(mon, { scale = 0.5, lowPivot = { 16, 30 } })
+  local function shade()
+    G.push("all")
+    G.setBlendMode("multiply", "premultiplied")
+    G.rectangle("fill", 0, 0, 400, 240)
+    G.pop()
+  end
+  local function frame(tagged)
+    G.log = {}
+    G.setCanvas(base)
+    hd.beginPass("field", base)
+    G.draw(trees, 0, 0)
+    if tagged then G.draw(mon, 10, 10) end
+    G.draw(trees, 0, 0)
+    shade()
+    G.draw(rain, 5, 5)
+    hd.endPass()
+    local rect
+    for _, e in ipairs(G.log) do if e.op == "rect" then rect = e.target end end
+    return rect
+  end
+  check(frame(false) == base, "shade: with nothing tagged it multiplies the field's own canvas")
+  local shadeLayer = frame(true)
+  local c = clears[shadeLayer] or {}
+  check(shadeLayer ~= base and c[1] == 1 and c[2] == 1 and c[3] == 1 and c[4] == 1,
+    "shade: after a tagged draw it has a layer of its own, on white")
+  local held = {}
+  for _, e in ipairs(G.log) do if e.op == "draw" and e.target == shadeLayer then held[#held + 1] = e.image end end
+  check(#held == 0, "shade: ...which holds nothing else (the tree tops before it, the rain after it)")
+  local function order()
+    local at, modes, n = {}, {}, 0
+    for _, e in ipairs(G.log) do
+      if e.op == "draw" then
+        n = n + 1
+        at[e.image], modes[e.image] = n, e.mode
+        if e.image == shadeLayer then at.alpha = e.blend end
+      end
+    end
+    return at, modes, n
+  end
+  G.log = {}
+  hd.composite(base, function(cv) G.draw(cv, 0, 0) end, 0, 0, 3, 3, nil)
+  local at, modes, n = order()
+  check(modes[shadeLayer] == "multiply" and at.alpha == "premultiplied", "shade: composited as a multiply")
+  check(at[base] < at[mon] and at[mon] < at[shadeLayer] and at[shadeLayer] == n - 1,
+    "shade: ...over the ground, the Pokemon and the tree tops, under the rain")
+  shadeLayer = frame(true)
+  G.log = {}
+  G.setCanvas(base)
+  hd.flatten(hd.done[base])
+  at, modes = order()
+  check(modes[shadeLayer] == "multiply" and at[mon] < at[shadeLayer], "shade: a flattened field multiplies it too")
+end
+
 -- ------- `frame`: a piece of a frame (a reflection's slices) shows the grown frame through its own rectangle
 do
   local G = fakeGraphics()

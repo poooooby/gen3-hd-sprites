@@ -47,6 +47,15 @@ quad not in `quadPivots`) is part of the pic: the engine draws a pic row by row,
 for Rapid Spin, Spite, Extrasensory, Dig and a ghost wave. Each such draw keeps the whole pic's
 pivot and draws only the matching strip of the HD frame, so the rows rebuild the frame.
 
+**A multiply over the field.** FireRed's and LeafGreen's shade weather (Viridian Forest, Berry
+Forest, the Pokémon Mansion, Navel Rock's summit) is one rectangle drawn over the whole field in
+the `multiply` blend. On a clear layer it would darken only that layer (the tree tops, the
+player), not the ground and the Pokémon under it, so `beforeDraw` gives a field's multiply draws a
+layer of their own (`"multiply"`): cleared to white, composited and flattened with `multiply`.
+Additive draws need none: on a clear layer they still add to what is beneath. The battle's passes
+are left as they are. `tests/drivers/field_weather.lua` shoots a map's weather with Field HD on and
+off: but for the Pokémon the two must match.
+
 When a frame can't be composited that way it is drawn the usual low-res way, so nothing is ever
 lost: a canvas swapped out mid-pass (Ruby/Sapphire/Emerald weather that reads the field), tilt
 mode, a battle transition, or more tagged draws in one frame than the cap (8 in battle and the
@@ -2348,7 +2357,8 @@ image itself a real low-res picture: it is what shows whenever a frame falls bac
 exact path in `.modkitignore`. The drivers in `tests/drivers/` run in the game
 (`POKEPORT_DRIVER`, each file's header says how) and screenshot what they check; for the Game
 Boy games: `gen1_battle.lua` (with `GEN1_INTRO_SHOT`, `GEN1_COLORS` and `GEN1_FIT` on / off, `GEN1_MON` the lead), `gen2_battle.lua` (`GEN2_FIT` on / off, `GEN2_MON`, `GEN2_SLIDE_SHOTS` for the intro slide),
-`field_gb.lua` (Field HD with Vivid Worlds: OG), `screens_gb.lua` (Red's whole screens) and
+`field_gb.lua` (Field HD with Vivid Worlds: OG; `field_weather.lua` is Gen 3's, with Wilds of
+Hoenn), `screens_gb.lua` (Red's whole screens) and
 `dex_gb.lua` (the PokÃ©dex and summary in each colour mode, HD on and off). Battle Scene:
 `luajit tests/scene_test.lua` (camera, cells, stage search, vertices, trees, the building kernel,
 specs and placement, look-alike cells, solids, component runs, fences, kits, signs, relief and its

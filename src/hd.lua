@@ -500,6 +500,8 @@ function HD.new(G, opts)
   --   "screen": whole-scene draws, composited without Battle Fit's zoom, covering the screen
   --   "edge": a move's effect anchored to the canvas's sides (Fake Out's curtains, Encore's
   --     dimming), zoomed with the scene, its edge pixels run on out to the screen's sides
+  --   "multiply": the field's draws in the multiply blend (beforeDraw), gathered on white and
+  --     multiplied over everything beneath the layer
   -- The frame's records and items, from two pools taken in turn a frame (self.endFrame swaps
   -- them): a pass's are read by its composite or flatten the frame it is drawn (a field pass
   -- ends with the world pass, the others by the frame's end) - so a pool is filled again only
@@ -581,6 +583,7 @@ function HD.new(G, opts)
     cur.current = layer
     local item = newItem("layer")
     item.canvas, item.screen, item.edge, item.bar, item.box = layer, open == "screen", open == "edge", cur.barSpec, cur.boxId
+    item.multiply = open == "multiply"
     cur.items[#cur.items + 1] = item
     cur.openItem = item
     if open == "edge" then self.stats.edge = (self.stats.edge or 0) + 1 end
@@ -591,16 +594,21 @@ function HD.new(G, opts)
     real.setScissor()
     real.setShader()
     real.setBlendMode("alpha", "alphamultiply")
-    real.clear(0, 0, 0, 0)
+    if item.multiply then real.clear(1, 1, 1, 1) else real.clear(0, 0, 0, 0) end
     real.pop()
     if drawing then real.setCanvas(layer) end
   end
 
   -- a draw is about to happen on the pass: open the layer a tagged draw left pending, or
   -- move between whole-scene draws, edge-anchored effects and the rest (kind: "screen",
-  -- "edge" or nil)
+  -- "edge" or nil). A multiply over the field (a forest's shade, a fog's dimming) once something
+  -- of the field is beneath the layer drawn into: on a clear layer it would darken only what that
+  -- layer holds, not the ground and the Pokemon under it, so it gets a layer of its own
   local function beforeDraw(kind)
     local cur = self.cur
+    if not kind and cur.pass == "field" and #cur.items > 0 and real.getBlendMode() == "multiply" then
+      kind = "multiply"
+    end
     if kind then
       if cur.open ~= kind then openLayer(kind) end
     elseif cur.pending or cur.open then
@@ -4949,7 +4957,7 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
         real.setScissor()
         real.setShader()
         real.setColor(1, 1, 1, 1)
-        real.setBlendMode("alpha", "premultiplied")
+        real.setBlendMode(item.multiply and "multiply" or "alpha", "premultiplied")
         if item.bar and (not inScene or cur.cardUi) then
           -- drawn for the bar (hd.bar): moved down into it, the part left of its split to the
           -- screen's left (the UI's left margin), the rest to its right
@@ -5092,7 +5100,7 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
       elseif item.kind == "layer" then
         real.setShader()
         real.setColor(1, 1, 1, 1)
-        real.setBlendMode("alpha", "premultiplied")
+        real.setBlendMode(item.multiply and "multiply" or "alpha", "premultiplied")
         if item.bar then
           -- (moved down into the bar, inside the canvas)
           local b = item.bar

@@ -14,6 +14,7 @@ tests/drivers/move_edges.lua
 tests/drivers/gen1_battle.lua
 tests/drivers/gen2_battle.lua
 tests/drivers/field_gb.lua
+tests/drivers/field_weather.lua
 tests/drivers/screens_gb.lua
 tests/drivers/dex_gb.lua
 tests/scene_test.lua
