@@ -3720,7 +3720,8 @@ return function(deps)
       return "Saving"
     end
     function job.failed()
-      local st, why = run and run.state()
+      if not run then return nil end
+      local st, why = run.state()
       if st == "failed" then return tostring(why) end
       return nil
     end
@@ -3799,8 +3800,8 @@ return function(deps)
     local ok, g, num = pcall(function() return Rse.mapGroupNum(mapId) end)
     if ok and g and Dataset and Dataset.cache then
       local okC, cache = pcall(Dataset.cache)
-      local raw = okC and cache and deps.Cache and deps.Cache.read("map_tree/maps/" .. g .. "_" .. num .. "/header.json")
-      layoutIds[mapId] = tonumber(raw and raw:match('"layoutId":(%d+)')) or false
+      local raw = okC and cache and deps.Cache and deps.Cache.headerText(g .. "_" .. num)
+      layoutIds[mapId] = tonumber(raw and raw:match('"layoutId":%s*(%d+)')) or false
     end
     return layoutIds[mapId] or nil
   end

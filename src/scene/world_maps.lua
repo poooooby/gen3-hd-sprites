@@ -47,6 +47,10 @@ return function(deps)
         local ok, t = pcall(json, text)
         return ok and t or nil
       end,
+      -- (a map's header, its events with it, and its folder; a tileset's drawings: either shape the
+      -- engine has kept them in)
+      map = function(slot, id) return Cache.mapHeader(slot, json, id) end,
+      tiles = function(dir) return Cache.tiles(dir, nil, json) end,
       lua = function(src)
         local chunk = src and load(src, "=cache", "t", {})
         if not chunk then return nil end

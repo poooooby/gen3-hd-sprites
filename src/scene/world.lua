@@ -3,8 +3,8 @@
 --
 -- Emerald 3DS reads pret's data: each layout's blockdata (metatile, collision bits), its maps'
 -- events (warps, sign events, outdoor or not) and its tilesets' drawings. The engine's cache holds
--- the same, read off the player's cartridge: map_tree/maps/G_N/{header.json, events.json,
--- grid.bin} by map slot, and each tileset pair's atlas blobs (mids*.idx, palettes.bin) for its
+-- the same, read off the player's cartridge: each map's header, events and grid.bin
+-- (src/scene/cache.lua's mapHeader, by map slot), and each tileset pair's atlas blobs (mids*.idx, palettes.bin) for its
 -- drawings layer by layer. This module joins them per layout id (the cartridge's: its map
 -- headers'), as voxel_cells.MapEvents does, and builds src/scene/roles.lua's adapters over them.
 --
@@ -126,9 +126,9 @@ return function(deps)
       if prefix then
         local okG, g, n = pcall(Rse.mapGroupNum, id)
         local slot = okG and g and (g .. "_" .. n)
-        local rawH = slot and cread("map_tree/maps/" .. slot .. "/header.json")
-        local okJ, h = pcall(function() return rawH and json(rawH) end)
-        if okJ and h and h.layoutId then
+        local h, dir
+        if slot and Cache then h, dir = Cache.mapHeader(slot, json) end
+        if h and h.layoutId then
           local L = s.layouts[h.layoutId]
           if not L then
             L = { id = h.layoutId, w = h.width, h = h.height, pair = def.pair, warps = {}, signs = {},
@@ -136,7 +136,7 @@ return function(deps)
                   tilesets = { h.primaryTileset, h.secondaryTileset },
                   primary = short(select(1, Roles.pairTilesets(def.pair))),
                   secondary = short(select(2, Roles.pairTilesets(def.pair))),
-                  grid = cread("map_tree/maps/" .. slot .. "/grid.bin") }
+                  grid = cread(dir .. "grid.bin") }
             s.layouts[h.layoutId] = L
           end
           L.maps[#L.maps + 1] = id
@@ -147,10 +147,9 @@ return function(deps)
                                       tonumber(c.offset) or 0 }
           end
           L.outdoor = L.outdoor or Dataset.isOutdoorMapType(h.mapType)
-          local rawE = cread("map_tree/maps/" .. slot .. "/events.json")
-          local okE, e = pcall(function() return rawE and json(rawE) end)
-          for _, w in ipairs(okE and e and e.warps or {}) do L.warps[#L.warps + 1] = { w.x, w.y } end
-          for _, b in ipairs(okE and e and e.bgEvents or {}) do
+          local e = h.events
+          for _, w in ipairs(e.warps or {}) do L.warps[#L.warps + 1] = { w.x, w.y } end
+          for _, b in ipairs(e.bgEvents or {}) do
             if b.type == "sign" then L.signs[b.x .. "," .. b.y] = true end
           end
           s.byName["LAYOUT_" .. id:sub(#prefix + 1)] = L
@@ -460,7 +459,7 @@ return function(deps)
       local t = s.pretTilesets[k]
       if t then return t end
       local base = "map_tree/tilesets/" .. tostring(k) .. "/"
-      local tiles = cread(base .. "tiles.4bpp")
+      local tiles = Cache and Cache.tiles(base, nil, json)
       if not tiles then return nil end
       t = { key = k, name = short(k), tiles = tiles, metatiles = cread(base .. "metatiles.bin") or "",
             attributes = cread(base .. "attributes.bin") or "",

@@ -38,7 +38,7 @@ local function body(game, log)
   local Post = mod("relief_post")
   local WorldMaps = mod("world_maps")({ Solve = Solve, Art = Art, Input = Input, Roles = Roles,
     parts = { mod("relief_drawn"), mod("relief_shape"), mod("relief_cuts"), mod("relief_world") },
-    json = function(text) return (Post.json(text)) end })
+    json = function(text) return (Post.json(text)) end, Cache = mod("cache") })
   local ties
   if env("RELIEF_TIES") then
     local f = io.open(env("RELIEF_TIES"))

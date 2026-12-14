@@ -10,6 +10,7 @@ end
 
 local Art = dofile("src/scene/relief_art.lua")
 local Input = dofile("src/scene/relief_input.lua")
+local Cache = dofile("src/scene/cache.lua")
 local Solve = dofile("src/scene/relief_solve.lua")
 local Roles = dofile("src/scene/roles.lua")
 local function rgb(r, g, b) return r * 65536 + g * 256 + b end
@@ -96,13 +97,56 @@ do
     E = { warps = { { x = 1, y = 0 }, { x = 0, y = 0 } }, bgEvents = { { type = "sign", x = 0, y = 1 } } },
   }
   local luas = { F = { [17] = "EM_ROUTE101" }, M = { layouts = { EM_ROUTE101 = { pair = "general__petalburg" } } } }
-  local input = Input.build({ read = function(p) return files[p] end, json = function(s) return decoded[s] end,
-                              lua = function(s) return luas[s] end, behaviours = {}, collBlocked = function() return true end },
-    Art.palettes)
+  local function read(p) return files[p] end
+  local function json(s) return decoded[s] end
+  local io_ = { read = read, json = json,
+                              map = function(slot, id) return Cache.mapHeader(slot, json, id, read) end,
+                              tiles = function(dir) return Cache.tiles(dir, read, json, function(s) return s end) end,
+                              lua = function(s) return luas[s] end, behaviours = {}, collBlocked = function() return true end }
+  local input = Input.build(io_, Art.palettes)
   local L = input.byName.LAYOUT_ROUTE101
   check(L and L.id == 17 and L.w == 2 and L.blocks[1] == 1025 and L.outdoor and L.primary.name == "general"
     and L.secondary.name == "petalburg", "input: a layout by its id, named, its raw cells, tilesets, outdoor")
   check(L and L.warps[1][1] == 0 and L.warps[2][1] == 1 and L.signs["0,1"], "...its warps sorted, its sign events")
+  -- the engine's shape since 0.4.11: the map's folder under its name, its events in its header, a
+  -- tileset's drawings a picture (16 tiles a row, the last row filled out; meta.json, their bytes)
+  local function be32(n) return string.char(math.floor(n / 2 ^ 24) % 256, math.floor(n / 65536) % 256, math.floor(n / 256) % 256, n % 256) end
+  local function chunk(kind, s) return be32(#s) .. kind .. s .. "CRC_" end
+  local function png(tiles, filter, depth)
+    local rows = {}
+    for y = 0, 7 do
+      rows[#rows + 1] = string.char(filter or 0)
+      for t = 0, 15 do
+        for x = 0, 3 do
+          local b = tiles:byte(t * 32 + y * 4 + x + 1) or 0
+          rows[#rows + 1] = string.char(b % 16, math.floor(b / 16))
+        end
+      end
+    end
+    return "\137PNG\r\n\26\n" .. chunk("IHDR", be32(128) .. be32(8) .. string.char(depth or 8, 3, 0, 0, 0))
+      .. chunk("PLTE", string.rep("\0", 48)) .. chunk("IDAT", table.concat(rows)) .. chunk("IEND", "")
+  end
+  local drawn = {}
+  for i = 1, 96 do drawn[i] = string.char(i * 37 % 256) end
+  drawn = table.concat(drawn)
+  files["map_tree/maps/0_0/header.json"], files["map_tree/maps/0_0/events.json"] = nil, nil
+  files["map_tree/maps/Route101/grid.bin"], files["map_tree/maps/0_0/grid.bin"] = files["map_tree/maps/0_0/grid.bin"], nil
+  put("map_tree/maps/Route101/header.json", "H2")
+  decoded.H2 = {}
+  for k, v in pairs(decoded.H) do decoded.H2[k] = v end
+  decoded.H2.events, decoded.H.events = decoded.E, nil
+  for _, t in ipairs({ "ts_a", "ts_b" }) do
+    files["map_tree/tilesets/" .. t .. "/tiles.4bpp"] = nil
+    put("map_tree/tilesets/" .. t .. "/tiles.png", png(drawn))
+    put("map_tree/tilesets/" .. t .. "/meta.json", "T")
+  end
+  decoded.T = { tiles_bytes = 96 }
+  local L2 = Input.build(io_, Art.palettes).byName.LAYOUT_ROUTE101
+  check(L2 and L2.id == 17 and L2.blocks[1] == 1025 and L2.warps[1][1] == 0 and L2.warps[2][1] == 1 and L2.signs["0,1"],
+    "input: the same map from the engine's named folders, its events in its header")
+  check(L2 and L2.primary.tiles == drawn, "...its tileset's picture back as the cartridge's 4bpp bytes, no blank tiles past them")
+  check(Cache.tilesOf(png(drawn, 1), function(s) return s end) == nil and Cache.tilesOf(png(drawn, 0, 4), function(s) return s end) == nil
+    and Cache.tilesOf("not a picture") == nil, "...a picture of another kind is not read")
 end
 
 -- ---------------------------------------------------------------- a solve

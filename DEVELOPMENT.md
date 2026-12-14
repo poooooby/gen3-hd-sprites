@@ -1854,7 +1854,15 @@ WoobleView's own UI (not a port). The engine has no prompt, progress, action-row
   - The root comes from the engine's own constants (`src.core.game3.cache_paths`: `CACHE_ROOT`,
     `NATIVE_ROOT`, which follow the cache if it moves). Shipped files never spell it out.
   - `relief_input`'s `io.read`, `relief_run`'s `readCache` and `world.lua`'s `cread` take paths
-    under that root (`map_tree/maps/<slot>/header.json`, `native/layout_files.lua`).
+    under that root (`map_tree/census.json`, `native/layout_files.lua`).
+  - **Maps and tilesets in two shapes:** G1R 0.4.11 (cache versions FireRed 146, Emerald 24,
+    Ruby 10) renamed each map's folder from its slot (`0_16`) to its name (`Route101`), moved
+    `events.json` into `header.json` (`events`), replaced a tileset's `tiles.4bpp` with an indexed
+    `tiles.png`, and gave FireRed's tilesets their names (`rom_082d4af4` -> `pewter_city`). Never
+    spell those paths elsewhere: `Cache.mapHeader` / `headerText` / `tiles` read either shape
+    (`relief_input` through its `io.map` / `io.tiles`). The land comes out byte for byte the same
+    from both, in all five games, so no version was bumped; the census's text did change, so an
+    updated import has a new key and builds once. Nothing may key on a `rom_` name.
   - Why: `modkit pack` runs the engine's no-ROM-content gate, MK301, which refuses any shipped Lua
     or JSON naming the cache's path, comments included.
   - `assets_transforms` can't stand in: its sandbox reads only images under the generated assets

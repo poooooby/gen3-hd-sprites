@@ -296,6 +296,7 @@ function Check.layoutsOf(gameName, mod)
   local Art = load_("src/scene/relief_art.lua")
   local Post = load_("src/scene/relief_post.lua")
   local Family = load_("src/scene/family.lua")
+  local Cache = load_("src/scene/cache.lua")
   local base = gameName == "leafgreen" and "firered" or gameName
   -- (Hoenn's games have no table of their own: Emerald 3DS's are the modules')
   local okG, G = pcall(load_, "src/scene/games/" .. base .. ".lua")
@@ -314,7 +315,10 @@ function Check.layoutsOf(gameName, mod)
     if type(n) == "string" and n:match("^MB_") and type(v) == "number" then behaviours[n] = v end
   end
   local F = Family.of(gameName)
-  local io_ = { read = read, json = function(t) local ok, v = pcall(Post.json, t); return ok and v or nil end,
+  local function json(t) local ok, v = pcall(Post.json, t); return ok and v or nil end
+  local io_ = { read = read, json = json,
+    map = function(slot, id) return Cache.mapHeader(slot, json, id, read) end,
+    tiles = function(dir) return Cache.tiles(dir, read, json) end,
     lua = function(src)
       local c = src and load(src, "=c", "t", {}); if not c then return nil end
       local ok, t = pcall(c); return ok and t or nil

@@ -90,25 +90,25 @@ local function body(game, log)
   end
 
   -- every Emerald map by its slot, its header and events; layouts by id, their maps' events joined
+  local SceneCache = dofile("mods/gen3-hd-sprites/src/scene/cache.lua")
   local layouts, byName = {}, {}
   for id, def in pairs(maps) do
     if type(id) == "string" and id:match("^EM_") then
       local g, n = Rse.mapGroupNum(id)
       local slot = g and (g .. "_" .. n)
-      local rawH = slot and cache:read("data/generated/gba/map_tree/maps/" .. slot .. "/header.json")
-      local h = rawH and Json.decode(rawH)
+      local h, dir
+      if slot then h, dir = SceneCache.mapHeader(slot, Json.decode) end
       if h and h.layoutId then
         local L = layouts[h.layoutId]
         if not L then
-          local grid = cache:read("data/generated/gba/map_tree/maps/" .. slot .. "/grid.bin")
+          local grid = SceneCache.read(dir .. "grid.bin")
           L = { layoutId = h.layoutId, w = h.width, h = h.height, grid = grid, pair = def.pair,
                 warps = {}, signs = {}, outdoor = false, maps = {}, def = def }
           layouts[h.layoutId] = L
         end
         L.maps[#L.maps + 1] = id
         L.outdoor = L.outdoor or Dataset.isOutdoorMapType(h.mapType)
-        local rawE = cache:read("data/generated/gba/map_tree/maps/" .. slot .. "/events.json")
-        local e = rawE and Json.decode(rawE) or {}
+        local e = h.events
         for _, w in ipairs(e.warps or {}) do L.warps[#L.warps + 1] = { w.x, w.y } end
         for _, b in ipairs(e.bgEvents or {}) do
           if b.type == "sign" then L.signs[b.x .. "," .. b.y] = true end

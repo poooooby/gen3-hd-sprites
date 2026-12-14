@@ -3,10 +3,10 @@
 --
 -- Paths under the engine's cache root (src/scene/cache.lua: the engine's own constants):
 --   map_tree/census.json                 every map's slot (group_num) and name
---   map_tree/maps/<slot>/header.json     its layout id, type, size, tilesets, connections
---   map_tree/maps/<slot>/events.json, grid.bin   its warps and sign events; its layout's blockdata
+--   map_tree/maps/<map>/                 its header (layout id, type, size, tilesets, connections),
+--                                        its warps and sign events; grid.bin, its layout's blockdata
 --                                        (u16 a cell, raw)
---   map_tree/tilesets/<ts>/              tiles.4bpp, palettes.bin, metatiles.bin, attributes.bin,
+--   map_tree/tilesets/<ts>/              its drawings, palettes.bin, metatiles.bin, attributes.bin,
 --                                        as pret builds them
 --   native/layout_files.lua, manifest.lua   a layout id's map name, a map's tileset pair (its
 --                                        tilesets' names); without layout_files (FireRed's cache
@@ -17,6 +17,9 @@
 --
 -- Plain Lua: Input.build(io) with
 --   io.read(rel) -> bytes or nil       rel under the cache's root (the paths above)
+--   io.map(slot, id) -> header, dir    a map's header, its .events with it, and its folder; and
+--   io.tiles(dir) -> bytes or nil      a tileset folder's drawings, 4bpp (Cache.mapHeader and
+--                                      Cache.tiles: the shapes the engine has kept them in)
 --   io.json(text) -> table             io.lua(text) -> the table a "return {...}" source gives
 --   io.behaviours                      { MB_NAME = value } the game's behaviour enum (raw values)
 --   io.family, io.Family               optional: the game's tileset family and src/scene/family.lua
@@ -157,11 +160,12 @@ function Input.build(io, palettesOf)
     local t = tilesets[key]
     if t then return t end
     local base = ROOT .. "map_tree/tilesets/" .. key .. "/"
-    t = { key = key, name = short, tiles = io.read(base .. "tiles.4bpp") or "",
+    t = { key = key, name = short, tiles = io.tiles(base) or "",
           metatiles = io.read(base .. "metatiles.bin") or "", attributes = io.read(base .. "attributes.bin") or "",
           family = F }
     t.palettes = palettesOf(io.read(base .. "palettes.bin"))
     tilesets[key] = t
+    if tick then tick() end
     return t
   end
   -- every map, by slot
@@ -174,10 +178,10 @@ function Input.build(io, palettesOf)
       end
     end
   end
-  local headers = {}
+  local headers, dirs = {}, {}
   for _, slot in ipairs(slots) do
-    local h = io.json(io.read(ROOT .. "map_tree/maps/" .. slot .. "/header.json") or "null")
-    if h then headers[slot] = h end
+    local h, dir = io.map(slot, bySlot[slot].id)
+    if h then headers[slot], dirs[slot] = h, dir end
     if tick then tick() end
   end
   -- (no layout_files: each layout id named after its maps' baked layouts, which the engine's own
@@ -227,7 +231,7 @@ function Input.build(io, palettesOf)
     if prefix then
       local L = out.layouts[id]
       if not L then
-        local grid = io.read(ROOT .. "map_tree/maps/" .. slot .. "/grid.bin")
+        local grid = io.read(dirs[slot] .. "grid.bin")
         local pair = pairOfMap[file]
         local p, s
         if F and F.namespace then
@@ -248,7 +252,7 @@ function Input.build(io, palettesOf)
       end
       if L then
         L.outdoor = L.outdoor or OUTDOOR[tonumber(h.mapType) or -1] == true
-        local e = io.json(io.read(ROOT .. "map_tree/maps/" .. slot .. "/events.json") or "null") or {}
+        local e = h.events or {}
         for _, w in ipairs(e.warps or {}) do
           local k = w.x .. "," .. w.y
           if not L.warpSet[k] then
