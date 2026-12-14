@@ -42,10 +42,18 @@ local dexMissing = {}       -- module names that could not be required (not aske
 --- `package.loaded` is not the engine's. Both the module's draw and its stack Host's draw are
 --- wrapped: national_dex_gen3 swaps in a patched copy of the RSE screen whose Host.draw calls
 --- the copy's own draw, not the module's.
+--- A screen is wrapped DEX_WRAPS times at most: another mod that does the same (OmniUI) puts its
+--- own wrapper over ours each frame, and the two went round and round, a wrapper each a frame,
+--- none of them ever freed (about 5 MB a minute). Ours is still inside the chain by then.
+local DEX_WRAPS = 4
+local dexWraps = setmetatable({}, { __mode = "k" })   -- screen -> how often it was wrapped
 function Engine.wrapDex(hd)
   local function wrap(t)
     local draw = type(t) == "table" and t.draw
     if type(draw) ~= "function" or ours[draw] then return end
+    local n = (dexWraps[t] or 0) + 1
+    if n > DEX_WRAPS then return end
+    dexWraps[t] = n
     t.draw = function(...)
       if hd.capturing() then
         hd.stats.dexInPass = (hd.stats.dexInPass or 0) + 1

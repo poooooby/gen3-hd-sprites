@@ -3224,5 +3224,41 @@ do
   check(hd.occBegin(5, 0, 0, 100, 100) == false, "... nor without a 3D world")
 end
 
+-- a Pokedex screen's draw another mod wraps again each frame too (OmniUI): the two stop, ours still in
+do
+  local Engine = dofile("src/engine.lua")
+  local drawn, passes, made, theirs = 0, 0, 0, nil
+  local screen = { draw = function() drawn = drawn + 1 return "drawn" end }
+  package.loaded["test.dex_screen"] = screen
+  Engine.dexModules = { "test.dex_screen" }
+  local love0 = love
+  love = { graphics = { getCanvas = function() end } }
+  local host = { stats = {}, capturing = function() return passes > 0 end,
+    beginPass = function() passes = passes + 1 return true end }
+  local function frame()
+    local before = screen.draw
+    Engine.wrapDex(host)
+    if screen.draw ~= before then made = made + 1 end
+    if screen.draw ~= theirs then
+      local inner = screen.draw
+      theirs = function(...) return inner(...) end
+      screen.draw = theirs
+    end
+  end
+  for _ = 1, 500 do frame() end
+  check(made >= 1 and made <= 4, "a screen another mod wraps each frame too is wrapped a few times, not each frame (" .. made .. ")")
+  check(screen.draw() == "drawn" and drawn == 1 and passes == 1, "... and its draw is still ours: one pass, drawn once")
+  -- (one replaced whole, as WoobleDex's copy does at load: wrapped again)
+  local other = { draw = function() return "first" end }
+  package.loaded["test.dex_screen"] = other
+  Engine.wrapDex(host)
+  other.draw = function() return "second" end
+  local plain = other.draw
+  Engine.wrapDex(host)
+  check(other.draw ~= plain and other.draw() == "second", "... a screen's draw replaced by its module is wrapped again")
+  package.loaded["test.dex_screen"] = nil
+  love = love0
+end
+
 print(string.format("%d/%d checks passed (gen3-hd-sprites core)", passed, passed + failed))
 os.exit(failed == 0 and 0 or 1)

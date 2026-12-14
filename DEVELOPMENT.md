@@ -115,6 +115,11 @@ themed stage or no export stepped aside, the Fill Screen hold and its release).
 
 ## Generations
 
+`Engine.wrapDex` looks at the dex and summary screens every frame, for a module that replaced its
+draw, and wraps each four times at most (`DEX_WRAPS`): OmniUI wraps the same draws whenever its own
+wrapper isn't the outermost, and without a limit the two wrap each other every frame, none of it
+ever freed (about 5 MB a minute).
+
 `src/engine.lua` wraps the Renderer's seams, which the generations that draw through the
 Renderer share (Gen 1 and Gen 3). Each generation's own seams are wrapped by its adapter, picked
 by `GameVersion.generation()` (`Engine.adapters`, filled in `main.lua`):
