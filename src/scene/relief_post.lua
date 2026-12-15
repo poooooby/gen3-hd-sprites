@@ -396,6 +396,17 @@ end
 --- The hand marks (relief_fixes.json, decoded by Post.json: fixes, order) over a model, in place.
 --- Returns a line per map changed.
 function Post.applyFixes(M, world, fixes, order, tick)
+  -- (the layouts under the open sky though the game types their maps as caves: the list replaces
+  -- whatever the relief carried; every name a layout's)
+  local report = {}
+  local open = {}
+  for _, name in ipairs(type(fixes.open_air) == "table" and fixes.open_air or {}) do
+    local index = type(name) == "string" and world.index(name) or nil
+    if not index then error("open_air: " .. tostring(name) .. " is no layout") end
+    open[index] = true
+    report[#report + 1] = name .. ": open air"
+  end
+  M.openAir = open
   local pieces = fixes.pieces or {}
   local specs, names = {}, {}
   for _, name in ipairs(order[fixes.layouts] or {}) do
@@ -412,7 +423,6 @@ function Post.applyFixes(M, world, fixes, order, tick)
       specs[twin] = merged
     end
   end
-  local report = {}
   for _, name in ipairs(names) do
     local spec = specs[name]
     local index = world.index(name)
@@ -464,6 +474,13 @@ function Post.applyFixes(M, world, fixes, order, tick)
                   if pc.metatile == m and (pc.tileset and short(pc.tileset) or tilesetOf(m)) == tilesetOf(m)
                       and (not rect or (rect[1] <= x and x < rect[3] and rect[2] <= y and y < rect[4])) then
                     local g = t.cells[y * t.w + x]
+                    -- (a piece is a shape on level ground: a ledge the relief steps half a level or
+                    -- more keeps its own lattice)
+                    local lo, hi = 0, 0
+                    if g then
+                      lo, hi = min(g[0], g[4], g[20], g[24]), max(g[0], g[4], g[20], g[24])
+                    end
+                    if fx.level == nil and hi - lo >= 8 then break end
                     local lvl = fx.level ~= nil and fx.level or levelOf(g)
                     local ng = {}
                     for k = 0, 24 do ng[k] = lvl + pc.grid[k + 1] end

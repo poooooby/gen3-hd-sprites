@@ -2053,21 +2053,22 @@ do
     return R
   end
   local R1 = runFor(2)
+  local RV = ("relief/v%d/"):format(R1.VERSION)
   R1.start()
   local key1 = "ruby-r2-" .. R1.gameKey():match("%-(%x+)$")
-  check(files["state/cache_ruby"] == "relief/v1/" .. key1 .. ".bin\nmodels/v7/" .. key1
+  check(files["state/cache_ruby"] == RV .. key1 .. ".bin\nmodels/v7/" .. key1
     and files["state/rebuild_ruby"] == nil, "cache record: a game's first build noted, nothing to rebuild")
-  for _, f in ipairs({ "relief/v1/" .. key1 .. ".bin", "relief/v1/" .. key1 .. ".ticks",
+  for _, f in ipairs({ RV .. key1 .. ".bin", RV .. key1 .. ".ticks",
                        "models/v7/" .. key1 .. "/rs_gym.lua", "models/v7/" .. key1 .. "/rooms.index" }) do files[f] = "x" end
   files["state/first_run_asked_ruby"] = "asked"
   local R2 = runFor(3)
   R2.start()
   check(files["state/rebuild_ruby"] ~= nil and files["state/cache_ruby"]:find("ruby%-r3%-"),
     "...its rules bumped: the rebuild flagged, the record moved on")
-  check(files["relief/v1/" .. key1 .. ".bin"] ~= nil, "...the old files deleted a few a frame, not at once")
+  check(files[RV .. key1 .. ".bin"] ~= nil, "...the old files deleted a few a frame, not at once")
   local left = R2.pruneStep(2)
-  check(left == 3 and files["relief/v1/" .. key1 .. ".bin"] == nil, "...two a step (" .. tostring(left) .. " left)")
-  check(R2.pruneStep(100) == 0 and files["relief/v1/" .. key1 .. ".ticks"] == nil
+  check(left == 3 and files[RV .. key1 .. ".bin"] == nil, "...two a step (" .. tostring(left) .. " left)")
+  check(R2.pruneStep(100) == 0 and files[RV .. key1 .. ".ticks"] == nil
     and files["models/v7/" .. key1 .. "/rs_gym.lua"] == nil and files["models/v7/" .. key1 .. "/rooms.index"] == nil
     and files["state/first_run_asked_ruby"] ~= nil, "...then the rest: the old relief and models, nothing else")
   files["state/cache_ruby"] = "../../outside.bin\nstate"

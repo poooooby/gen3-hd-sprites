@@ -135,7 +135,7 @@ local function body(game, log)
     wait(30)
     U.shot(game, dir .. "/a_cleared.png")
     log("after clear: scene_clear", opt("scene_clear"), "relief file",
-      tostring(io.open("mod_cache/gen3-hd-sprites/relief/v1/emerald-0c3fad9f.bin", "rb") ~= nil))
+      tostring(io.open("mod_cache/gen3-hd-sprites/relief/v2/emerald-0c3fad9f.bin", "rb") ~= nil))
     wait(150)
     press("scene_build")
     wait(240)

@@ -31,7 +31,7 @@
 -- Returns { layouts = { [id] = L }, byName = { [name] = L }, maps = { map... sorted by name },
 -- tilesets = { [ts] = ts }, behaviours, game (io.game: "emerald", "firered"; nil without it) }, with
 --   L = { id, name ("LAYOUT_ROUTE104"), w, h, blocks (0-based raw u16s), primary, secondary (ts
---         records), outdoor, warps = { {x, y} } (sorted), signs = { ["x,y"] = true }, alternateOf
+--         records), outdoor, underground (every map using it is), warps = { {x, y} } (sorted), signs = { ["x,y"] = true }, alternateOf
 --         (the base's name) }
 --   map = { name ("Route104"), layout (id), outdoor, connections = { { direction ("up", "down",
 --           "left", "right"), layout (id), offset } } }
@@ -223,6 +223,7 @@ function Input.build(io, palettesOf)
     end
   end
   local OUTDOOR = { [1] = true, [2] = true, [3] = true, [5] = true, [6] = true }
+  local UNDERGROUND = 4
   for _, slot in ipairs(slots) do
     local h = headers[slot]
     local id = h and tonumber(h.layoutId)
@@ -252,6 +253,8 @@ function Input.build(io, palettesOf)
       end
       if L then
         L.outdoor = L.outdoor or OUTDOOR[tonumber(h.mapType) or -1] == true
+        -- (underground: every map using it is)
+        L.underground = L.underground ~= false and tonumber(h.mapType) == UNDERGROUND
         local e = h.events or {}
         for _, w in ipairs(e.warps or {}) do
           local k = w.x .. "," .. w.y

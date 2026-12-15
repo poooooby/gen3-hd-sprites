@@ -451,6 +451,34 @@ return function(S)
     for k = 0, 255 do if ROCK_ALL[img[k]] then n = n + 1 end end
     return n
   end
+  T.drawnRockPixels = drawnRockPixels
+
+  --- The quarter of metatile m its wall starts at (a quay's kerb over its bricks): the rows drawn in the
+  --- colours of its last four alone. 0: the whole tile; a tile whose foot is the water (`water`: the
+  --- map's water colours) goes on as that water
+  local function wallFrom(art, m, water)
+    local img = art.cellImage(m)
+    local function rowsSubset(r0, r1, of)
+      for j = r0, r1 do for i = 0, 15 do if not of[img[j * 16 + i]] then return false end end end
+      return true
+    end
+    local wall = {}
+    for j = 12, 15 do for i = 0, 15 do wall[img[j * 16 + i]] = true end end
+    if rowsSubset(12, 15, water) then return 3 end
+    local k = 3
+    while k > 0 and rowsSubset(4 * (k - 1), 4 * k - 1, wall) do k = k - 1 end
+    return k
+  end
+  T.wallFrom = wallFrom
+
+  --- The tile key of what map `lid` draws at (x, y), in its own tilesets ("lavaridge:628"); the fixes
+  --- file's "gTileset_Lavaridge:0x274" read so (T.loadMasks)
+  function T.ownTileKey(lid, x, y)
+    local art = S.vbArt(lid)
+    local m = art.metatile(x, y)
+    local ts = (m < T.NP or not art.secondary) and art.primary or art.secondary
+    return ts .. ":" .. m
+  end
 
   local function orRows(a, b)
     local out = {}
@@ -469,6 +497,222 @@ return function(S)
   end
   local function newRec() return { false, 0, false, false, 0, 0 } end     -- (false: None)
   local function rv(v) if v == false then return nil end return v end
+
+  --- What is built (paving, quays, rails), a bridge's planks past its bridge cells, and the decks over
+  --- the water or the ground the hand opens: records' reading of a solve
+  local SPAN = 10      -- a built floor between two edges over the water this few cells apart is a bridge
+  function T.builtWorld(sol)
+    local c, grids = sol.cells, sol.grids
+    local handMasks = sol.masks or {}
+    -- What is built, not grown: paving, a quay's kerb, a rail and its posts. The step under it is never
+    -- the mountain's
+    local hand = {}
+    for k, v in pairs(sol.under or {}) do hand[k] = v end
+    local lower = sol.below or {}
+    for cell in pairs(lower) do hand[cell] = "open" end
+    local BUILT_ROLES = { floor = true, stair = true, fence = true, cliff = true, shelf = true }
+    local function built(cell, plank)
+      if hand[cell] == "rock" then return false end
+      local k = c.kind[cell]
+      return (k == GROUND or (k == UNKNOWN and c.props[cell] == true))
+        and not c.ledges[cell] and not c.keep[cell] and not c.bridges[cell] and not c:water(cell)
+        and not c:house(cell) and BUILT_ROLES[c:role(cell)] == true
+        and (not c:crown(cell) or c.rails[cell] == true or plank == true)
+    end
+    local waterOf = {}
+    local function waterColours(lid)
+      local w = waterOf[lid]
+      if w == nil then
+        w = {}
+        local art, roles = c.arts[lid], c.roles_of[lid]
+        local ms = {}
+        for j = 0, art.h - 1 do
+          for i = 0, art.w - 1 do
+            if roles.role_at(i, j) == "water" then ms[art.metatile(i, j)] = true end
+          end
+        end
+        for m in pairs(ms) do
+          local img = art.cellImage(m)
+          for k = 0, 255 do w[img[k]] = true end
+        end
+        waterOf[lid] = w
+      end
+      return w
+    end
+    local function levelOf(cell)
+      local g = grids[cell]
+      local lo, hi = gmin(g), gmax(g)
+      if hi - lo < 0.5 then return lo end
+      return nil
+    end
+    local drawnWall
+    drawnWall = function(cell)
+      if grids[cell] == nil or not built(cell) or levelOf(cell) ~= nil then return false end
+      local r = c:role(cell)
+      if r == "fence" or r == "cliff" or r == "shelf" then return true end
+      if r == "stair" then
+        for _, n in ipairs({ K(KX(cell) - 1, KY(cell)), K(KX(cell) + 1, KY(cell)) }) do
+          if (c.src[n] == nil or c:role(n) ~= "stair") and drawnWall(n) then return true end
+        end
+      end
+      return false
+    end
+    local function wallSouth(cell)
+      local h = levelOf(cell)
+      local x, y = KX(cell), KY(cell)
+      if c.rails[cell] then return nil end
+      for k = 1, 12 do
+        local n = K(x, y + k)
+        if grids[n] == nil or not built(n) then return nil end
+        if drawnWall(n) then
+          if abs(gmax(grids[n]) - h) < 0.5 then return c:metatile(n) end
+          return nil
+        end
+        local ln = levelOf(n)
+        if abs((ln ~= nil and ln or h + LEVEL) - h) >= 0.5 then return nil end
+      end
+      return nil
+    end
+    -- A bridge's planks past the cells the game calls bridge: the rest of the same deck along its row at
+    -- its level, while the ground north and south of it lies a level or more under it
+    local function clearOf(cell, dy, h)
+      for k = 1, 3 do
+        local n = K(KX(cell), KY(cell) + dy * k)
+        if grids[n] == nil then return false end
+        if gmax(grids[n]) <= h - LEVEL + 0.5 then return true end
+        local p = sol.pieces[n]
+        if gmin(grids[n]) <= h - LEVEL + 0.5 and p ~= nil and isBandKind(p[1]) then return true end
+        local ln = levelOf(n)
+        if not (c.bridges[n] or (built(n, true) and ln ~= nil and abs(ln - h) < 0.5)) then return false end
+      end
+      return false
+    end
+    local planks = {}
+    for _, start in ipairs(sortedXY(c.bridges)) do
+      local h = grids[start] ~= nil and levelOf(start) or nil
+      if h ~= nil then
+        for _, dx in ipairs({ -1, 1 }) do
+          local n = K(KX(start) + dx, KY(start))
+          while true do
+            local ln = grids[n] ~= nil and levelOf(n) or nil
+            if not (grids[n] ~= nil and not c.bridges[n] and not planks[n] and not c.rails[n] and built(n, true)
+                and ln ~= nil and abs(ln - h) < 0.5 and c.src[n][1] == c.src[start][1] and wallSouth(n) == nil
+                and clearOf(n, -1, h) and clearOf(n, 1, h)) then break end
+            planks[n] = true
+            n = K(KX(n) + dx, KY(n))
+          end
+        end
+      end
+    end
+    for cell in pairs(planks) do c.bridges[cell] = true end
+    -- A built floor a level or more straight over the water, no wall drawn under it: a deck, its edge
+    -- alone; and the floor between two such edges a few cells apart
+    local decks = {}            -- cell -> { the water's level, its metatile }
+    local function wet(cell, sides)
+      local h = levelOf(cell)
+      local best, bv
+      for _, n in ipairs(sides(KX(cell), KY(cell))) do
+        if grids[n] ~= nil and not c.bridges[n] and c:water(n) and h - gmax(grids[n]) >= LEVEL - 0.5 then
+          local v = gmin(grids[n])
+          if best == nil or v < bv then best, bv = n, v end
+        end
+      end
+      return best
+    end
+    local function wseSides(x, y) return { K(x - 1, y), K(x + 1, y), K(x, y + 1) } end
+    local function northSide(x, y) return { K(x, y - 1) } end
+    local function waterAt(n) return { gmin(grids[n]), c:metatile(n) } end
+    local byRow = sortedYX(grids)
+    for _, cell in ipairs(byRow) do
+      local hc = hand[cell]
+      if not (hc == "rock" or hc == "wall" or levelOf(cell) == nil)
+          and not (hc ~= "open" and (not built(cell) or wallSouth(cell) ~= nil)) then
+        local n = wet(cell, wseSides)
+        if n == nil and c.rails[cell] then
+          local h = levelOf(cell)
+          local bv
+          local x, y = KX(cell), KY(cell)
+          for _, m in ipairs({ K(x - 1, y), K(x + 1, y), K(x, y + 1), K(x, y - 1) }) do
+            local lm = grids[m] ~= nil and not c.rails[m] and built(m) and levelOf(m) or nil
+            if lm ~= nil and h - lm >= LEVEL - 0.5 and (n == nil or lm < bv) then n, bv = m, lm end
+          end
+        end
+        if n ~= nil then decks[cell] = waterAt(n) end
+      end
+    end
+    local edges = {}
+    for k, v in pairs(decks) do edges[k] = v end
+    for _, cell in ipairs(sortedYX(edges)) do
+      for _, d in ipairs({ { 1, 0 }, { 0, -1 } }) do
+        local dx, dy = d[1], d[2]
+        local run = {}
+        local n = K(KX(cell) + dx, KY(cell) + dy)
+        while #run < SPAN and grids[n] ~= nil and edges[n] == nil and built(n) do
+          local ln = levelOf(n)
+          if not (ln ~= nil and abs(ln - levelOf(cell)) < 0.5 and c.src[n][1] == c.src[cell][1]
+              and wallSouth(n) == nil) then break end
+          run[#run + 1] = n
+          if dy ~= 0 and wet(n, northSide) ~= nil then break end
+          n = K(KX(n) + dx, KY(n) + dy)
+        end
+        if #run > 0 then
+          local far
+          if dy == 0 and edges[n] ~= nil and abs(levelOf(n) - levelOf(cell)) < 0.5 then
+            far = edges[n]
+          elseif dy ~= 0 then
+            local wn = wet(run[#run], northSide)
+            if wn ~= nil then far = waterAt(wn) end
+          end
+          if far ~= nil then
+            for k, m in ipairs(run) do
+              if hand[m] ~= "rock" and hand[m] ~= "wall" then
+                decks[m] = 2 * (k - 1) < #run and edges[cell] or far
+              end
+            end
+          end
+        end
+      end
+    end
+    -- the cells the hand calls open: decks all of them, over the nearest ground a level or more under them
+    local opened = {}
+    for cell, u in pairs(hand) do
+      if u == "open" and grids[cell] ~= nil and not c.bridges[cell] and levelOf(cell) ~= nil then opened[cell] = true end
+    end
+    local openList = {}
+    for cell in pairs(opened) do if decks[cell] == nil then openList[#openList + 1] = cell end end
+    table.sort(openList, function(a, b)
+      if KY(a) ~= KY(b) then return KY(a) < KY(b) end
+      return KX(a) < KX(b)
+    end)
+    for _, cell in ipairs(openList) do
+      local h = levelOf(cell)
+      local seen, queue, qi = { [cell] = true }, { cell }, 1
+      while qi <= #queue do
+        local cur = queue[qi]; qi = qi + 1
+        local x, y = KX(cur), KY(cur)
+        local around = { K(x, y + 1), K(x - 1, y), K(x + 1, y), K(x, y - 1) }
+        local best, bv
+        for _, n in ipairs(around) do
+          if grids[n] ~= nil and not opened[n] and h - gmax(grids[n]) >= LEVEL - 0.5 then
+            local v = gmin(grids[n])
+            if best == nil or v < bv then best, bv = n, v end
+          end
+        end
+        if best ~= nil then
+          decks[cell] = waterAt(best)
+          break
+        end
+        for _, n in ipairs(around) do
+          if opened[n] and not seen[n] and abs(levelOf(n) - h) < 0.5 then
+            seen[n] = true
+            queue[#queue + 1] = n
+          end
+        end
+      end
+    end
+    return { hand = hand, lower = lower, planks = planks, decks = decks, handMasks = handMasks, built = built,
+             levelOf = levelOf, wallSouth = wallSouth, drawnWall = drawnWall, waterColours = waterColours }
+  end
 
   --- {canvas cell: { mask or "fill" or false, foot, ground or false, wall or false, sides, flags }}
   function T.records(sol)
@@ -502,16 +746,19 @@ return function(S)
       if not (k == ROCK or k == TOP or c.keep[cell] or c.bridges[cell] or not c:water(cell)) then
         local x, y = KX(cell), KY(cell)
         local low
-        for _, n in ipairs({ K(x - 1, y), K(x + 1, y), K(x, y - 1), K(x, y + 1) }) do
+        -- (a waterfall beside it, where it meets the cell: a waterfall under a pool's corner starts at
+        -- the pool's level)
+        for _, ne in ipairs({ { K(x - 1, y), "E" }, { K(x + 1, y), "W" }, { K(x, y - 1), "S" }, { K(x, y + 1), "N" } }) do
+          local n = ne[1]
           local nk = c.kind[n]
           if grids[n] ~= nil and nk ~= ROCK and nk ~= TOP then
-            local v = gmin(grids[n])
+            local v = c.falls[n] and emin(edge(grids[n], ne[2])) or gmin(grids[n])
             low = low == nil and v or min(low, v)
           end
         end
         if low ~= nil and gmax(g) >= low + LEVEL - 0.5 then
           local lid = c.src[cell][1]
-          if drawnRockPixels(c.arts[lid], c:metatile(cell)) >= 32 then drawnRock[cell] = low end
+          if T.drawnRockPixels(c.arts[lid], c:metatile(cell)) >= 32 then drawnRock[cell] = low end
         end
       end
     end
@@ -525,6 +772,8 @@ return function(S)
       for _, ff in ipairs(FACES) do if drawn[ff] then f = ff; break end end
       faceOf[lid] = f
     end
+    local B = T.builtWorld(sol)
+    local hand, lower, planks, decks, handMasks = B.hand, B.lower, B.planks, B.decks, B.handMasks
     local out = {}
     local outOrder = {}
     local function outSet(cell, rec) if out[cell] == nil then outOrder[#outOrder + 1] = cell end out[cell] = rec end
@@ -541,16 +790,37 @@ return function(S)
       for _, d in ipairs({ { K(x - 1, y), "W", "E" }, { K(x + 1, y), "E", "W" }, { K(x, y + 1), "S", "N" } }) do
         local n = d[1]
         if grids[n] ~= nil then
-          local a, b = edge(g, d[2]), edge(grids[n], d[3])
+          -- (beside a deck with a layer under it, the wall goes down to that layer)
+          local gn = grids[n]
+          if lower[n] and c.cave_decks[n] and not c.cave_decks[cell] then gn = T.pieceGrid(lower[n].piece, lower[n].level) end
+          local a, b = edge(g, d[2]), edge(gn, d[3])
           local over = false
           for i = 0, N do if a[i] - b[i] > 0.5 then over = true; break end end
           if over then
             local own = c.bridges[cell] == true
             local piece = kindOfPiece(sol, cell)
             local bandK = isBandKind(piece) and piece:sub(1, 1) or nil
-            rec[4] = own and c:metatile(cell) or (bandK and sideFace(c, cell, bandK) or faceOf[lid])
-            rec[5] = 0xFF
-            rec[6] = bor(rec[6], BLOCK_WALLS)
+            -- (and what is built stands on its own wall: the one the drawing lays under it, or the one
+            -- drawn south of it)
+            local part, skip = 0, false
+            if not own and hand[cell] == "wall" and B.levelOf(cell) ~= nil and B.wallSouth(cell) == nil then
+              own = true
+            elseif not own and B.built(cell) then
+              if B.drawnWall(cell) then
+                own = true
+                part = T.wallFrom(art, c:metatile(cell), B.waterColours(lid))
+              elseif B.levelOf(cell) ~= nil and B.wallSouth(cell) ~= nil then
+                rec[4] = B.wallSouth(cell)
+                rec[5] = 0xFF
+                rec[6] = bor(rec[6], BLOCK_WALLS)
+                skip = true
+              end
+            end
+            if not skip then
+              rec[4] = own and c:metatile(cell) or (bandK and sideFace(c, cell, bandK) or faceOf[lid])
+              rec[5] = part ~= 0 and bor(0xF0, part) or 0xFF
+              rec[6] = bor(rec[6], BLOCK_WALLS)
+            end
           end
         end
       end
@@ -571,7 +841,7 @@ return function(S)
       end
       if mask and c.src[K(x, y + 1)] and c:role(K(x, y + 1)) == "tree" and T.isFace(c, cell) then mask = nil end
       if mask and isRock and not c:is_stair(cell) and not c:muddy(cell) and not c.cheeks[cell]
-          and (isBandKind(pieceK) or IS_CORNER[pieceK]) then
+          and (isBandKind(pieceK) or T.IS_CORNER[pieceK]) then
         local openSides = {}
         for _, dn in ipairs({ { "N", K(x, y - 1) }, { "S", K(x, y + 1) }, { "W", K(x - 1, y) }, { "E", K(x + 1, y) } }) do
           local n = dn[2]
@@ -609,6 +879,12 @@ return function(S)
         mask = orRows(mask, low)
         foot = gmin(g)
       end
+      -- (the hand's mask, drawn for this tile, stands for whatever the rules read off its colours - never
+      -- a deck's)
+      local handMask = next(handMasks) ~= nil and handMasks[T.ownTileKey(lid, lx, ly)] or nil
+      if handMask ~= nil and (c.bridges[cell] or c.cave_decks[cell] or c.rails[cell] or lower[cell] or decks[cell]) then
+        handMask = nil
+      end
       local lipOnly = false
       if head == nil and not anyBits(mask) and c.rim[cell] and isRock and grids[K(x, y - 1)] ~= nil
           and not c.cheeks[cell] and not c.rough[cell] and not c:is_stair(cell) and not c:muddy(cell) then
@@ -624,11 +900,18 @@ return function(S)
           end
         end
       end
+      if handMask ~= nil then
+        mask, head, foot, lipOnly = {}, nil, nil, false
+        for j = 0, 15 do mask[j] = handMask[j] end
+      end
       if mask and anyBits(mask) then
         local grounds = {}
         for _, n in ipairs({ K(x, y - 1), K(x - 1, y), K(x + 1, y), K(x, y + 1) }) do
           local nk = c.kind[n]
-          if sol.flat[n] ~= nil and (nk == GROUND or nk == UNKNOWN) then grounds[#grounds + 1] = sol.flat[n] end
+          if sol.flat[n] ~= nil and (nk == GROUND or nk == UNKNOWN) then
+            -- (a ledge's flat is no height: its ground no lower than its lattice)
+            grounds[#grounds + 1] = (grids[n] ~= nil and c.jumps[n]) and max(sol.flat[n], gmin(grids[n])) or sol.flat[n]
+          end
         end
         local gmn
         if #grounds > 0 then gmn = math.huge for _, v in ipairs(grounds) do gmn = min(gmn, v) end end
@@ -651,15 +934,30 @@ return function(S)
           end
           if beside ~= nil and beside < foot then foot = beside end
         end
+        if handMask ~= nil then
+          -- a mask drawn by hand opens onto the cells its cut touches the tile's edge at, never over the
+          -- cell's own lowest point
+          local touchW, touchE = false, false
+          for j = 0, 15 do
+            if band(mask[j], 1) ~= 0 then touchW = true end
+            if band(rshift(mask[j], 15), 1) ~= 0 then touchE = true end
+          end
+          local f = gmin(g)
+          for _, nt in ipairs({ { K(x, y - 1), "S", mask[0] ~= 0 }, { K(x, y + 1), "N", mask[15] ~= 0 },
+                                { K(x - 1, y), "E", touchW }, { K(x + 1, y), "W", touchE } }) do
+            if nt[3] and grids[nt[1]] ~= nil then f = min(f, emin(edge(grids[nt[1]], nt[2]))) end
+          end
+          foot = f
+        end
         local lifted = 0
         for j = 0, 15 do
           for i = 0, 15 do
             if bitset(mask, i, j) and sample(g, i + 0.5, j + 0.5) - foot > CUT_LIFT then lifted = lifted + 1 end
           end
         end
-        if lifted >= 4 then
+        if lifted >= 4 or handMask ~= nil then
           local drawn = mask
-          mask = edgeStrip(mask)
+          if handMask == nil then mask = edgeStrip(mask) end
           rec[1], rec[2] = mask, foot
           local seen = T.aliased(art) and S.vbArt(lid) or art
           local past = {}
@@ -737,17 +1035,35 @@ return function(S)
       local overRock = (c.kind[south] == ROCK or c.kind[south] == TOP) and grids[south] ~= nil
         and gmin(g) - gmin(grids[south]) >= LEVEL - 0.5
       local bandUnder = 0
-      if c.bridges[cell] and under == nil and overRock then
+      if (c.bridges[cell] and under == nil and overRock) or c.rails[cell] then
         for _, nf in ipairs({ { K(x, y - 1), GOES_ON }, { K(x, y + 1), GOES_ON_SOUTH } }) do
           local n = nf[1]
           local p = sol.pieces[n]
-          if not c.bridges[n] and grids[n] ~= nil and p ~= nil and isBandKind(p[1]) then
+          if not c.bridges[n] and not c.rails[n] and grids[n] ~= nil and p ~= nil and isBandKind(p[1]) then
             bandUnder = nf[2]
             break
           end
         end
       end
-      if bandUnder ~= 0 then
+      -- a cave's bridge over the floor walked under it: a thin deck, that floor run on under it
+      local floorUnder
+      if c.cave_decks[cell] then
+        local deckLow = gmin(g)
+        local fv
+        for _, dy in ipairs({ -1, 1 }) do
+          local n = K(x, y + dy)
+          while c.cave_decks[n] do n = K(KX(n), KY(n) + dy) end
+          if grids[n] ~= nil and c:walked(n) and not c.bridges[n] and gmax(grids[n]) < deckLow - 0.5 then
+            local v = gmin(grids[n])
+            if floorUnder == nil or v < fv then floorUnder, fv = n, v end
+          end
+        end
+      end
+      if floorUnder ~= nil then
+        rec[1], rec[2], rec[3] = "fill", gmin(grids[floorUnder]), c:metatile(floorUnder)
+        rec[4], rec[5] = c:metatile(cell), 0xFF
+        rec[6] = bor(band(rec[6], bnot(BLOCK_WALLS)), THIN_DECK)
+      elseif bandUnder ~= 0 then
         rec[1] = "fill"
         rec[2] = gmin(grids[bandUnder == GOES_ON and K(x, y - 1) or K(x, y + 1)])
         rec[3] = false
@@ -768,7 +1084,7 @@ return function(S)
           end
         end
         local thin = rec[4] ~= false
-        if thin then
+        if thin and not planks[cell] then
           for _, n in ipairs(underL) do if not (c:water(n) or c.bridges[n]) then thin = false end end
         end
         if thin then rec[6] = bor(rec[6], THIN_DECK) end
@@ -785,6 +1101,24 @@ return function(S)
             rec[1], rec[2], rec[3] = "fill", bottom, c:metatile(lowN)
           end
         end
+      elseif decks[cell] then
+        -- what is built over the water with no wall drawn under it
+        rec[1], rec[2], rec[3] = "fill", decks[cell][1], decks[cell][2]
+        rec[4], rec[5], rec[6] = c:metatile(cell), 0xFF, THIN_DECK
+      end
+      -- the hand's ground under it: a deck whatever it was, over the lowest of that ground (a top that
+      -- slopes too where the hand also says "open" under it)
+      local floating = lower[cell] ~= nil and sol.under ~= nil and sol.under[cell] == "open"
+      if lower[cell] and (B.levelOf(cell) ~= nil or floating) then
+        local bg = T.pieceGrid(lower[cell].piece, lower[cell].level)
+        local ok = true
+        for j = 0, N do for i = 0, N do if not (bg[j][i] <= g[j][i] + 0.5) then ok = false end end end
+        if ok then
+          rec[1], rec[2] = "fill", gmin(bg)
+          if rec[3] == false then rec[3] = decks[cell] and decks[cell][2] or faceOf[lid] end
+          rec[4], rec[5] = c:metatile(cell), 0xFF
+          rec[6] = bor(band(rec[6], bnot(bor(BLOCK_WALLS, GOES_ON, GOES_ON_SOUTH, GOES_ON_FACE))), THIN_DECK)
+        end
       end
       if rec[4] == false and (c:role(cell) == "tree" or c:crown(cell)) and gmax(g) - gmin(g) == LEVEL then
         local p = sol.pieces[cell]
@@ -794,20 +1128,56 @@ return function(S)
       end
       if rec[1] ~= false or rec[4] ~= false then outSet(cell, rec) end
     end
-    -- beside a thin deck
+    -- a deck's planks behind the row whose edge is seen are the deck too; and the water under a deck is
+    -- the water drawn south of it, under all its rows
+    local bridgeRows = {}
+    for cell in pairs(c.bridges) do if out[cell] ~= nil then bridgeRows[#bridgeRows + 1] = cell end end
+    table.sort(bridgeRows, function(a, b)
+      if KY(a) ~= KY(b) then return KY(a) > KY(b) end
+      return KX(a) < KX(b)
+    end)
+    local THIN_OR_ON = bor(THIN_DECK, GOES_ON, GOES_ON_SOUTH)
+    for _, cell in ipairs(bridgeRows) do
+      local x, y = KX(cell), KY(cell)
+      local rec, south = out[cell], out[K(x, y + 1)]
+      if rec[1] == "fill" and band(rec[6], THIN_OR_ON) == 0 and rec[4] == false and c.bridges[K(x, y + 1)]
+          and south ~= nil and band(south[6], THIN_DECK) ~= 0
+          and abs(gmin(grids[cell]) - gmin(grids[K(x, y + 1)])) < 0.5 then
+        rec[6] = bor(rec[6], THIN_DECK)
+      end
+    end
+    for _, cell in ipairs(bridgeRows) do
+      local x, y = KX(cell), KY(cell)
+      local rec, south = out[cell], out[K(x, y + 1)]
+      local fin = K(x, y + 1)
+      while c.bridges[fin] do fin = K(x, KY(fin) + 1) end
+      if rec[1] == "fill" and band(rec[6], THIN_DECK) ~= 0 and rec[3] ~= false and c.bridges[K(x, y + 1)]
+          and south ~= nil and south[1] == "fill" and band(south[6], THIN_DECK) ~= 0 and south[3] ~= false
+          and abs(rec[2] - south[2]) < 0.5 and grids[fin] ~= nil and c:water(fin) then
+        rec[3] = south[3]
+      end
+    end
+    -- beside a thin deck (and behind what is built over the water, north of it)
     local thinCells = {}
     for _, cell in ipairs(outOrder) do if band(out[cell][6], THIN_DECK) ~= 0 then thinCells[#thinCells + 1] = cell end end
     for _, cell in ipairs(thinCells) do
       local x, y = KX(cell), KY(cell)
-      for _, n in ipairs({ K(x - 1, y), K(x + 1, y) }) do
-        if grids[n] ~= nil then
+      local around = { K(x - 1, y), K(x + 1, y) }
+      if decks[cell] then around[3] = K(x, y - 1) end
+      for _, n in ipairs(around) do
+        if grids[n] ~= nil and not (KY(n) ~= y and (decks[n] or c:water(n))) then
           local other = out[n]
           if other == nil then other = newRec(); outSet(n, other) end
           if band(other[6], THIN_DECK) == 0 then
             if c.bridges[n] then
               other[6] = band(bor(other[6], THIN_DECK), bnot(BLOCK_WALLS))
             end
-            if other[4] == false then other[4] = c.bridges[n] and c:metatile(n) or faceOf[c.src[n][1]] end
+            if other[4] == false then
+              -- (what is built beside it: its own wall, never the mountain's)
+              if c.bridges[n] then other[4] = c:metatile(n)
+              elseif B.built(n) and B.levelOf(n) ~= nil then other[4] = B.wallSouth(n) or c:metatile(n)
+              else other[4] = faceOf[c.src[n][1]] end
+            end
             if other[5] == 0 then other[5] = 0xFF end
           end
         end
@@ -851,7 +1221,7 @@ return function(S)
       local cutFlat = type(rec[1]) == "table" and grids[up] ~= nil and abs(emin(edge(grids[up], "S")) - rec[2]) < 0.5
       if (isFill or cutFlat) and (isFill or rec[3] ~= false) then
         local rise = emax(edge(grids[cell], "N")) - rec[2]
-        for k = 1, floor((rise + 2.5) / LEVEL) do
+        for k = 1, math.floor((rise + 2.5) / LEVEL) do
           local n = K(x, y + k)
           if grids[n] == nil or c.src[n][1] ~= c.src[cell][1] then break end
           if gmin(grids[n]) <= rec[2] + 0.5 then break end
@@ -981,19 +1351,31 @@ return function(S)
           cuts[lay * 65536 + KX(xy) * 256 + KY(xy)] = { rec[1], Art.round(rec[2] - base), rec[3], rec[4], rec[5], rec[6] }
         end
       end
+      local under = {}
       for _, cell in ipairs(mine) do
         local xy = K(c.src[cell][2], c.src[cell][3])
         T.tickN()
         local r = recs[cell]
-        if r ~= nil and not keep[xy] then
-          local mask, foot, ground, wall, sides, flags = rv(r[1]), r[2], rv(r[3]), rv(r[4]), r[5], r[6]
+        local handFace = not keep[xy] and T.faceBehindModel(c, sol, cell) or nil
+        if (r ~= nil or handFace ~= nil) and not keep[xy] then
+          local mask, foot, ground, wall, sides, flags
+          if r ~= nil then
+            mask, foot, ground, wall, sides, flags = rv(r[1]), r[2], rv(r[3]), rv(r[4]), r[5], r[6]
+          else
+            mask, foot, ground, wall, sides, flags = nil, gmin(sol.grids[cell]), nil, nil, 0, 0
+          end
+          if handFace ~= nil then
+            -- a face behind a model drawn with the ground the hand chose behind it
+            wall, flags = handFace, bor(flags, FACE_TOP)
+          end
           if isAl then
             ground = own(ground)
             if wall ~= nil and (recoloured(KX(xy), KY(xy)) or band(flags, CANOPY) ~= 0) then wall = own(wall) end
           end
           local hand = sol.behind and sol.behind[cell]
           if hand == nil then hand = sol.behind_carried and sol.behind_carried[cell] end
-          if hand ~= nil and mask ~= nil then ground = hand end
+          -- (-1: transparent, no ground drawn there)
+          if hand ~= nil and mask ~= nil then ground = hand >= 0 and hand or nil end
           local k
           if mask == nil or mask == "fill" then
             k = NO_VARIANT
@@ -1011,11 +1393,46 @@ return function(S)
           end
           cuts[lay * 65536 + KX(xy) * 256 + KY(xy)] = { k, Art.round(foot - base), ground == nil and NONE16 or ground,
                                                        wall == nil and NONE16 or wall, sides, flags }
+          -- the layer under it: its lattice, the ground it is drawn with and the wall it stands on
+          local bl = sol.below and sol.below[cell]
+          if bl ~= nil and band(flags, THIN_DECK) ~= 0 and ground ~= nil then
+            local face = bl.wall
+            if face == nil then
+              face = T.belowFace(art)
+              if isAl and recoloured(KX(xy), KY(xy)) then face = own(face) end
+            end
+            local bg = pieceGrid(bl.piece, bl.level)
+            local hs = {}
+            for j = 0, N do for i = 0, N do hs[j * 5 + i] = bg[j][i] - base end end
+            under[lay * 65536 + KX(xy) * 256 + KY(xy)] = { ground = ground, wall = face == nil and NONE16 or face, h = hs }
+          end
         end
       end
       M.cuts = cuts
+      local u = {}
+      for key, v in pairs(M.under or {}) do if floor(key / 65536) ~= lay then u[key] = v end end
+      for key, v in pairs(under) do u[key] = v end
+      M.under = u
     end
     return M
+  end
+
+  --- The mountain's face of a map, as records names it: the first of FACES its drawing uses
+  function T.belowFace(art)
+    local drawn = {}
+    for y = 0, art.h - 1 do for x = 0, art.w - 1 do drawn[art.metatile(x, y)] = true end end
+    for _, f in ipairs(FACES) do if drawn[f] then return f end end
+    return FACES[1]
+  end
+
+  --- The ground the hand chose behind a model's sloped cell (Verdanturf's Mart against the mountain):
+  --- the wall its record names, nil where the hand chose nothing or "transparent"
+  function T.faceBehindModel(c, sol, cell)
+    local hand = sol.behind and sol.behind[cell]
+    local g = sol.grids[cell]
+    if hand == nil or hand < 0 or g == nil or not c:house(cell) then return nil end
+    if gmax(g) - gmin(g) < 0.5 then return nil end
+    return hand
   end
 
   --- every edge where two cells part with no wall closing it and no ground run on behind it
@@ -1048,7 +1465,9 @@ return function(S)
                "LAYOUT_SLATEPORT_CITY", "LAYOUT_ROUTE103", "LAYOUT_ROUTE109", "LAYOUT_DEWFORD_TOWN",
                "LAYOUT_ROUTE117", "LAYOUT_ROUTE115", "LAYOUT_ROUTE114", "LAYOUT_ROUTE123",
                "LAYOUT_PACIFIDLOG_TOWN", "LAYOUT_ROUTE133", "LAYOUT_ROUTE134", "LAYOUT_SAFARI_ZONE_NORTH",
-               "LAYOUT_ROUTE111", "LAYOUT_ROUTE111_NO_MIRAGE_TOWER", "LAYOUT_LAVARIDGE_TOWN" }
+               "LAYOUT_ROUTE111", "LAYOUT_ROUTE111_NO_MIRAGE_TOWER", "LAYOUT_LAVARIDGE_TOWN",
+               -- Birth Island: the island three levels over the sea (an indoor map, so only listed here)
+               "LAYOUT_BIRTH_ISLAND_EXTERIOR" }
 
   --- {(a, b): d} as a list { {a, b, d} }: the levels of a group's regions as the world solver reads
   --- them, counted as the terraces count them
@@ -1120,6 +1539,13 @@ return function(S)
     for _, l in ipairs(groups) do out[#out + 1] = l; have[l] = true end
     for _, l in ipairs(T.markedLayouts()) do
       if not have[l] then out[#out + 1] = l; have[l] = true end
+    end
+    -- (and every cave, read as the General's mountain: Art.caveArt)
+    local ids = {}
+    for _, L in pairs(S.input.layouts) do ids[#ids + 1] = L end
+    table.sort(ids, function(a, b) return a.id < b.id end)
+    for _, L in ipairs(ids) do
+      if not have[L.name] and S.isCave(L.name) then out[#out + 1] = L.name; have[L.name] = true end
     end
     return out
   end

@@ -387,8 +387,78 @@ function Art.layoutArt(L, pair)
   local blocks, W = L.blocks, L.w
   function A.metatile(x, y) return band(blocks[y * W + x], 0x3FF) end
   A.ownMetatile = A.metatile
+  --- The collision map's elevation (0: any).
+  function A.elevation(x, y) return floor(blocks[y * W + x] / 4096) % 16 end
   function A.cellImage(m, lowerOnly) return pair.cellImage(m, lowerOnly) end
   function A.entries(m) return pair.entries(m) end
+  return A
+end
+
+-- The cable car's poles and cable (Route 112, Mt. Chimney), drawn on Lavaridge's upper layer over the
+-- mountain: their tiles and palette (voxel_cable.py)
+local CABLE_SECONDARY, CABLE_PALETTE = "lavaridge", 8
+local CABLE_TILES = {}
+for _, t in ipairs({ 521, 522, 537, 538, 553, 554, 569, 570, 768, 769, 784, 785, 786 }) do CABLE_TILES[t] = true end
+
+--- A layout's drawing as the relief reads it (voxel_cable.plain): a pole's or the cable's cell read
+--- as the metatile its lower layer alone is drawn as - the most used of them in the layout, the
+--- lowest id on a tie. Their models stand there and the relief goes on under them; read with them,
+--- the cable's pixels were holes along its line. Any other layout: the art itself.
+function Art.plain(art)
+  if art.secondary ~= CABLE_SECONDARY then return art end
+  local NM = art.pair.NUM_PRIMARY or 512
+  local total = NM + floor(#art.pair.secondary.metatiles / 16)
+  local count = {}
+  for y = 0, art.h - 1 do
+    for x = 0, art.w - 1 do
+      local m = art.metatile(x, y)
+      count[m] = (count[m] or 0) + 1
+    end
+  end
+  local overlays, any = {}, false
+  for m in pairs(count) do
+    local e = art.entries(m)
+    for q = 4, 7 do
+      if e and CABLE_TILES[e[q] % 1024] and floor(e[q] / 4096) % 16 == CABLE_PALETTE then overlays[m] = true; any = true end
+    end
+  end
+  if not any then return art end
+  local function key(img)
+    local t = {}
+    for k = 0, 255 do t[k + 1] = img[k] end
+    return table.concat(t, ",")
+  end
+  -- (what each overlay's lower layer draws; then the metatiles drawn so, the most used first)
+  local wanted, twins = {}, {}
+  for m in pairs(overlays) do
+    local k = key(art.cellImage(m, true))
+    local l = wanted[k]
+    if not l then l = {}; wanted[k] = l end
+    l[#l + 1] = m
+  end
+  local function overlaid(m)
+    local e = art.entries(m)
+    if not e then return true end
+    for q = 4, 7 do
+      if CABLE_TILES[e[q] % 1024] and floor(e[q] / 4096) % 16 == CABLE_PALETTE then return true end
+    end
+    return false
+  end
+  for m = 0, total - 1 do
+    if not overlaid(m) then
+      local l = wanted[key(art.cellImage(m))]
+      if l and (not l.twin or (count[m] or 0) > (count[l.twin] or 0)) then l.twin = m end
+    end
+  end
+  for _, l in pairs(wanted) do for _, m in ipairs(l) do twins[m] = l.twin end end
+  if not next(twins) then return art end
+  local A = {}
+  for k, v in pairs(art) do A[k] = v end
+  function A.metatile(x, y)
+    local m = art.metatile(x, y)
+    return twins[m] or m
+  end
+  A.ownMetatile = A.metatile
   return A
 end
 
@@ -537,6 +607,337 @@ function Art.aliasArt(art, a)
     return img
   end
   return A
+end
+
+-- ── caves read as the General's mountain ─────────────────────────────────────
+-- A cave's tileset draws its rock with tiles of its own, not the General's recoloured (alias_of
+-- finds none), and the top of its rock with the very tiles of its floor: what tells them apart is
+-- the collision. So a cave is read cell by cell, blocked cells only, each as the General piece it
+-- plays (the terraces then count it as any mountain):
+--   drawn as light as the map's floor   a top (TOP), or its rim (RIM) where the cell north of it is
+--                                       walked, or a lip starts there; alone, walked round, a
+--                                       boulder (LOOSE)
+--   drawn darker                        the rock's side, by the run of it the cell is in: down a
+--                                       column a band (BAND_W / BAND_E) falling to the side walked,
+--                                       across a row a face (FACE, one level a row), a lump a rock
+--                                       lying on the ground (LOOSE)
+--   a bridge's deck (elevation 15)      the terraces' cave decks
+--   stairs of the cave's own, walked    the General's carved steps (STEPS)
+Art.CAVE = {
+  TILESETS = { cave = true, meteorfalls = true },
+  -- (modelled by hand, cell by cell, in relief_fixes.json)
+  BY_HAND = { LAYOUT_METEOR_FALLS_1F_1R = true, LAYOUT_RUSTURF_TUNNEL = true },
+  TOP = 0x071, RIM = 0x06C, FACE = 0x07C, BAND_W = 0x070, BAND_E = 0x072, STEPS = 0x0E8, LOOSE = 0x0DF,
+  -- each cave tileset's steps cut up a face (Victory Road's, Meteor Falls')
+  STAIRS = { cave = 0x204, meteorfalls = 0x202 },
+  BRIDGE_ELEVATION = 15,       -- a cell walked over and under: a bridge's deck
+  DARK = 0.80,                 -- darker than this share of the floor's light: the rock's side
+  REACH = 8,
+  WALLS = {},                  -- the General's walls the terraces stand (faces, band sides)
+  WATER = { "MB_POND_WATER", "MB_INTERIOR_DEEP_WATER", "MB_DEEP_WATER", "MB_WATERFALL",
+            "MB_SOOTOPOLIS_DEEP_WATER", "MB_OCEAN_WATER" },
+}
+for _, m in ipairs({ 0x07c, 0x0a9, 0x079, 0x091, 0x070, 0x072, 0x073, 0x075, 0x088, 0x08a,
+                     0x06b, 0x06d, 0x080, 0x082, 0x083, 0x084, 0x068, 0x06a, 0x0a2, 0x0a4 }) do
+  Art.CAVE.WALLS[m] = true
+end
+
+local function lum(c) return 0.299 * floor(c / 65536) + 0.587 * (floor(c / 256) % 256) + 0.114 * (c % 256) end
+-- a drawing's mean light, its black left out
+local function light(img)
+  local px = {}
+  for k = 0, 255 do if img[k] ~= 0 then px[#px + 1] = lum(img[k]) end end
+  return #px > 0 and Art.fsum(px) / #px or 0.0
+end
+
+--- CaveArt: a cave's drawing as the terraces read it, each blocked cell the General piece it plays,
+--- every other cell its own. `roles`: the layout's open roles (role_at, blocked, behaviour);
+--- `behaviours`: { MB_NAME = value }. A.cells ({ [y * w + x] = piece }), A.lips (cells a lip makes a
+--- terrace's back), A.back ({ piece = the tile the map draws it with most }), A.drawn (its tiles).
+function Art.caveArt(art, roles, behaviours)
+  local CV = Art.CAVE
+  local A = {}
+  for k, v in pairs(art) do A[k] = v end
+  A.alias, A.cave = { alias = {}, back = {}, colour = {} }, true
+  A.cacheKey = art.pair         -- (its tiles' pixels are its tilesets': what is read off them is shared)
+  local W, H = art.w, art.h
+  local own_ = art.metatile
+  A.ownMetatile = own_
+  local NM = art.pair.NUM_PRIMARY or 512
+  local stair = CV.STAIRS[art.secondary]
+  local function inside(x, y) return x >= 0 and y >= 0 and x < W and y < H end
+  local blocked, role = roles.blocked, roles.role_at
+  local function walked(x, y) return inside(x, y) and not blocked(x, y) end
+  local function around(x, y) return { { x - 1, y }, { x + 1, y }, { x, y - 1 }, { x, y + 1 } } end
+
+  -- the light of the map's floor: of its commonest walked tile, not water
+  local wet = {}
+  for _, n in ipairs(CV.WATER) do if behaviours[n] then wet[behaviours[n]] = true end end
+  local seen, order = {}, {}
+  for y = 0, H - 1 do
+    for x = 0, W - 1 do
+      if not blocked(x, y) and not wet[roles.behaviour(x, y)] then
+        local m = own_(x, y)
+        if not seen[m] then seen[m] = 0; order[#order + 1] = m end
+        seen[m] = seen[m] + 1
+      end
+    end
+  end
+  local best, bn
+  for _, m in ipairs(order) do if not bn or seen[m] > bn then best, bn = m, seen[m] end end
+  local flr = light(art.cellImage(best or own_(0, 0)))
+  -- a blocked tile drawn about as light as the floor: the rock's top
+  local topMemo = {}
+  local function isTop(m)
+    local v = topMemo[m]
+    if v == nil then v = light(art.cellImage(m)) >= CV.DARK * flr; topMemo[m] = v end
+    return v
+  end
+  -- (the General's own tiles are read as they always are: the sea's rocks, the ledges)
+  local function own(x, y) return own_(x, y) >= NM end
+  -- the floor walked, in one piece wherever it joins round a ledge
+  local walk = {}
+  for y = 0, H - 1 do
+    for x = 0, W - 1 do
+      local k = y * W + x
+      if not walk[k] and not blocked(x, y) then
+        walk[k] = k
+        local todo = { { x, y } }
+        while #todo > 0 do
+          local c = table.remove(todo)
+          for _, n in ipairs(around(c[1], c[2])) do
+            local nk = n[2] * W + n[1]
+            if walked(n[1], n[2]) and not walk[nk] then walk[nk] = k; todo[#todo + 1] = n end
+          end
+        end
+      end
+    end
+  end
+  -- a ledge of the cave's own (Meteor Falls' curtains of stalactites, jumped down) between two
+  -- levels, the floors before and behind it not joined round it: a whole row of face
+  local function curtain(x, y)
+    if not (own(x, y) and role(x, y) == "ledge") then return false end
+    local ends = {}
+    for i, d in ipairs({ -1, 1 }) do
+      local j = y + d
+      while j >= 0 and j < H and own(x, j) and role(x, j) == "ledge" do j = j + d end
+      ends[i] = inside(x, j) and walk[j * W + x] or false
+    end
+    return not ends[1] or not ends[2] or ends[1] ~= ends[2]
+  end
+  local function dry(x, y) return role(x, y) ~= "water" end
+  local function rock(x, y)
+    if not (blocked(x, y) and own(x, y)) then return false end
+    local r = role(x, y)
+    return r ~= "ledge" and r ~= "water"
+  end
+  local dark, darkList = {}, {}
+  for y = 0, H - 1 do
+    for x = 0, W - 1 do
+      local m = own_(x, y)
+      if rock(x, y) and m ~= stair and not isTop(m) then
+        dark[y * W + x] = true
+        darkList[#darkList + 1] = { x, y }
+      end
+    end
+  end
+  local function isDark(x, y) return inside(x, y) and dark[y * W + x] == true end
+  local function holds(x, y) return inside(x, y) and own_(x, y) == stair end
+  -- the dark cells that are rocks lying on the ground: a lump no more than three cells either way
+  -- touching no top, no edge of the map and no stairs
+  local loose, met = {}, {}
+  for _, start in ipairs(darkList) do
+    local sk = start[2] * W + start[1]
+    if not met[sk] then
+      local patch, todo, hangs = {}, { start }, false
+      met[sk] = true
+      local x0, x1, y0, y1 = start[1], start[1], start[2], start[2]
+      while #todo > 0 do
+        local c = table.remove(todo)
+        patch[#patch + 1] = c
+        x0, x1, y0, y1 = math.min(x0, c[1]), math.max(x1, c[1]), math.min(y0, c[2]), math.max(y1, c[2])
+        for _, n in ipairs(around(c[1], c[2])) do
+          if not inside(n[1], n[2]) then
+            hangs = true
+          elseif isDark(n[1], n[2]) then
+            local nk = n[2] * W + n[1]
+            if not met[nk] then met[nk] = true; todo[#todo + 1] = n end
+          elseif rock(n[1], n[2]) or holds(n[1], n[2]) then
+            hangs = true
+          end
+        end
+      end
+      if not hangs and x1 - x0 < 3 and y1 - y0 < 3 then
+        for _, c in ipairs(patch) do loose[c[2] * W + c[1]] = true end
+      end
+    end
+  end
+  -- whether stairs are cut in the dark rock a cell is in, near it round the rock's corners: a wall
+  -- climbing a diagonal is drawn as steps a cell or two long, no rocks lying on the ground
+  local function long(x, y)
+    local been, todo = { [y * W + x] = true }, { { x, y } }
+    while #todo > 0 do
+      local c = table.remove(todo)
+      for _, n in ipairs(around(c[1], c[2])) do
+        if holds(n[1], n[2]) then return true end
+        local nk = n[2] * W + n[1]
+        if isDark(n[1], n[2]) and not been[nk] and math.abs(n[1] - x) < CV.REACH and math.abs(n[2] - y) < CV.REACH then
+          been[nk] = true
+          todo[#todo + 1] = n
+        end
+      end
+    end
+    return false
+  end
+  -- the piece a dark blocked cell plays, read off the dark run it is in
+  local function sideOf(x, y)
+    local function run(dx, dy)
+      local n, i, j = 0, x + dx, y + dy
+      while isDark(i, j) do n, i, j = n + 1, i + dx, j + dy end
+      return n, i, j
+    end
+    local w, wx, wy = run(-1, 0)
+    local e, ex, ey = run(1, 0)
+    local n, nx, ny = run(0, -1)
+    local s, sx, sy = run(0, 1)
+    local h, v = w + e + 1, n + s + 1
+    local function isLight(i, j) return inside(i, j) and not isDark(i, j) and blocked(i, j) end
+    if h <= 2 and v <= 2 and ((walked(nx, ny) and dry(nx, ny)) or (isLight(nx, ny) and isLight(sx, sy)))
+        and not long(x, y) then
+      return CV.LOOSE
+    end
+    if v > h then
+      local ww, we = walked(wx, wy), walked(ex, ey)
+      if ww and not we then return CV.BAND_W end
+      if we and not ww then return CV.BAND_E end
+    end
+    return CV.FACE
+  end
+  -- lips: a top drawn with a dark line along its north edge. The cave tiles its rock's top with them
+  -- as texture, and draws with the same line a terrace a level over the one north of it: a row of
+  -- lips is a terrace's back where it starts or ends against the rock's side
+  local lipMemo = {}
+  local function lip(x, y)
+    if not inside(x, y) then return false end
+    local m = own_(x, y)
+    local v = lipMemo[m]
+    if v == nil then
+      local img = art.cellImage(m)
+      local rows = {}
+      for j = 0, 15 do
+        local r = {}
+        for i = 0, 15 do r[i + 1] = lum(img[j * 16 + i]) end
+        rows[j + 1] = Art.fsum(r) / 16
+      end
+      local rest = {}
+      for j = 5, 16 do rest[#rest + 1] = rows[j] end
+      v = rows[1] < 0.7 * flr and Art.fsum(rest) / 12 >= 0.85 * flr
+      lipMemo[m] = v
+    end
+    return v
+  end
+  local lips = {}
+  for y = 1, H - 1 do
+    local x = 0
+    while x < W do
+      if not (lip(x, y) and dry(x, y)) then
+        x = x + 1
+      else
+        local run = { x }
+        while x + 1 < W and lip(x + 1, y) and dry(x + 1, y) do
+          x = x + 1
+          run[#run + 1] = x
+        end
+        x = x + 1
+        local function side(i) return isDark(i, y) or (inside(i, y) and rock(i, y) and not lip(i, y)) end
+        local a, b = run[1] - 1, run[#run] + 1
+        local sa, sb = side(a), side(b)
+        if sa or sb then
+          if sa and not isDark(a, y) then run[#run + 1] = a end
+          if sb and not isDark(b, y) then run[#run + 1] = b end
+          for _, i in ipairs(run) do if blocked(i, y - 1) and dry(i, y - 1) then lips[y * W + i] = true end end
+        end
+      end
+    end
+  end
+  local cells, list = {}, {}
+  for y = 0, H - 1 do
+    for x = 0, W - 1 do
+      local k, m = y * W + x, own_(x, y)
+      local g
+      if m == stair then
+        g = CV.STEPS
+      elseif curtain(x, y) then
+        g = CV.FACE
+      elseif rock(x, y) then
+        if loose[k] then
+          g = CV.LOOSE
+        elseif dark[k] then
+          g = sideOf(x, y)
+        else
+          -- (a light cell walked round on every side: a boulder, a pillar, an ice rock)
+          local alone = true
+          for _, n in ipairs(around(x, y)) do
+            if not (walked(n[1], n[2]) and dry(n[1], n[2])) then alone = false end
+          end
+          if alone then g = CV.LOOSE
+          else g = y > 0 and (not blocked(x, y - 1) or lips[k]) and CV.RIM or CV.TOP end
+        end
+      end
+      if g then cells[k] = g; list[#list + 1] = { x, y, k } end
+    end
+  end
+  -- a tile is drawn as one side of the rock wherever it stands: the band a run beside the floor
+  -- reads it as is the band it is too where bands are drawn nested, with no floor beside them
+  local sides = {}
+  for _, c in ipairs(list) do
+    local g = cells[c[3]]
+    if g == CV.BAND_W or g == CV.BAND_E or g == CV.FACE then
+      local m = own_(c[1], c[2])
+      local s = sides[m]
+      if not s then s = { w = 0, e = 0, n = 0 }; sides[m] = s end
+      s.n = s.n + 1
+      if g == CV.BAND_W then s.w = s.w + 1 elseif g == CV.BAND_E then s.e = s.e + 1 end
+    end
+  end
+  for _, c in ipairs(list) do
+    local g, s = cells[c[3]], sides[own_(c[1], c[2])]
+    if s and dark[c[3]] and (g == CV.FACE or g == CV.BAND_W or g == CV.BAND_E) then
+      local hi, lo = math.max(s.w, s.e), math.min(s.w, s.e)
+      if hi >= 2 * lo + 2 and 4 * hi >= s.n then cells[c[3]] = s.w > s.e and CV.BAND_W or CV.BAND_E end
+    end
+  end
+  local used, usedOrder = {}, {}
+  for _, c in ipairs(list) do
+    local g, m = cells[c[3]], own_(c[1], c[2])
+    local u = used[g]
+    if not u then u = { n = {}, order = {} }; used[g] = u; usedOrder[#usedOrder + 1] = g end
+    if not u.n[m] then u.n[m] = 0; u.order[#u.order + 1] = m end
+    u.n[m] = u.n[m] + 1
+  end
+  A.cells, A.lips, A.back, A.drawn = cells, lips, {}, {}
+  for _, g in ipairs(usedOrder) do
+    local u = used[g]
+    local b, n
+    for _, m in ipairs(u.order) do if not n or u.n[m] > n then b, n = m, u.n[m] end end
+    A.back[g] = b
+  end
+  for y = 0, H - 1 do for x = 0, W - 1 do A.drawn[own_(x, y)] = true end end
+  function A.metatile(x, y) return cells[y * W + x] or own_(x, y) end
+  return A
+end
+
+--- terrace_own_id for a cave: its own tile for a piece the terraces stand, or - where it drew no piece
+--- of that kind - its own rock, never the General mountain's brown.
+function Art.caveOwnId(A, m)
+  local CV = Art.CAVE
+  if A.back[m] then return A.back[m] end
+  if m < (A.pair.NUM_PRIMARY or 512) and CV.WALLS[m] and not A.drawn[m] then
+    local side = m == CV.BAND_W and CV.BAND_E or m == CV.BAND_E and CV.BAND_W or nil
+    if side and A.back[side] then return A.back[side] end
+    for _, g in ipairs({ CV.FACE, CV.BAND_W, CV.BAND_E }) do if A.back[g] then return A.back[g] end end
+  end
+  return m
 end
 
 return Art

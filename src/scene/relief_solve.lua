@@ -194,6 +194,23 @@ local OBJECTS = {
     grid = { { 88, 89 }, { 104, 105 } } },
   { name = "sea_stack_fallarbor", tileset = "general", secondary = "fallarbor", palette = 11,
     grid = { { false, 65, 68, { 69, true, 11 } }, { 80, 81, 84, 85 }, { 128, 129, 132, 133 }, { 144, 145, 148, 149 } } },
+  -- Fallarbor's olive rocks, a cell each (Route 113's ash, Route 114): the round one, the three pebbles
+  { name = "fallarbor_rock", tileset = "general", secondary = "fallarbor", land = true, palette = 11, grid = { { 518, 519 }, { 534, 535 } } },
+  { name = "fallarbor_pebbles", tileset = "general", secondary = "fallarbor", land = true, palette = 11, grid = { { 520, 521 }, { 536, 537 } } },
+  -- the caves' loose rocks, a cell each, in each of the cave's palettes (brown 6, grey 7, orange 9,
+  -- dark 10); two stones drawn one against the other; the pale boulder (its last quarter in the dark
+  -- palette); Shoal Cave's mossy mound
+  { name = "cave_rocks_brown", tileset = "general", secondary = "cave", land = true, palette = 6, grid = { { 640, 641 }, { 656, 657 } } },
+  { name = "cave_rocks_grey", tileset = "general", secondary = "cave", land = true, palette = 7, grid = { { 640, 641 }, { 656, 657 } } },
+  { name = "cave_rocks_orange", tileset = "general", secondary = "cave", land = true, palette = 9, grid = { { 640, 641 }, { 656, 657 } } },
+  { name = "cave_rocks_dark", tileset = "general", secondary = "cave", land = true, palette = 10, grid = { { 640, 641 }, { 656, 657 } } },
+  { name = "cave_pebbles_brown", tileset = "general", secondary = "cave", land = true, palette = 6, grid = { { 519, 520 }, { 535, 536 } } },
+  { name = "cave_stone_back_brown", tileset = "general", secondary = "cave", land = true, palette = 6, grid = { { 794, 795 }, { 810, 811 } } },
+  { name = "cave_stone_front_brown", tileset = "general", secondary = "cave", land = true, palette = 6, grid = { { 826, 827 }, { 842, 843 } } },
+  { name = "cave_stone_back_dark", tileset = "general", secondary = "cave", land = true, palette = 10, grid = { { 794, 795 }, { 810, 811 } } },
+  { name = "cave_stone_front_dark", tileset = "general", secondary = "cave", land = true, palette = 10, grid = { { 826, 827 }, { 842, 843 } } },
+  { name = "cave_boulder_grey", tileset = "general", secondary = "cave", land = true, palette = 7, grid = { { 513, 514 }, { 529, { 530, false, 10 } } } },
+  { name = "cave_moss_mound", tileset = "general", secondary = "cave", land = true, palette = 8, grid = { { 734, 735 }, { 750, 751 } } },
   { name = "frontier_flag_east", tileset = "general", secondary = "battlefrontieroutsideeast", land = true,
     palette = 11, grid = { { 730, 731, 732 }, { 733, 734, 735 }, { 746, false, false }, { 762, false, false } } },
   { name = "frontier_flag_west", tileset = "general", secondary = "battlefrontieroutsidewest", land = true,
@@ -207,6 +224,11 @@ local OBJECTS = {
   { name = "urn", tileset = "general", secondary = "slateport", land = true, palette = 7, grid = { { 614, 615 }, { 630, 631 } } },
   { name = "fruit", tileset = "general", secondary = "slateport", land = true, palette = 7, grid = { { 736, 737 }, { 738, 739 } } },
 }
+
+-- The Acro Bike's rails (a beam on posts: voxel_props.beam_cells), by their metatiles: the General's,
+-- and Lilycove's own. What lies under them - the river, the grass - is flat ground.
+local BEAM_TILES = { general = set({ 237, 241, 243, 244, 245, 247, 249, 251, 252, 253 }) }
+local BEAM_ALSO = { lilycove = set({ 787, 789, 790, 797, 798, 800, 801, 802 }) }
 
 -- ── small helpers ────────────────────────────────────────────────────────────
 
@@ -349,12 +371,21 @@ function Solve.run(input, opt)
     end
     return p
   end
-  local plainArt = {}
-  local function vbArt(lid)
-    local a = plainArt[lid]
+  local rawArts, plainArt = {}, {}
+  local function rawArt(lid)
+    local a = rawArts[lid]
     if not a then
       local L = layouts[lid]
       a = Art.layoutArt(L, pairOf(L))
+      rawArts[lid] = a
+    end
+    return a
+  end
+  -- (a cable car's pole or cable read as the rock under it: Art.plain)
+  local function vbArt(lid)
+    local a = plainArt[lid]
+    if not a then
+      a = Art.plain(rawArt(lid))
       plainArt[lid] = a
     end
     return a
@@ -372,7 +403,7 @@ function Solve.run(input, opt)
     aliasMemo[lid] = false
     local L = layouts[lid]
     if not L then return nil end
-    local a = Art.aliasOf(vbArt(lid), vbArt(Art.ALIAS_REFERENCE), ALIAS_MATCHED, BOULDER_HEADS)
+    local a = Art.aliasOf(rawArt(lid), rawArt(Art.ALIAS_REFERENCE), ALIAS_MATCHED, BOULDER_HEADS)
     aliasMemo[lid] = a or false
     return a
   end
@@ -393,6 +424,13 @@ function Solve.run(input, opt)
     return a and a.back[m] or m
   end
   S.artMemo = artMemo
+  --- A cave read as the General's mountain (Art.caveArt): drawn with a cave's tileset, every map using
+  --- it underground, and not modelled by hand.
+  function S.isCave(lid)
+    local L = layouts[lid]
+    return L ~= nil and not Solve.game and L.underground == true and Art.CAVE.TILESETS[L.secondary.name] == true
+      and not Art.CAVE.BY_HAND[lid]
+  end
 
   -- ── the roles (voxel_cells.Layout, src/scene/roles.lua over the raw drawing) ──
   local roleAdapters = {}
@@ -644,6 +682,25 @@ function Solve.run(input, opt)
     end
   end
   S.findProps, S.propConnections = findProps, connectionsOf
+  --- voxel_props.beam_cells: the cells of a layout a bike rail stands over (keys)
+  local beamMemo = {}
+  function S.beamsIn(lid)
+    local hit = beamMemo[lid]
+    if hit then return hit end
+    local L = layouts[lid]
+    local out = {}
+    local tiles, also = not Solve.game and BEAM_TILES[L.primary.name], BEAM_ALSO[L.secondary.name]
+    if tiles then
+      for y = 0, L.h - 1 do
+        for x = 0, L.w - 1 do
+          local m = L.blocks[y * L.w + x] % 1024
+          if tiles[m] or (also and also[m]) then out[K(x, y)] = true end
+        end
+      end
+    end
+    beamMemo[lid] = out
+    return out
+  end
   --- voxel_props.cells_in: the cells of a layout an object is drawn over (keys)
   local propsMemo = {}
   function S.propsIn(lid)

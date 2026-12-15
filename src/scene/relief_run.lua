@@ -27,7 +27,7 @@
 
 return function(deps)
   local Relief, Post, WorldMaps, Terraces = deps.Relief, deps.Post, deps.WorldMaps, deps.Terraces
-  local Run = { VERSION = 1, SLICE = 0.003, _ticks = 0, _phaseTicks = 0 }
+  local Run = { VERSION = 2, SLICE = 0.003, _ticks = 0, _phaseTicks = 0 }
 
   local state, detail = "idle", nil
   local co, clock
@@ -41,7 +41,7 @@ return function(deps)
   -- each phase's ticks in a whole build, by game (the build counts its own and keeps them beside the
   -- relief, `<key>.ticks`: other map data under the same game reads those instead)
   Run.TICKS = {
-    emerald = { groups = 1165, world = 8601, export = 82851, terraces = 24157, finish = 256 },
+    emerald = { groups = 1279, world = 8602, export = 82887, terraces = 43214, finish = 419 },
     -- (FireRed's, measured the same way; LeafGreen draws the same maps)
     firered = { groups = 558, world = 5230, export = 45288, terraces = 13593, finish = 13401 },
     leafgreen = { groups = 558, world = 5230, export = 45288, terraces = 13593, finish = 13401 },

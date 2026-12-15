@@ -23,6 +23,9 @@ With **Scene Cache** on, built towns and rooms are kept so battles load straight
 - **Towns and rooms:** Hoenn's and Kanto's towns, gyms, Pokémon Centers, Marts and many other
   buildings and rooms stand in 3D, rebuilt from the game's own art. Places without a 3D model
   are drawn flat.
+- **Caves:** Hoenn's caves have their own 3D ground, from Granite Cave to Victory Road: ledges
+  and slopes, bridges with the ground running on underneath, and loose rocks standing on the
+  floor. Meteor Falls is still drawn flat.
 - **Indoors:** Anything past the walls fades into the room's own colours instead of black.
   Battles inside the Abandoned Ship are fought out on its deck.
 - **No world around you:** A battle with no overworld around it, or no open ground nearby, keeps

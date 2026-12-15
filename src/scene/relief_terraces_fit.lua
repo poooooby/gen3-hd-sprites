@@ -550,7 +550,8 @@ return function(S)
       local k = c.kind[cell]
       T.tickN()
       if (k == GROUND or k == UNKNOWN) and c:role(cell) ~= "tree" and p[1] == "F" and not c:house(cell)
-          and not kept[cell] and not c.keep[cell] and not c.ledges[cell] and not c.bridges[cell] then
+          and not kept[cell] and not c.keep[cell] and not c.ledges[cell] and not c.bridges[cell]
+          and not c.rails[cell] then
         local s = c.src[cell]
         if not (c:water(cell) and not c.roles_of[s[1]].blocked(s[2], s[3])) then
           local e = nb(K(KX(cell), KY(cell) - 1), "S")
@@ -586,6 +587,54 @@ return function(S)
         pieces[cell] = cands[cell]
         for _, m in ipairs(candOrder) do
           if abs(KX(m) - KX(cell)) + abs(KY(m) - KY(cell)) == 1 then pieces[m] = cands[m] end
+        end
+      end
+    end
+    -- a rail's posts, drawn in the cell south of it over the water: the face under the rail, from the
+    -- water up, whatever stands beside it (taken at the rail's level the tile lay flat beside the rail)
+    for _, cell in ipairs(sortedXY(pieces)) do
+      local p = pieces[cell]
+      local x, y = KX(cell), KY(cell)
+      local north, south = pieces[K(x, y - 1)], pieces[K(x, y + 1)]
+      if c.rails[K(x, y - 1)] and not c.rails[cell] and c:role(cell) == "fence" and c.kind[cell] == GROUND
+          and not kept[cell] and not c.keep[cell] and p[1] == "F" and north ~= nil and north[1] == "F"
+          and south ~= nil and south[1] == "F" and abs(north[2] - LEVEL - south[2]) < 0.5
+          and south[2] - 0.5 <= p[2] and p[2] <= north[2] + 0.5 then
+        pieces[cell] = { "S", north[2] }
+      end
+    end
+  end
+
+  --- A cave's side strips as Meteor Falls 1F_1R was modelled by hand: a ramp of one level up from the
+  --- floor at its low side, whatever stands higher a vertical wall; and a cave's floor walked flat at
+  --- its terrace's level
+  function T.caveBands(c, pieces, flat)
+    for _, cell in ipairs(sortedXY(pieces)) do
+      local p = pieces[cell]
+      if flat[cell] ~= nil and not (p[1] == "F" and p[2] == flat[cell]) and c:walked(cell)
+          and not c:is_stair(cell) and not c.keep[cell] and c:inCave(cell) then
+        pieces[cell] = { "F", flat[cell] }
+      end
+    end
+    for _, cell in ipairs(sortedXY(pieces)) do
+      local p = pieces[cell]
+      local kind, top = p[1], p[2]
+      if not c.keep[cell] and c:inCave(cell) then
+        if IS_CORNER[splitKind(kind)] then
+          -- (a face's end turning into a strip: the face, a vertical wall)
+          pieces[cell] = { "S", top }
+        elseif kind == "W" or kind == "E" or kind == "W2" or kind == "E2" then
+          local x, y = KX(cell), KY(cell)
+          local ln = kind:sub(1, 1) == "W" and K(x - 1, y) or K(x + 1, y)
+          local low = pieces[ln]
+          local floorAt = low ~= nil and low[1] == "F" and c.kind[ln] ~= ROCK
+          if floorAt and abs(low[2] - (top - LEVEL)) < 0.5 and (kind == "W" or kind == "E") then
+            -- (as it is)
+          elseif floorAt and abs(low[2] - (top - 2 * LEVEL)) < 0.5 then
+            pieces[cell] = { kind:sub(1, 1), top - LEVEL }
+          else
+            pieces[cell] = { "F", top }
+          end
         end
       end
     end
@@ -1252,6 +1301,8 @@ return function(S)
   -- ── ledges between two levels ────────────────────────────────────────────────
 
   local lips = {}
+  local LIP_SCRAP = 0.5         -- of its tile's whole lip: read less than this, a lip is scraps
+  local LIP_LINE = 0.25         -- of a line across a run's lip read as lip: the line is lip
   function T.ledgeLip(lid)
     local lip = lips[lid]
     if lip then return lip end
@@ -1281,6 +1332,57 @@ return function(S)
     for _, cell in ipairs(bare) do
       local x, y = KX(cell), KY(cell)
       for _, ij in ipairs(shape[art.metatile(x, y)] or {}) do lip[K(x * 16 + ij[1], y * 16 + ij[2])] = true end
+    end
+    if S.isCave(lid) then
+      -- a cave draws its lips in its floor's own colours: where only scraps of a lip were read, it is the
+      -- same tile's lip, read whole elsewhere on the map
+      local function pxOf(x, y)
+        local px, n = {}, 0
+        for j = 0, 15 do
+          for i = 0, 15 do
+            if lip[K(x * 16 + i, y * 16 + j)] then px[j * 16 + i] = true; n = n + 1 end
+          end
+        end
+        return px, n
+      end
+      local full, fullN = {}, {}
+      for _, e in ipairs(list) do
+        local m = art.metatile(e[1], e[2])
+        local px, n = pxOf(e[1], e[2])
+        if n > (fullN[m] or 0) then full[m], fullN[m] = px, n end
+      end
+      for _, e in ipairs(list) do
+        local x, y = e[1], e[2]
+        local m = art.metatile(x, y)
+        local whole, wn = full[m] or {}, fullN[m] or 0
+        local px, n = pxOf(x, y)
+        local sub = n < wn
+        if sub then for k in pairs(px) do if not whole[k] then sub = false; break end end end
+        if sub and n < LIP_SCRAP * wn then
+          for k in pairs(whole) do lip[K(x * 16 + k % 16, y * 16 + floor(k / 16))] = true end
+        end
+      end
+      -- a run's lip is straight: inside one, a line of the lip the drawing breaks is read whole
+      for _, e in ipairs(list) do
+        local x, y, dirs = e[1], e[2], e[3]
+        if #dirs == 1 then
+          local dx, dy = dirs[1][1], dirs[1][2]
+          if cells[K(x - dy, y - dx)] and cells[K(x + dy, y + dx)] then
+            for a = 0, 15 do
+              local n = 0
+              for b = 0, 15 do
+                local q = dx ~= 0 and K(x * 16 + a, y * 16 + b) or K(x * 16 + b, y * 16 + a)
+                if lip[q] then n = n + 1 end
+              end
+              if LIP_LINE * 16 <= n and n < 16 then
+                for b = 0, 15 do
+                  lip[dx ~= 0 and K(x * 16 + a, y * 16 + b) or K(x * 16 + b, y * 16 + a)] = true
+                end
+              end
+            end
+          end
+        end
+      end
     end
     lips[lid] = lip
     return lip
@@ -1425,32 +1527,50 @@ return function(S)
       out[cell] = { dirs = dirs, hl = hl }
     end
     local cellsSorted = sortedXY(out)
-    for _ = 1, 64 do
-      local changed = false
-      for _, cell in ipairs(cellsSorted) do
-        local x, y = KX(cell), KY(cell)
-        for _, d in ipairs(out[cell].dirs) do
-          local hl = out[cell].hl[dkey(d)]
-          for k = 1, 2 do
-            if hl[k] == nil then
-              for _, n in ipairs({ K(x - 1, y), K(x + 1, y), K(x, y - 1), K(x, y + 1) }) do
-                local nx, ny = KX(n), KY(n)
-                local skip = (abs(nx - x) == abs(d[1]) and abs(ny - y) == abs(d[2])) and chained(cell, n, d)
-                if not skip then
-                  local v = out[n] and out[n].hl[dkey(d)]
-                  if v ~= nil and v[k] ~= nil then
-                    hl[k] = v[k]
-                    changed = true
-                    break
+    local function spread(last)
+      for _ = 1, 64 do
+        local changed = false
+        for _, cell in ipairs(cellsSorted) do
+          local x, y = KX(cell), KY(cell)
+          for _, d in ipairs(out[cell].dirs) do
+            local hl = out[cell].hl[dkey(d)]
+            for k = 1, 2 do
+              if hl[k] == nil then
+                for _, n in ipairs({ K(x - 1, y), K(x + 1, y), K(x, y - 1), K(x, y + 1) }) do
+                  local nx, ny = KX(n), KY(n)
+                  local skip = (abs(nx - x) == abs(d[1]) and abs(ny - y) == abs(d[2])) and chained(cell, n, d)
+                  if not skip then
+                    local v = out[n] and out[n].hl[dkey(d)]
+                    if v ~= nil and v[k] ~= nil then
+                      hl[k] = v[k]
+                      changed = true
+                      break
+                    end
+                    -- a corner beside it is one piece of ground jumped two ways: its top, known the other
+                    -- way, is the top this ledge runs on from (never a foot)
+                    if k == 1 and last and out[n] and #out[n].dirs > 1 then
+                      local top
+                      for _, nd in ipairs(out[n].dirs) do
+                        local o = out[n].hl[dkey(nd)]
+                        if o[1] ~= nil then top = o[1]; break end
+                      end
+                      if top ~= nil then
+                        hl[k] = top
+                        changed = true
+                        break
+                      end
+                    end
                   end
                 end
               end
             end
           end
         end
+        if not changed then break end
       end
-      if not changed then break end
     end
+    spread(false)
+    spread(true)
     local chains = {}
     for _, cell in ipairs(cellsSorted) do
       for _, d in ipairs(out[cell].dirs) do
@@ -1543,6 +1663,32 @@ return function(S)
       end
       grid[j] = row
     end
+    -- jumped one way, the step falls alike all across the cell: each line along a toothed lip rising and
+    -- falling takes the height most of its points read
+    if #dirs == 1 then
+      local dx, dy = dirs[1][1], dirs[1][2]
+      local lo = 2 * pyround(sides.hl[dx .. "," .. dy][2] / 2.0)
+      for k = 0, N do
+        local line = {}
+        for m = 0, N do line[m] = dy ~= 0 and grid[k][m] or grid[m][k] end
+        local cnt = counter()
+        for m = 0, N do cnt.add(line[m]) end
+        local v = cnt.most()
+        local up, down = true, true
+        for m = 1, N do
+          local d = line[m] - line[m - 1]
+          if d ~= 0 then
+            if d > 0 then down = false else up = false end
+          end
+        end
+        local wavy = not (up or down)
+        for m = 0, N do
+          if wavy or (line[m] <= lo and lo < v) then
+            if dy ~= 0 then grid[k][m] = v else grid[m][k] = v end
+          end
+        end
+      end
+    end
     return grid
   end
 
@@ -1587,10 +1733,12 @@ return function(S)
     local x, y = KX(cell), KY(cell)
     local sides = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }
     local want = {}
+    local high = gmax(grid)
     for _, d in ipairs(sides) do
       local dx, dy = d[1], d[2]
       local n = K(x + dx, y + dy)
-      if not c.keep[n] and pieces[n] ~= nil then
+      -- (a level top standing over the whole step is no end the step comes up to)
+      if not c.keep[n] and pieces[n] ~= nil and not (pieces[n][1] == "F" and pieces[n][2] > high + 0.5) then
         local g = pg(pieces[n])
         local points = {}
         if dx == -1 then for j = 0, N do points[#points + 1] = { 0, j } end
@@ -1851,6 +1999,7 @@ return function(S)
           if pieces ~= nil then meetEdges(c, pieces, cell, kept[cell]) end
         end
         local x, y = KX(cell), KY(cell)
+        local arms = {}
         for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
           local dx, dy = d[1], d[2]
           local n = K(x + dx, y + dy)
@@ -1859,6 +2008,120 @@ return function(S)
               local i, j
               if dx ~= 0 then i, j = (dx > 0 and N or 0), k else i, j = k, (dy > 0 and N or 0) end
               kept[cell][j][i] = kept[n][j - dy * N][i - dx * N]
+            end
+            arms[#arms + 1] = d
+          end
+        end
+        local function hasArm(dx, dy)
+          for _, a in ipairs(arms) do if a[1] == dx and a[2] == dy then return true end end
+          return false
+        end
+        -- a corner against a mountain's face: the face goes on through it, cut down to the ledge's top
+        if pieces ~= nil then
+          local g = kept[cell]
+          for _, dx in ipairs({ -1, 1 }) do
+            local n = K(x + dx, y)
+            local pn = pieces[n]
+            if not (c.keep[n] or c.jumps[n] or pn == nil or pn[1] ~= "S" or hasArm(dx, 0)) then
+              local face, want, far = {}, {}, {}
+              local pgn = pg(pn)
+              for j = 0, N do
+                face[j] = g[j][dx < 0 and 0 or N]
+                want[j] = pgn[j][dx < 0 and N or 0]
+                far[j] = g[j][dx < 0 and N or 0]
+              end
+              local same = true
+              for j = 0, N do if face[j] ~= want[j] then same = false; break end end
+              local top0, foot0 = -math.huge, math.huge
+              for i = 0, N do top0 = max(top0, g[0][i]); foot0 = min(foot0, g[N][i]) end
+              if same and face[0] == top0 and face[N] == foot0 and face[0] - face[N] >= LEVEL / 2 then
+                for j = 1, N - 1 do
+                  for i = 1, N - 1 do
+                    g[j][i] = min(g[0][i], max(face[j], min(far[j], g[N][i])))
+                  end
+                end
+                break
+              end
+            end
+          end
+        end
+        -- between two arms at right angles a cave's corner stands no higher than both arms' edges
+        local ew, ns = {}, {}
+        for _, a in ipairs(arms) do
+          if a[1] ~= 0 then ew[#ew + 1] = a else ns[#ns + 1] = a end
+        end
+        if S.isCave(c.src[cell][1]) and #ew == 1 and #ns == 1 then
+          local ia, jb = (ew[1][1] > 0 and N or 0), (ns[1][2] > 0 and N or 0)
+          local g = kept[cell]
+          local lo, hi = math.huge, -math.huge
+          for j = 0, N do lo = min(lo, g[j][ia]); hi = max(hi, g[j][ia]) end
+          for i = 0, N do lo = min(lo, g[jb][i]); hi = max(hi, g[jb][i]) end
+          if g[jb][ia] <= lo and g[jb][ia] < hi - 0.5 then
+            for j = 1, N - 1 do
+              for i = 1, N - 1 do g[j][i] = min(g[j][i], max(g[j][ia], g[jb][i])) end
+            end
+          end
+        end
+      end
+    end
+    -- an elbow: a ledge whose back is another ledge's end. Its top is that ledge's edge, falling as it
+    -- falls, and it falls from there as its own run does beside it
+    for _, cell in ipairs(sortedXY(steps)) do
+      local jc = c.jumps[cell]
+      local m = marks[cell]
+      if #jc == 1 and not (m ~= nil and not isnil(m.level)) then
+        local d = jc[1]
+        local a = K(KX(cell) - d[1], KY(cell) - d[2])
+        if steps[a] and #c.jumps[a] == 1 then
+          local e = c.jumps[a][1]
+          local b = K(KX(cell) + e[1], KY(cell) + e[2])
+          local jb = c.jumps[b]
+          if e[1] * d[1] + e[2] * d[2] == 0 and steps[b] and #jb == 1 and sameDir(jb[1], d) then
+            local top, run = {}, {}
+            for k = 0, N do
+              if d[1] ~= 0 then top[k] = kept[a][k][d[1] > 0 and N or 0] else top[k] = kept[a][d[2] > 0 and N or 0][k] end
+              if e[1] ~= 0 then run[k] = kept[b][k][e[1] > 0 and 0 or N] else run[k] = kept[b][e[2] > 0 and 0 or N][k] end
+            end
+            local hi, lo = -math.huge, math.huge
+            for k = 0, N do hi = max(hi, run[k]); lo = min(lo, run[k]) end
+            if hi - lo >= 0.5 then
+              local fall = {}
+              for k = 0, N do fall[k] = (hi - run[k]) / (hi - lo) end
+              local back = fall
+              local n = K(KX(cell) - e[1], KY(cell) - e[2])
+              if pieces ~= nil and pieces[n] ~= nil and not c.keep[n] then
+                local pgn = pg(pieces[n])
+                local g = {}
+                for k = 0, N do
+                  if e[1] ~= 0 then g[k] = pgn[k][e[1] > 0 and N or 0] else g[k] = pgn[e[2] > 0 and N or 0][k] end
+                end
+                local gx, gn = -math.huge, math.huge
+                for k = 0, N do gx = max(gx, g[k]); gn = min(gn, g[k]) end
+                if abs(gx - top[(e[1] + e[2] > 0) and 0 or N]) < 0.5 and abs(gn - lo) < 0.5 then
+                  back = {}
+                  for k = 0, N do back[k] = (gx - g[k]) / (gx - lo) end
+                end
+              end
+              local grid = {}
+              for j = 0, N do
+                local row = {}
+                for i = 0, N do
+                  local ka, kb
+                  if d[1] ~= 0 then ka, kb = j, i else ka, kb = i, j end
+                  local s = (e[1] + e[2] > 0) and ka / N or 1.0 - ka / N
+                  local v = top[ka] + (lo - top[ka]) * (back[kb] * (1.0 - s) + fall[kb] * s)
+                  row[i] = 2 * pyround(v / 2.0)
+                end
+                grid[j] = row
+              end
+              for k = 0, N do
+                if d[1] ~= 0 then grid[k][d[1] > 0 and 0 or N] = top[k] else grid[d[2] > 0 and 0 or N][k] = top[k] end
+              end
+              for k = 0, N do
+                if e[1] ~= 0 then grid[k][e[1] > 0 and N or 0] = run[k] else grid[e[2] > 0 and N or 0][k] = run[k] end
+              end
+              kept[cell] = grid
+              if pieces ~= nil then meetEdges(c, pieces, cell, kept[cell]) end
             end
           end
         end
@@ -1954,7 +2217,7 @@ return function(S)
     end
   end
 
-  function T.facesAtLandings(c, pieces, grids, steps)
+  function T.facesAtLandings(c, pieces, grids, steps, sides)
     for _, cell in ipairs(sortedXY(steps)) do
       local x, y = KX(cell), KY(cell)
       for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
@@ -1991,6 +2254,207 @@ return function(S)
         end
       end
     end
+    -- and a face whose foot stands on ground half way down it (Jagged Pass): the face falls to that
+    -- ground, its top as it was
+    local footSide = { W = { -1, 0 }, E = { 1, 0 }, S = { 0, 1 } }
+    local moved = {}
+    for _, cell in ipairs(c.kindOrder) do
+      local p = pieces[cell]
+      if p ~= nil and footSide[p[1]] and not c.keep[cell] and grids[cell] ~= nil then
+        local dx, dy = footSide[p[1]][1], footSide[p[1]][2]
+        local n = K(KX(cell) + dx, KY(cell) + dy)
+        local q = pieces[n]
+        local g = grids[cell]
+        local top, foot = gmax(g), gmin(g)
+        if top - foot >= 0.5 then
+          local function half(v)
+            return v ~= nil and foot + 0.5 < v and v < top - 0.5 and abs(((v - foot) / LEVEL) % 1 - 0.5) <= 0.1
+          end
+          local base
+          local sn = sides and sides[n]
+          if steps[n] and grids[n] ~= nil and sn and #sn.dirs > 0 then
+            local lows
+            for _, d in ipairs(sn.dirs) do
+              local hl = sn.hl[d[1] .. "," .. d[2]]
+              if hl[2] ~= nil then lows = lows == nil and hl[2] or min(lows, hl[2]) end
+            end
+            base = (lows ~= nil and half(lows)) and lows or foot
+          elseif q ~= nil and q[1] == "F" and not c.keep[n] and grids[n] ~= nil and half(q[2]) then
+            base = foot
+          elseif c.jumps[n] and grids[n] ~= nil then
+            base = foot
+          end
+          if base ~= nil then
+            local ng = grids[n]
+            local feet, still = {}, true
+            for k = 0, N do
+              local e
+              if dx ~= 0 then e = ng[k][dx < 0 and N or 0] else e = ng[0][k] end
+              local v
+              if e >= top - 0.5 then v = base
+              elseif foot - LEVEL / 2 - 0.5 <= e and e < foot - 0.5 and c.jumps[n] then v = e
+              elseif steps[n] or not c.jumps[n] then v = max(base, e)
+              else v = base end
+              feet[k] = v
+              if abs(v - foot) > 0.5 then still = false end
+            end
+            if not still then
+              local out = {}
+              for j = 0, N do
+                local row = {}
+                for i = 0, N do
+                  local f = dx ~= 0 and feet[j] or feet[i]
+                  row[i] = f + (g[j][i] - foot) * (top - f) / (top - foot)
+                end
+                out[j] = row
+              end
+              grids[cell] = out
+              moved[#moved + 1] = cell
+            end
+          end
+        end
+      end
+    end
+    for _, cell in ipairs(moved) do
+      local x, y = KX(cell), KY(cell)
+      local s = grids[cell]
+      for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+        local dx, dy = d[1], d[2]
+        local n = K(x + dx, y + dy)
+        if steps[n] and grids[n] ~= nil then
+          local g = gcopy(grids[n])
+          grids[n] = g
+          for k = 0, N do
+            local i, j
+            if dx ~= 0 then i, j = (dx > 0 and 0 or N), k else i, j = k, (dy > 0 and 0 or N) end
+            g[j][i] = max(g[j][i], s[j + dy * N][i + dx * N])
+          end
+        end
+      end
+    end
+    -- its end against the top it stands out of: that top's edge comes down to the face's end
+    for _, cell in ipairs(moved) do
+      local p = pieces[cell]
+      if p[1] == "W" or p[1] == "E" then
+        local x, y = KX(cell), KY(cell)
+        local fdx = footSide[p[1]][1]
+        local fi = fdx < 0 and 0 or N
+        local s = grids[cell]
+        local top = gmax(s)
+        for _, dy in ipairs({ -1, 1 }) do
+          local t = K(x, y + dy)
+          local q = pieces[t]
+          local r, tr
+          if dy < 0 then r, tr = 0, N else r, tr = N, 0 end
+          local rowMin = math.huge
+          for i = 0, N do rowMin = min(rowMin, s[r][i]) end
+          if not (q == nil or q[1] ~= "F" or c.keep[t] or grids[t] == nil or gmin(grids[t]) < top - 0.5
+              or rowMin >= top - 0.5) then
+            local g = gcopy(grids[t])
+            grids[t] = g
+            for i = 0, N do g[tr][i] = min(g[tr][i], s[r][i]) end
+            local v = s[r][fi]
+            local o = N - fi
+            local dd, f = K(x + fdx, y + dy), K(x + fdx, y)
+            local qd = pieces[dd]
+            if qd ~= nil and qd[1] == "F" and not c.keep[dd] and grids[dd] ~= nil then
+              local gd = gcopy(grids[dd])
+              grids[dd] = gd
+              gd[tr][o] = min(gd[tr][o], v)
+            end
+            if steps[f] and grids[f] ~= nil then
+              local gf = gcopy(grids[f])
+              grids[f] = gf
+              gf[r][o] = v
+            end
+          end
+        end
+      end
+    end
+    -- a ledge beside another ledge lying flat and lower all along the edge between them: that edge lies
+    -- on the lower ledge
+    for _, cell in ipairs(sortedXY(steps)) do
+      local jc = c.jumps[cell]
+      local nj = jc and #jc or 0
+      if (nj == 1 or nj == 2) and grids[cell] ~= nil then
+        local ways
+        if nj == 2 then ways = jc
+        elseif jc[1][1] ~= 0 then ways = { { 0, -1 }, { 0, 1 } }
+        else ways = { { -1, 0 }, { 1, 0 } } end
+        for _, d in ipairs(ways) do
+          local dx, dy = d[1], d[2]
+          local n = K(KX(cell) + dx, KY(cell) + dy)
+          if steps[n] and grids[n] ~= nil then
+            local h, gc = grids[n], grids[cell]
+            local own, edg = {}, {}
+            for k = 0, N do
+              if dx ~= 0 then
+                own[k] = gc[k][dx > 0 and N or 0]
+                edg[k] = h[k][dx > 0 and 0 or N]
+              else
+                own[k] = gc[dy > 0 and N or 0][k]
+                edg[k] = h[dy > 0 and 0 or N][k]
+              end
+            end
+            local ex, en, ox = -math.huge, math.huge, -math.huge
+            local below = false
+            for k = 0, N do
+              ex, en, ox = max(ex, edg[k]), min(en, edg[k]), max(ox, own[k])
+            end
+            for k = 0, N do if own[k] < edg[0] - 0.5 then below = true end end
+            if not (ex - en > 0.5 or below or ox - edg[0] < 3.5) then
+              local g = gcopy(gc)
+              grids[cell] = g
+              for k = 0, N do
+                if dx ~= 0 then g[k][dx > 0 and N or 0] = edg[0] else g[dy > 0 and N or 0][k] = edg[0] end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  --- A cave's bridge between two banks at different levels falls evenly from one to the other, in
+  --- place in `grids`; returns the cells sloped
+  function T.slopeDecks(c, flat, grids)
+    local out = {}
+    for _, b in ipairs(T.caveBridges(c)) do
+      local deck = b.set
+      local d = b.wide and { 1, 0 } or { 0, 1 }
+      local firsts = {}
+      for _, p in ipairs(b.cells) do
+        if not deck[K(KX(p) - d[1], KY(p) - d[2])] then firsts[#firsts + 1] = p end
+      end
+      sortXY(firsts)
+      for _, first in ipairs(firsts) do
+        local run = { first }
+        while deck[K(KX(run[#run]) + d[1], KY(run[#run]) + d[2])] do
+          run[#run + 1] = K(KX(run[#run]) + d[1], KY(run[#run]) + d[2])
+        end
+        local a, bb = K(KX(first) - d[1], KY(first) - d[2]), K(KX(run[#run]) + d[1], KY(run[#run]) + d[2])
+        local ok = true
+        for _, n in ipairs({ a, bb }) do
+          if flat[n] == nil or grids[n] == nil or not c:walked(n) or c.bridges[n] then ok = false end
+        end
+        for _, cell in ipairs(run) do if grids[cell] == nil then ok = false end end
+        if ok and abs(flat[a] - flat[bb]) >= 0.5 then
+          for k, cell in ipairs(run) do
+            local at = {}
+            for i = 0, N do at[i] = flat[a] + (flat[bb] - flat[a]) * ((k - 1) + i / N) / #run end
+            local g = {}
+            for j = 0, N do
+              local row = {}
+              for i = 0, N do row[i] = b.wide and at[i] or at[j] end
+              g[j] = row
+            end
+            grids[cell] = g
+            out[cell] = true
+          end
+        end
+      end
+    end
+    return out
   end
 
   -- ── the solve ────────────────────────────────────────────────────────────────
@@ -2006,6 +2470,29 @@ return function(S)
     local meets = reference ~= nil and T.seamFaces(reference, members) or nil
     local lvl, dropped = T.solveLevels(c, comp, compOrder, runs, ref, meets)
     tick()
+    -- a cave's bridge the cartridge draws level between two banks drawn a face apart: each bridge in turn
+    -- tied to the bank at its west or north end alone; where fewer of the drawing's faces are then
+    -- contradicted, it stays so (slope_decks lays the deck between the two)
+    if next(c.cave_decks) ~= nil then
+      local function weight(dr)
+        local w = {}
+        for i, e in ipairs(dr) do w[i] = e[2] end
+        return Art.fsum(w)
+      end
+      local loose = {}
+      for _, b in ipairs(T.caveBridges(c)) do
+        local trial = {}
+        for k in pairs(loose) do trial[k] = true end
+        for _, p in ipairs(b.cells) do trial[p] = true end
+        local comp2, compOrder2 = T.terraces(c, runs, trial)
+        local lvl2, dropped2 = T.solveLevels(c, comp2, compOrder2, runs, ref, meets)
+        if weight(dropped2) < weight(dropped) then
+          loose = trial
+          comp, compOrder, lvl, dropped = comp2, compOrder2, lvl2, dropped2
+        end
+        tick()
+      end
+    end
     local counted = {}
     for _, r in ipairs(runs) do counted[r[2]] = true; counted[r[4]] = true end
     local membersOf, mOrder = {}, {}
@@ -2294,6 +2781,8 @@ return function(S)
     trace("after_rim_backs", pieces)
     T.roughFields(c, pieces, flat, kept)
     trace("after_rough_fields", pieces)
+    T.caveBands(c, pieces, flat)
+    trace("after_cave_bands", pieces)
     if meets ~= nil then T.seamEdges(c, pieces, ref, meets, kept); trace("after_seam_edges", pieces) end
     trace("final", pieces)
     tick()
@@ -2306,6 +2795,13 @@ return function(S)
 
   local MARK_PIECES = { F = true, S = true, W = true, E = true, W2 = true, E2 = true, cSE = true, cSW = true, vSE = true, vSW = true }
 
+  local function fixesLayouts()
+    local fixes = S.opt.fixes
+    return fixes and fixes.layouts or {}
+  end
+
+  --- The group's level 0, px: its main ground, moved by the levels a map of the group gives in the
+  --- fixes file ("zero")
   function T.zeroOf(auto)
     local c = auto.cells
     local tops = counter()
@@ -2313,13 +2809,40 @@ return function(S)
       local p = auto.pieces[cell]
       if p[1] == "F" and c.kind[cell] == GROUND then tops.add(LEVEL * pyround(p[2] / LEVEL)) end
     end
-    if #tops.order == 0 then return 0 end
-    return tops.most()
+    local main = #tops.order > 0 and tops.most() or 0
+    local layouts = fixesLayouts()
+    local moved = 0
+    for _, mem in ipairs(c.members) do
+      local z = layouts[mem[1]] and layouts[mem[1]].zero
+      if not isnil(z) and z ~= 0 then moved = z; break end
+    end
+    return main + LEVEL * moved
   end
 
-  local function fixesLayouts()
+  --- {tile key: 16 rows}: the cuts drawn by hand (the fixes file's "masks"; a tile key
+  --- "gTileset_Lavaridge:0x274")
+  function T.loadMasks()
     local fixes = S.opt.fixes
-    return fixes and fixes.layouts or {}
+    local masks = fixes and fixes.masks
+    local out = {}
+    if not masks or isnil(masks) then return out end
+    local names = keysOf(masks)
+    table.sort(names)
+    for _, name in ipairs(names) do
+      local spec = masks[name]
+      local rows = {}
+      for i, r in ipairs(spec.rows or {}) do rows[i - 1] = band(r, 0xFFFF) end
+      if #(spec.rows or {}) ~= 16 then error("mask " .. name .. ": 16 rows, not " .. #(spec.rows or {})) end
+      for _, key in ipairs(spec.tiles or {}) do
+        -- ("gTileset_Lavaridge:0x274" -> "lavaridge:628", T.ownTileKey's)
+        local ts, hex = key:match("^(.-):0[xX](%x+)$")
+        if ts then
+          ts = ts:gsub("^gTileset_", ""):gsub("_", ""):lower()
+          out[ts .. ":" .. tonumber(hex, 16)] = rows
+        end
+      end
+    end
+    return out
   end
   local function keyOrder(tbl)
     local order = S.opt.fixesOrder
@@ -2352,7 +2875,15 @@ return function(S)
         local cell = K(x + ox, y + oy)
         local e = { level = lv ~= nil and zero + LEVEL * lv or nil, piece = piece }
         if not isnil(m.foot) then e.foot = zero + LEVEL * m.foot end
-        if m.under == "rock" or m.under == "open" then e.under = m.under end
+        if m.under == "rock" or m.under == "open" or m.under == "wall" then e.under = m.under end
+        local bl = m.below
+        if type(bl) == "table" and not isnil(bl.level) then
+          local kind = bl.piece
+          if isnil(kind) or kind == "" then kind = "F" end
+          if not MARK_PIECES[splitKind(kind)] then error(lid .. " " .. key .. ": no piece " .. kind .. " below") end
+          e.below = { level = zero + LEVEL * bl.level, piece = kind }
+          if not isnil(bl.wall) then e.below.wall = floor(bl.wall) end
+        end
         if out[cell] == nil then order[#order + 1] = cell end
         out[cell] = e
       end
@@ -2540,7 +3071,8 @@ return function(S)
         for i = -1, 1 do
           if i ~= 0 or j ~= 0 then
             local n = K(x + i, y + j)
-            if not (use[n] or pieces[n] == nil or kept[n] or c.keep[n] or meetP(pieces, cell, n)) and not c:water(n) then
+            if not (use[n] or pieces[n] == nil or kept[n] or c.keep[n] or meetP(pieces, cell, n)) and not c:water(n)
+                and not c.bridges[n] and not c.rails[n] then
               pieces[n] = autoPiece(lvl, n)
               if pieces[n][1] == "F" then flat[n] = lvl[n] end
             end
@@ -2551,7 +3083,7 @@ return function(S)
     return use
   end
 
-  function T.finish(auto, marks, markOrder, behind)
+  function T.finish(auto, marks, markOrder, behind, masks)
     local c, kept = auto.cells, auto.kept
     local pieces, flat = {}, {}
     for k, v in pairs(auto.pieces) do pieces[k] = v end
@@ -2580,25 +3112,69 @@ return function(S)
     for cell in pairs(rock) do kept[cell] = nil; cuts[cell] = nil end
     local ledgeMarks = {}
     for cell, m in pairs(marks) do if c.jumps[cell] then ledgeMarks[cell] = m end end
+    -- a cave's ledge on level ground is that ground, no ledge: its lip is drawn on the floor
+    local levelLedges, anyLevel = {}, false
+    for cell, ways in pairs(T.ledgeSides(c, pieces, flat, ledgeMarks)) do
+      if marks[cell] == nil and S.isCave(c.src[cell][1]) then
+        local all = true
+        for _, hl in pairs(ways.hl) do
+          if not (hl[1] ~= nil and hl[2] ~= nil and abs(hl[1] - hl[2]) <= 0.5) then all = false; break end
+        end
+        if all then levelLedges[cell] = true; anyLevel = true end
+      end
+    end
+    if anyLevel then
+      c = c:copy()
+      local jumps, keep, ledges0 = {}, {}, {}
+      for k, v in pairs(c.jumps) do if not levelLedges[k] then jumps[k] = v end end
+      for k, v in pairs(c.keep) do if not levelLedges[k] then keep[k] = v end end
+      for k, v in pairs(c.ledges) do if not levelLedges[k] then ledges0[k] = v end end
+      c.jumps, c.keep, c.ledges = jumps, keep, ledges0
+      for cell in pairs(levelLedges) do kept[cell] = nil; cuts[cell] = nil end
+    end
     local ledges = T.layLedges(c, pieces, flat, kept, cuts, ledgeMarks)
     local soilMarks = {}
     for cell, m in pairs(marks) do if c.keep[cell] and not c.jumps[cell] then soilMarks[cell] = m end end
     T.laySoil(c, pieces, kept, cuts, soilMarks, marked)
-    local under = {}
-    for cell, m in pairs(marks) do if m.under and c.bridges[cell] then under[cell] = m.under end end
+    -- (what stands under a raised cell, as the hand says: a bridge's, and any other floor's - records)
+    local under, below = {}, {}
+    for cell, m in pairs(marks) do
+      if m.under then under[cell] = m.under end
+      if m.below then below[cell] = m.below end
+    end
     for cell in pairs(ledgeMarks) do marked[cell] = true end
     for cell in pairs(soilMarks) do marked[cell] = true end
     for cell in pairs(under) do marked[cell] = true end
+    for cell in pairs(below) do marked[cell] = true end
     local grids = {}
     for cell, p in pairs(pieces) do grids[cell] = pg(p) end
     for cell, g in pairs(kept) do grids[cell] = g end
-    T.facesAtLandings(c, pieces, grids, ledges.steps)
+    T.facesAtLandings(c, pieces, grids, ledges.steps, ledges.sides)
+    T.slopeDecks(c, flat, grids)
     T.behindTrees(c, flat, grids, pieces, marked)
+    -- a cave's bridge over the floor walked under it: that floor is the layer under its deck
+    for _, cell in ipairs(sortedXY(c.cave_decks)) do
+      if not (below[cell] or under[cell] or grids[cell] == nil) then
+        local ends = {}
+        for _, dy in ipairs({ -1, 1 }) do
+          local n = K(KX(cell), KY(cell) + dy)
+          while c.cave_decks[n] do n = K(KX(n), KY(n) + dy) end
+          if grids[n] ~= nil and flat[n] ~= nil and c:walked(n) and not c.bridges[n] then ends[#ends + 1] = n end
+        end
+        local deckLow = gmin(grids[cell])
+        local lvl
+        for _, n in ipairs(ends) do
+          if gmax(grids[n]) < deckLow - 0.5 then lvl = lvl == nil and flat[n] or min(lvl, flat[n]) end
+        end
+        if lvl ~= nil then below[cell] = { level = lvl, piece = "F" } end
+      end
+    end
     if behind == nil then behind = T.loadBehind(c) end
+    if masks == nil then masks = T.loadMasks() end
     local sol = {}
     for k, v in pairs(auto) do sol[k] = v end
     sol.cells, sol.pieces, sol.flat, sol.grids, sol.marked, sol.kept = c, pieces, flat, grids, marked, kept
-    sol.kept_cuts, sol.ledges, sol.under, sol.behind = cuts, ledges, under, behind
+    sol.kept_cuts, sol.ledges, sol.under, sol.below, sol.behind, sol.masks = cuts, ledges, under, below, behind, masks
     return sol
   end
 

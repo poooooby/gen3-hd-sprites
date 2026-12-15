@@ -1417,11 +1417,20 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   own, read locally to check the renderer, never shipped), which `scene_battle.lua` hands over
   through `exports._sceneRelief`; the solver's port comes next. `Relief.decode` / `encode` are
   `voxel_relief_fixes.py`'s lossless `parse` / `pack` (byte for byte, Python's round-half-even
-  included); `Relief.view` is what the renderer reads.
+  included); `Relief.view` is what the renderer reads. After `EDGE` come Emerald 3DS 0.6.0's
+  `UNDR` (the ground laid under a raised floor by hand: per cell a tile, a wall and 25 heights;
+  `L.under`, `B.under`, drawn by `Relief.laidUnder` under a thin deck or a model over one) and
+  `OPEN` (caves under open sky: `L.openAir`, read but not yet drawn), then our `DPTH`. The cliff
+  walls take 0.6.0's part-tile walls (`Relief.wallFrom`: a block's sides low byte 0xF1-0xF3, the
+  wall the tile from row 4k down, repeating every (4-k)/4 of a level), deck-edge feet
+  (`deckEdgeZ`) and the run-on strip under a deck (`B.runOnDeck`).
 - `relief_solve.lua` and parts (`relief_art`, `relief_input`, `relief_drawn`, `relief_shape`,
   `relief_cuts`, `relief_world`): `gen_voxel_relief.py` through `export()`, byte-identical to
   the Python on all 60 layouts (`world_maps.lua` feeds it the cache's raw tilesets, grids,
-  events and the five script-swapped layouts). `relief_terraces.lua`, `_fit`, `_out`:
+  events and the five script-swapped layouts). Ported from Emerald 3DS 0.6.0 (`95b49135`): the
+  caves are solved too (`S.isCave`: every map on the layout MAP_TYPE_UNDERGROUND, a cave
+  secondary tileset, not Meteor Falls' hand-built mesh), with their decks, rails, bridges and
+  bands (`T.caveBands`, `T.slopeDecks`, `T.builtWorld`). `relief_terraces.lua`, `_fit`, `_out`:
   `voxel_terraces.py` whole, byte-identical on all 29 groups (`S.T.apply(model)`); they need
   `opt.models(layoutName)`, the cells the building models own (`Scene.modelCells`: every spec
   placed over the whole layout). The whole chain, export → terraces → the last passes → encode,
@@ -1468,8 +1477,10 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
 - `relief_post.lua`: the solver's last passes, after the terraces: `seaRamps`, `cutFeet`,
   `seamEases` (`gen_voxel_relief.py`) and `applyFixes` (`voxel_relief_fixes.py`) over a model,
   with `Post.json` (a JSON decoder that keeps object key order: the marks' edge fills are written
-  in file order). `assets/scene/relief_fixes.json` is Emerald 3DS's hand marks, minified, contents
-  and order unchanged. Each pass gives the same bytes as Emerald 3DS's stage outputs.
+  in file order). `assets/scene/relief_fixes.json` is Emerald 3DS 0.6.0's hand marks, minified,
+  in their order; Navel Rock's ladder rooms renamed to the engine's layout names
+  (`LAYOUT_NAVEL_ROCK_UP1`/`UP2`), and the layouts no map of ours uses dropped (Seafloor Cavern's
+  lava room, Victory Road's hidden chamber and passage). Each pass gives the same bytes as Emerald 3DS's stage outputs.
 - `relief_run.lua` (engine side): the relief built once a game in the background and cached.
   It hooks `core.update`; each frame it runs the scene's model warm-up (`Scene.warmStep`: on
   `map.entered`, `Scene.warm` queues the specs that map's layout draws, readied one a frame, so a

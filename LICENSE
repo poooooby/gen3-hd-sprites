@@ -120,7 +120,8 @@ from a texture of their own.
 The battle scene's terrain relief (src/scene/relief.lua) adapts Emerald 3DS's relief file format
 and runtime (3ds_port/src/voxel/voxel_relief.c: lattices, cut tiles, seam steps) and how its mesh
 builder and atlas draw a lifted cell (voxel_mesh_builder.c: the cell's drawing on its lattice,
-cut tiles' flat layers and run-on ground, cliff walls, a back's north face; voxel_atlas.c: a cut
+cut tiles' flat layers and run-on ground, the ground laid under a deck, cliff walls and their
+part-tile and deck-edge forms, a back's north face; voxel_atlas.c: a cut
 tile's cleared background), and the border round the map (src/scene/render.lua and init.lua:
 voxel_mesh_builder.c's VoxelMesh_EmitBorder, BorderWaterLevel, VoxelMesh_BorderLevel,
 EmitBorderSteps and EmitBorderNorth - its courses, steps and north walls, a belt laid as its
@@ -180,10 +181,13 @@ clock sun, behind their "day_night" setting, off by default) is not ported.
 The relief's last passes (src/scene/relief_post.lua) adapt Emerald 3DS's sea ramps and cut feet
 (3ds_port/scripts/gen_voxel_relief.py) and its hand corrections (voxel_relief_fixes.py: how
 relief.bin is read and written, how the corrections apply), and assets/scene/relief_fixes.json
-is Emerald 3DS's own hand corrections (3ds_port/assets/voxel/relief_fixes.json: levels, pieces,
-bases, belts and edge fills set by hand, cell by cell, for 39 maps; no data of the cartridge's).
-Changes: rewritten in Lua, the maps read from the game instead of pret's files; the corrections
-file minified (its contents and key order unchanged).
+is Emerald 3DS's own hand corrections (3ds_port/assets/voxel/relief_fixes.json, as of its
+0.6.0 release: levels, pieces, bases, belts, edge fills, the ground laid under raised floors and
+the caves under open sky, set by hand cell by cell, and the one-bit masks it draws by hand over
+some cave tiles; no data of the cartridge's). Changes:
+rewritten in Lua, the maps read from the game instead of pret's files; the corrections file
+minified (its key order unchanged), Navel Rock's two ladder rooms under the engine's names for
+them, and three layouts no map of the game uses left out.
 
 FireRed and LeafGreen: the relief's piece tables (src/scene/games/firered.lua) and the building
 specs (src/scene/models/specs_firered.lua) are WoobleView's own reading of those games' drawings,

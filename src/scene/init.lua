@@ -1239,6 +1239,56 @@ return function(deps)
       local qk = ci .. "," .. cj
       quads[qk] = (quads[qk] or 0) + 2 ^ (qy * 2 + qx)
     end
+    -- the floor a cave draws round its rock in the rock's own tile (`cut_floor`): the pixels drawn as
+    -- the cell's lower layer draws them, reached from the drawing's edge - a pixel of the rock that
+    -- happens to be the floor's colour stays the rock's
+    if Props.OBJECTS[sp.props] and Props.OBJECTS[sp.props].cut_floor then
+      local px = art.px
+      local floorAt = {}
+      for qk in pairs(quads) do
+        local ci, cj = qk:match("(%d+),(%d+)")
+        ci, cj = tonumber(ci), tonumber(cj)
+        local c = grid.at(gx0 + ci, gy0 + cj)
+        local wa = c and c.mid and World.art(c.pair)
+        local lower = wa and wa.pixels(c.mid, 0)
+        if lower then
+          for y = 0, 15 do
+            for x = 0, 15 do
+              local g = lower[y * 16 + x]
+              local X, Y = ci * 16 + x, cj * 16 + y
+              local o = (Y * W + X) * 4
+              if g and Y < H and px[o + 4] >= 0.5 and math.floor(px[o + 1] * 255 + 0.5) == g[1]
+                and math.floor(px[o + 2] * 255 + 0.5) == g[2] and math.floor(px[o + 3] * 255 + 0.5) == g[3] then
+                floorAt[Y * W + X] = true
+              end
+            end
+          end
+        end
+      end
+      local function clear(X, Y) return X < 0 or Y < 0 or X >= W or Y >= H or px[(Y * W + X) * 4 + 4] < 0.5 end
+      local todo, seen = {}, {}
+      for i in pairs(floorAt) do
+        local X, Y = i % W, (i - i % W) / W
+        if X == 0 or Y == 0 or X == W - 1 or Y == H - 1
+          or clear(X - 1, Y) or clear(X + 1, Y) or clear(X, Y - 1) or clear(X, Y + 1) then
+          todo[#todo + 1] = i
+          seen[i] = true
+        end
+      end
+      while #todo > 0 do
+        local i = todo[#todo]
+        todo[#todo] = nil
+        local o = i * 4
+        px[o + 1], px[o + 2], px[o + 3], px[o + 4] = 0, 0, 0, 0
+        local X = i % W
+        for _, q in ipairs({ X > 0 and i - 1 or -1, X < W - 1 and i + 1 or -1, i - W, i + W }) do
+          if q >= 0 and floorAt[q] and not seen[q] then
+            seen[q] = true
+            todo[#todo + 1] = q
+          end
+        end
+      end
+    end
     if sp.extend then
       for x = 0, W - 1 do
         local last
@@ -4204,6 +4254,13 @@ return function(deps)
               local o = grid.at(x, y)
               if not (o and o.rmap == m) then return nil end
               return o.markCut or L.cuts[o.ly * L.w + o.lx]
+            end
+            -- (the ground laid under a deck by hand: Relief.laidUnder)
+            function B.under(x, y)
+              if not L.under then return nil end
+              local o = grid.at(x, y)
+              if not (o and o.rmap == m) then return nil end
+              return L.under[o.ly * L.w + o.lx]
             end
             function B.variant(k) return R.variants[k] end
             function B.tileUV(x, y)

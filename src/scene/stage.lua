@@ -138,17 +138,20 @@ end
 local function cardOf(c, footT)
   local dy = c.dy or 0
   local top = c.top or 0
+  -- (a cell off every map - past a cave's edge, which has no neighbours - stands at 0, as the
+  -- search reads it everywhere)
+  local lt = c.liftT or 0
   if c.model or c.sign or c.border then
     if top > 0 then return dy, dy + top, c.cy + 1 + dy end
   elseif c.up then
     return c.up + dy, c.up + 1 + dy, (c.base or c.cy) + 1 + dy
   elseif c.treeFoot and top > 0 then
     return dy, dy + top, c.cy + 1 + dy
-  elseif c.s and (c.liftT or 0) > footT + 0.5 then
-    return footT, c.liftT, c.cy + 1 + (c.depthT or c.liftT)
-  elseif (c.liftT or 0) > footT + 0.5 then
+  elseif c.s and lt > footT + 0.5 then
+    return footT, lt, c.cy + 1 + (c.depthT or lt)
+  elseif lt > footT + 0.5 then
     -- (ground a level or more up: its front, as far south as it is high)
-    return footT, c.liftT, c.cy + 1 + (c.dy or c.liftT)
+    return footT, lt, c.cy + 1 + (c.dy or lt)
   end
 end
 

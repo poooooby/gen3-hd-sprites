@@ -70,7 +70,9 @@ end
 -- [layout * 65536 + x * 256 + y] = depths (0..24, pixels) } }: a cell whose drawing stands where
 -- its heights would not put it (a cave's rock stood taller than drawn, src/scene/relief_caves.lua):
 -- each point at (x + a / 4, height / 16, y + c / 4 + depth / 16). Without them depth = height, and
--- the GBA's 45-degree view of the cell is its drawing.
+-- the GBA's 45-degree view of the cell is its drawing. under (optional) = { [layout * 65536 + x * 256 +
+-- y] = { ground, wall, h = heights (0..24, pixels over the base) } }: the ground laid under a raised
+-- floor ("UNDR"); openAir (optional) = { [layout] = true }: caves under the open sky ("OPEN").
 Relief.DRAWN, Relief.UNIT2 = 0x8000, 0x4000
 local LEVEL_BIT, WIDE_BIT, HEIGHT_MASK = 0x8000, 0x4000, 0x03FF
 
@@ -133,6 +135,27 @@ function Relief.decode(s, tick)
                                   s16(s, at + 8), u16(s, at + 10), u16(s, at + 12), u16(s, at + 14), u16(s, at + 16) }
         at = at + 18
       end
+    end
+    -- ("UNDR", then "OPEN", after "EDGE": voxel_relief_fixes.py's)
+    if s:sub(at + 1, at + 4) == "UNDR" then
+      local n = u16(s, at + 4)
+      at = at + 8
+      M.under = {}
+      for _ = 1, n do
+        local h = {}
+        for i = 0, 24 do h[i] = s16(s, at + 8 + 2 * i) end
+        M.under[u16(s, at) * 65536 + s:byte(at + 3) * 256 + s:byte(at + 4)] = { ground = u16(s, at + 4),
+                                                                                wall = u16(s, at + 6), h = h }
+        at = at + 58
+      end
+    end
+    if s:sub(at + 1, at + 4) == "OPEN" then
+      local n = u16(s, at + 4)
+      at = at + 8
+      M.openAir = {}
+      for _ = 1, n do M.openAir[u16(s, at)] = true; at = at + 2 end
+    end
+    do
       if s:sub(at + 1, at + 4) == "DPTH" then
         local n = u16(s, at + 4)
         at = at + 8
@@ -255,6 +278,32 @@ function Relief.encode(M, eases, tick)
         .. p16(e[8]) .. p16(e[9]) .. p16(e[10])
     end
   end
+  -- (the ground under a raised floor, by layout, y, x; the caves under the open sky)
+  if M.under and next(M.under) then
+    local ukeys = {}
+    for k in pairs(M.under) do ukeys[#ukeys + 1] = k end
+    table.sort(ukeys, function(a, b)
+      local la, lb = floor(a / 65536), floor(b / 65536)
+      if la ~= lb then return la < lb end
+      if a % 256 ~= b % 256 then return a % 256 < b % 256 end
+      return a < b
+    end)
+    tab[#tab + 1] = "UNDR" .. p16(#ukeys) .. p16(0)
+    for _, key in ipairs(ukeys) do
+      local u = M.under[key]
+      local r = { p16(floor(key / 65536)), string.char(floor(key / 256) % 256, key % 256), p16(u.ground), p16(u.wall) }
+      for i = 0, 24 do r[#r + 1] = p16(max(-32768, min(32767, pyround(u.h[i])))) end
+      tab[#tab + 1] = table.concat(r)
+    end
+  end
+  if M.openAir and next(M.openAir) then
+    local ids2 = {}
+    for id in pairs(M.openAir) do ids2[#ids2 + 1] = id end
+    table.sort(ids2)
+    local r = { "OPEN", p16(#ids2), p16(0) }
+    for _, id in ipairs(ids2) do r[#r + 1] = p16(id) end
+    tab[#tab + 1] = table.concat(r)
+  end
   -- (a cell drawn where its heights would not put it: its depths, Relief.DEPTHS)
   if M.depths and next(M.depths) then
     local dkeys = {}
@@ -314,6 +363,18 @@ function Relief.view(M)
       L.depths = L.depths or {}
       L.depths[(key % 256) * L.w + floor(key / 256) % 256] = d
     end
+  end
+  -- (the ground laid under a raised floor: { h, tile, wall }, tile and wall nil for none)
+  for key, u in pairs(M.under or {}) do
+    local L = layouts[floor(key / 65536)]
+    if L then
+      L.under = L.under or {}
+      L.under[(key % 256) * L.w + floor(key / 256) % 256] = { h = u.h, tile = u.ground < 0xFFFE and u.ground or nil,
+                                                             wall = u.wall < 0xFFFE and u.wall or nil }
+    end
+  end
+  for id in pairs(M.openAir or {}) do
+    if layouts[id] then layouts[id].openAir = true end
   end
   return { layouts = layouts, variants = M.variants, edges = M.edges or {} }
 end
@@ -707,6 +768,14 @@ local function runOn(B, x, y, u0, v0, u1, v1)
   end
   put(B, vtx(x - pad[1], 0, y - pad[3], u0, v0, SHADE_TOP), vtx(x + 1 + pad[2], 0, y - pad[3], u1, v0, SHADE_TOP),
     vtx(x + 1 + pad[2], 0, y + 1 + pad[4], u1, v1, SHADE_TOP), vtx(x - pad[1], 0, y + 1 + pad[4], u0, v1, SHADE_TOP))
+  -- (under a deck it is looked at whole, through the gap under the planks: four pixels more under the
+  -- floor north of it, the tile's first rows again)
+  if B.runOnDeck and pad[3] > 0 then
+    local more = 4 / 16
+    local vm = v0 + (v1 - v0) * more
+    put(B, vtx(x - pad[1], 0, y - pad[3] - more, u0, v0, SHADE_TOP), vtx(x + 1 + pad[2], 0, y - pad[3] - more, u1, v0, SHADE_TOP),
+      vtx(x + 1 + pad[2], 0, y - pad[3], u1, vm, SHADE_TOP), vtx(x - pad[1], 0, y - pad[3], u0, vm, SHADE_TOP))
+  end
 end
 
 local function groundRunOn(B, x, y, foot, u0, v0, u1, v1)
@@ -934,16 +1003,19 @@ end
 
 -- a wall standing more than a level, cut in bands of a level down from `top`, each band the tile
 -- again; a west or east one (`across` 1 or -1) takes u from where it stands, a tile a cell of z
-local function wallBands(B, p, top, v0, v1, across, u0, u1)
+-- (`span`: how much of a level v0..v1 covers - 1, the whole tile; less, the lower part of a wall's own
+-- drawing, Relief.wallFrom)
+local function wallBands(B, p, top, v0, v1, across, u0, u1, span)
+  span = span or 1
   local lo = min(min(p[1][2], p[2][2]), min(p[3][2], p[4][2]))
   local band_ = top
   while band_ > lo + 1 / 64 do
     local under = clipWall(p, band_, 1, false)
-    local piece = clipWall(under, band_ - 1, -1, false)
+    local piece = clipWall(under, band_ - span, -1, false)
     if #piece >= 3 then
       for i = 1, #piece do
         local q = piece[i]
-        piece[i] = { q[1], q[2], q[3], q[4], v0 + (v1 - v0) * (band_ - q[2]), q[6] }
+        piece[i] = { q[1], q[2], q[3], q[4], v0 + (v1 - v0) * (band_ - q[2]) / span, q[6] }
       end
       if across == 0 then
         wallFan(B, piece)
@@ -968,12 +1040,41 @@ local function wallBands(B, p, top, v0, v1, across, u0, u1)
         end
       end
     end
-    band_ = band_ - 1
+    band_ = band_ - span
   end
+end
+
+--- A block's walls that are the lower part of their own tile (a quay's bricks under its kerb): the low
+--- byte of its sides 0xF1..0xF3, the wall from row 4k down; 0 for the whole tile
+function Relief.wallFrom(sides)
+  if band(sides, Relief.BLOCK_WALLS) == 0 then return 0 end
+  local lo = band(sides, 0xFF)
+  if lo >= 0xF1 and lo <= 0xF3 then return band(lo, 3) end
+  return 0
+end
+
+-- A wall's foot where a thin deck cuts it short: on the wall's own plane, from its top at zt towards
+-- the whole wall's foot at zb0 (height b0), as far as the cut foot b goes
+local function deckEdgeZ(zt, zb0, t, b0, b)
+  if t - b0 > 1e-4 and b > b0 then return zt + (zb0 - zt) * (t - b) / (t - b0) end
+  return zb0
 end
 
 local LEVEL = {}
 for k = 0, 24 do LEVEL[k] = 0 end
+
+--- The ground laid under a deck by hand (relief.bin "UNDR"), its own lattice and tile, walled as a block of
+--- its wall where it stands over the next cell's; false where the cell has none.
+function Relief.laidUnder(B, x, y)
+  local u = B.under and B.under(x, y)
+  if not (u and u.tile) then return false end
+  local a0, b0, a1, b1 = B.metatileUV(u.tile)
+  if not a0 then return false end
+  Relief.reliefUV(B, x, y, u.h, u.h, a0, b0, a1, b1, false, 0, nil)
+  Relief.cliffWalls(B, x, y, u.h, u.h, u.wall or Relief.NO_FACE, { a0, b0, a1, b1 }, y,
+    bor(Relief.BLOCK_WALLS, 0xFF), false)
+  return true
+end
 
 --- A cell's cliff walls: where its west, east or south edge stands over its neighbour's.
 function Relief.cliffWalls(B, x, y, g, s, wall, art, artY, sides, backed)
@@ -988,6 +1089,10 @@ function Relief.cliffWalls(B, x, y, g, s, wall, art, artY, sides, backed)
   else o0, p0, o1, p1 = B.tileUV(x, artY) end
   local own = o0 ~= nil
   local blockWalls = face and band(sides, Relief.BLOCK_WALLS) ~= 0
+  -- (a wall that is the lower part of its own drawing: that part again down the wall)
+  local from = Relief.wallFrom(sides)
+  local span = (4 - from) / 4
+  if face and from ~= 0 then g0 = g0 + (g1 - g0) * from / 4 end
   local walled = backed and northFaceStands(B, x, y, g)
   local R = SIDE
   for d = 0, 2 do
@@ -1001,12 +1106,14 @@ function Relief.cliffWalls(B, x, y, g, s, wall, art, artY, sides, backed)
         os = (B.depth and B.depth(nx, ny)) or o
       end
       if not o then o, os = LEVEL, LEVEL end
-      if d < 2 and band(sides, Relief.THIN_DECK) == 0 and o ~= LEVEL then
+      if band(sides, Relief.THIN_DECK) == 0 and o ~= LEVEL then
         local nc = B.cut(nx, ny)
         if nc and band(nc.sides, Relief.THIN_DECK) ~= 0 then
+          -- (the ground laid under it by hand, where it has one)
+          local laid = B.under and B.under(nx, ny)
           local under = {}
-          for i = 0, 24 do under[i] = floor(nc.foot + 0.5) end
-          o = under
+          for i = 0, 24 do under[i] = laid and laid.h[i] or floor(nc.foot + 0.5) end
+          o, os = under, under
         end
       end
       -- a wall the same all along the edge and more than a level tall: one piece the edge long
@@ -1043,6 +1150,7 @@ function Relief.cliffWalls(B, x, y, g, s, wall, art, artY, sides, backed)
           local ta, tb = g[ia] / 16, g[ib] / 16
           local ba = (g[ia] > o[ic] and o[ic] or g[ia]) / 16
           local bb = (g[ib] > o[id] and o[id] or g[ib]) / 16
+          local ba0, bb0 = ba, bb
           if band(sides, Relief.THIN_DECK) ~= 0 then
             ba = max(ba, ta - Relief.DECK_EDGE)
             bb = max(bb, tb - Relief.DECK_EDGE)
@@ -1053,10 +1161,11 @@ function Relief.cliffWalls(B, x, y, g, s, wall, art, artY, sides, backed)
             local xa, xb = x + k / N, x + (k + st) / N
             local za, zb = y + 1 + s[ia] / 16, y + 1 + s[ib] / 16
             local zc, zd = y + 1 + os[ic] / 16, y + 1 + os[id] / 16
-            if ta - ba > 1 or tb - bb > 1 then
+            zc, zd = deckEdgeZ(za, zc, ta, ba0, ba), deckEdgeZ(zb, zd, tb, bb0, bb)
+            if ta - ba > 1 or tb - bb > 1 or from ~= 0 then
               wallBands(B, { vtx(xa, ta, za, ua, g0, SHADE_SOUTH), vtx(xb, tb, zb, ub, g0, SHADE_SOUTH),
                              vtx(xb, bb, zd, ub, g0, SHADE_SOUTH), vtx(xa, ba, zc, ua, g0, SHADE_SOUTH) },
-                max(ta, tb), g0, g1, 0, 0, 0)
+                max(ta, tb), g0, g1, 0, 0, 0, span)
             else
               put(B, vtx(xa, ta, za, ua, g0, SHADE_SOUTH), vtx(xb, tb, zb, ub, g0, SHADE_SOUTH),
                 vtx(xb, bb, zd, ub, g0 + dvb, SHADE_SOUTH), vtx(xa, ba, zc, ua, g0 + dva, SHADE_SOUTH))
@@ -1067,6 +1176,7 @@ function Relief.cliffWalls(B, x, y, g, s, wall, art, artY, sides, backed)
             local zb = y + (k + st) / N + s[ib] / 16
             local zc = y + k / N + os[ic] / 16
             local zd = y + (k + st) / N + os[id] / 16
+            zc, zd = deckEdgeZ(za, zc, ta, ba0, ba), deckEdgeZ(zb, zd, tb, bb0, bb)
             if walled then
               local wz = y + (d == 0 and max(s[0], s[1]) or max(s[N - 1], s[N])) / 16
               za, zb, zc, zd = max(za, wz), max(zb, wz), max(zc, wz), max(zd, wz)
@@ -1080,11 +1190,11 @@ function Relief.cliffWalls(B, x, y, g, s, wall, art, artY, sides, backed)
                 return d == 0 and f0 + (f1 - f0) * t or f1 - (f1 - f0) * t
               end
               local function wv(h) return g0 + (g1 - g0) * min(1, max(0, yt - h)) end
-              if yt - min(ba, bb) > 1 then
+              if yt - min(ba, bb) > 1 or from ~= 0 then
                 local p = { vtx(xe, ta, za, 0, 0, shade), vtx(xe, tb, zb, 0, 0, shade),
                             vtx(xe, bb, zd, 0, 0, shade), vtx(xe, ba, zc, 0, 0, shade) }
                 local q = { p[2], p[1], p[4], p[3] }
-                wallBands(B, d == 0 and p or q, yt, g0, g1, d == 0 and 1 or -1, f0, f1)
+                wallBands(B, d == 0 and p or q, yt, g0, g1, d == 0 and 1 or -1, f0, f1, span)
               elseif d == 0 then
                 put(B, vtx(xe, ta, za, wu(za), wv(ta), shade), vtx(xe, tb, zb, wu(zb), wv(tb), shade),
                   vtx(xe, bb, zd, wu(zd), wv(bb), shade), vtx(xe, ba, zc, wu(zc), wv(ba), shade))
@@ -1353,7 +1463,12 @@ function Relief.emitCell(B, x, y, g)
   if top then
     local lo, hi = g[0], g[0]
     for i = 1, 24 do lo, hi = min(lo, g[i]), max(hi, g[i]) end
-    if not (top > 0 and top < 1 and hi - lo == 16) then return false end
+    if not (top > 0 and top < 1 and hi - lo == 16) then
+      -- (a model over a deck with its ground laid under it by hand: that layer, as under any deck)
+      local mc = B.cut(x, y)
+      if mc and band(mc.sides, Relief.THIN_DECK) ~= 0 then Relief.laidUnder(B, x, y) end
+      return false
+    end
   end
   local signGround = B.sign and B.sign(x, y)
   local sign = signGround ~= nil
@@ -1416,13 +1531,25 @@ function Relief.emitCell(B, x, y, g)
       B.lift = -1 / 16
       B.shift = B.lift
       local a = nart or { B.tileUV(x, from) }
-      if a[1] then Relief.reliefUV(B, x, y, north, north, a[1], a[2], a[3], a[4], false, 0, nrows) end
+      if a[1] then
+        Relief.reliefUV(B, x, y, north, north, a[1], a[2], a[3], a[4], false, 0, nrows)
+        -- (under a deck it is looked at whole: the same again under that band closes the joint)
+        if band(sides, Relief.THIN_DECK) ~= 0 and from == y - 1 then
+          Relief.reliefUV(B, x, from, north, north, a[1], a[2], a[3], a[4], false, 0, nrows)
+        end
+      end
       B.lift, B.shift = 0, 0
     end
     if band(sides, Relief.GOES_ON_FACE) ~= 0 then wall = nil end
-    if ground then
+    -- a deck with its ground laid under it by hand: that layer, walled where it stands over the next
+    -- cell's; else the ground at its foot run on under it
+    if not (band(sides, Relief.THIN_DECK) ~= 0 and Relief.laidUnder(B, x, y)) and ground then
       local u0, v0, u1, v1 = B.metatileUV(ground)
-      if u0 then groundRunOn(B, x, y, foot, u0, v0, u1, v1) end
+      if u0 then
+        B.runOnDeck = band(sides, Relief.THIN_DECK) ~= 0
+        groundRunOn(B, x, y, foot, u0, v0, u1, v1)
+        B.runOnDeck = nil
+      end
     end
     cut = nil
   elseif cut then
@@ -1450,9 +1577,10 @@ function Relief.emitCell(B, x, y, g)
         local n = B.sameMap(nx, ny) and B.cell(nx, ny) or nil
         local nt = -32768
         if n then for i = 0, 24 do nt = max(nt, n[i]) end end
-        if n and nt > floor(foot * 16 + 0.5) then
+        local ncut = n and B.cut(nx, ny)
+        -- (never under a deck: it is hollow, its own ground is what shows under it)
+        if n and nt > floor(foot * 16 + 0.5) and not (ncut and band(ncut.sides, Relief.THIN_DECK) ~= 0) then
           local nu0, nv0, nu1, nv1 = gu0, gv0, gu1, gv1
-          local ncut = B.cut(nx, ny)
           if ncut and ncut.ground then
             local a0, b0, a1, b1 = B.metatileUV(ncut.ground)
             if a0 then nu0, nv0, nu1, nv1 = a0, b0, a1, b1 end

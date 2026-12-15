@@ -80,6 +80,15 @@ local NEIGHBOURS = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }
 -- (0x20c, 0x26b, 0x26c), a moored sailboat's cell (0x338).
 local NOT_POSTS = { slateport = { [0x2B9] = true, [0x2C7] = true, [0x32D] = true, [0x20C] = true,
                                   [0x26B] = true, [0x26C] = true, [0x338] = true } }
+-- Trees whose drawing does not read as leaves: the ashen trees of Jagged Pass and Mt Chimney (no
+-- green), and the trunk row of Jagged Pass's green large tree (mostly its soil and shadow). Read by
+-- their colours they were rock, a cliff or a shelf the relief lifted.
+local TREES = { lavaridge = {} }
+for _, m in ipairs({ 0x2C0, 0x2C1, 0x2C2, 0x2C3, 0x2CE, 0x2CF, 0x2C8, 0x2C9, 0x2CA, 0x2CB,
+                     0x2B6, 0x2B7, 0x2BE, 0x2BF, 0x2E0, 0x2E1, 0x2E2, 0x2E3, 0x2D6, 0x2D7,
+                     0x2D8, 0x2D9, 0x2DA, 0x2DB, 0x2E4, 0x2E5, 0x2CC, 0x2CD }) do
+  TREES.lavaridge[m] = true
+end
 -- The General tileset's mountain rock (voxel_terraces.MOUNTAIN's own range): a cliff's corner
 -- standing free, or a rock in the sea, is blocked and open on three sides like a post, but it is
 -- the mountain - never a post.
@@ -612,6 +621,9 @@ function Roles.new(L, opt)
       end
     end
     if covers(m) then return false end
+    -- the end of a fence's run: under a fence, drawn as its corner (Route 110's fence turning along
+    -- the shore stood its corners as signs)
+    if blocked(x, y - 1) and self.role(x, y - 1) == "fence" then return false end
     if foliage(m) >= Roles.FOLIAGE or inHouse(x, y) then return false end
     return not blocked(x, y - 1) or metatile(x, y - 1) ~= m
   end
@@ -665,7 +677,8 @@ function Roles.new(L, opt)
     elseif not blocked(x, y) then hit = treads(metatile(x, y)) and "stair" or "floor"
     elseif isSignpost(x, y) then hit = "signpost"
     elseif inHouse(x, y) then hit = "wall"
-    elseif foliage(metatile(x, y)) >= Roles.FOLIAGE then hit = "tree"
+    elseif foliage(metatile(x, y)) >= Roles.FOLIAGE or (TREES[secondary] and TREES[secondary][metatile(x, y)]) then
+      hit = "tree"
     elseif (not blocked(x, y - 1) and not blocked(x, y + 1) and not offMap(x, y - 1) and not offMap(x, y + 1))
         or (not blocked(x - 1, y) and not blocked(x + 1, y) and not offMap(x - 1, y) and not offMap(x + 1, y)) then
       hit = "fence"

@@ -32,6 +32,40 @@ Props.OBJECTS = {
     grid = { { 88, 89 }, { 104, 105 } } },
   sea_stack_fallarbor = { tileset = "general", secondary = "fallarbor", palette = 11,
     grid = { { false, 65, 68, { 69, true, 11 } }, { 80, 81, 84, 85 }, { 128, 129, 132, 133 }, { 144, 145, 148, 149 } } },
+  -- Fallarbor's own olive rocks, a cell each (Route 113's ash, Fallarbor's dirt, Route 114): the
+  -- round rock, and the three pebbles - one behind, two before it
+  fallarbor_rock = { land = true, tileset = "general", secondary = "fallarbor", palette = 11, grid = { { 518, 519 }, { 534, 535 } } },
+  fallarbor_pebbles = { land = true, tileset = "general", secondary = "fallarbor", palette = 11,
+    grid = { { 520, 521 }, { 536, 537 } } },
+  -- The caves' loose rocks, a cell each, every one a tile in each of the cave's palettes (brown 6,
+  -- grey 7, orange 9, dark 10). Unlike the rocks outside, the cave draws the floor round the rock in
+  -- the same tile (`cut_floor`: what of it the lower layer draws alike, reached from the tile's
+  -- edge, is the floor, not the rock)
+  cave_rocks_brown = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 6,
+    grid = { { 640, 641 }, { 656, 657 } } },
+  cave_rocks_grey = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 7,
+    grid = { { 640, 641 }, { 656, 657 } } },
+  cave_rocks_orange = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 9,
+    grid = { { 640, 641 }, { 656, 657 } } },
+  cave_rocks_dark = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 10,
+    grid = { { 640, 641 }, { 656, 657 } } },
+  cave_pebbles_brown = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 6,
+    grid = { { 519, 520 }, { 535, 536 } } },
+  -- (two stones drawn one against the other, a cell each: the one behind - drawn over the cell north
+  -- - and the one before it)
+  cave_stone_back_brown = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 6,
+    grid = { { 794, 795 }, { 810, 811 } } },
+  cave_stone_front_brown = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 6,
+    grid = { { 826, 827 }, { 842, 843 } } },
+  cave_stone_back_dark = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 10,
+    grid = { { 794, 795 }, { 810, 811 } } },
+  cave_stone_front_dark = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 10,
+    grid = { { 826, 827 }, { 842, 843 } } },
+  -- (the pale boulder, its last quarter in the dark palette; Shoal Cave's mossy mound)
+  cave_boulder_grey = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 7,
+    grid = { { 513, 514 }, { 529, { 530, false, 10 } } } },
+  cave_moss_mound = { land = true, cut_floor = true, tileset = "general", secondary = "cave", palette = 8,
+    grid = { { 734, 735 }, { 750, 751 } } },
   -- the Battle Frontier's flags along its walls: the cloth three tiles across and two down (the
   -- tiles the game animates, 218-223 of the secondary tileset), the pole two tiles under its west
   -- end, each side's tileset its own copy of them
@@ -143,6 +177,23 @@ Props.SPECS = {
     ring = { { 131, 131, 139 } } },
   -- the boulder in Fallarbor's beige, on the mountain's top
   { name = "sand_boulder_fallarbor", props = "sand_boulder_fallarbor", ground = { 0x241 }, rise = 1.0, step = 2 },
+  -- Fallarbor's olive rock, a cell across, on Route 113's ash, the town's dirt and the Fossil
+  -- Maniac's tunnel: a dome like the boulder; and its three pebbles
+  { name = "fallarbor_rock", props = "fallarbor_rock", ground = { 0x279 }, rise = 1.0, step = 2 },
+  { name = "fallarbor_pebbles", props = "fallarbor_pebbles", ground = { 0x218 }, rise = 1.0, step = 2 },
+  -- the caves' loose rocks, a cell each (the floor drawn round them in the same tile cut away), each
+  -- a dome off its drawing on the cave's floor
+  { name = "cave_rocks_brown", props = "cave_rocks_brown", ground = { 0x201 }, rise = 1.0, step = 2 },
+  { name = "cave_rocks_grey", props = "cave_rocks_grey", ground = { 0x31B }, rise = 1.0, step = 2 },
+  { name = "cave_rocks_orange", props = "cave_rocks_orange", ground = { 0x2DD }, rise = 1.0, step = 2 },
+  { name = "cave_rocks_dark", props = "cave_rocks_dark", ground = { 0x2F5 }, rise = 1.0, step = 2 },
+  { name = "cave_pebbles_brown", props = "cave_pebbles_brown", ground = { 0x201 }, rise = 1.0, step = 2 },
+  { name = "cave_stone_back_brown", props = "cave_stone_back_brown", ground = { 0x201 }, rise = 1.0, step = 2 },
+  { name = "cave_stone_front_brown", props = "cave_stone_front_brown", ground = { 0x201 }, rise = 1.0, step = 2 },
+  { name = "cave_stone_back_dark", props = "cave_stone_back_dark", ground = { 0x2F5 }, rise = 1.0, step = 2 },
+  { name = "cave_stone_front_dark", props = "cave_stone_front_dark", ground = { 0x2F5 }, rise = 1.0, step = 2 },
+  { name = "cave_boulder_grey", props = "cave_boulder_grey", ground = { 0x201 }, rise = 1.0, step = 2 },
+  { name = "cave_moss_mound", props = "cave_moss_mound", ground = { 0x201 }, rise = 1.0, step = 2 },
   -- a pot, turned smooth: its foot, its belly, a neck under the lip round its dark mouth
   { name = "urn", props = "urn", clip_art = true, ground = { 0x211 }, shape = "lathe",
     lathe = { cx = 8, cz = 13, squash = 0.7, profile = { { 0, 6 }, { 3.5, 8.5 }, { 7, 7.5 }, { 9, 5.1 }, { 10, 5.5 } } } },

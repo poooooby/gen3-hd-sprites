@@ -161,7 +161,13 @@ return function(S)
     for _, lid in ipairs(members) do
       local ox, oy = g.at[lid][1], g.at[lid][2]
       local L, A = layouts[lid], S.artMemo[lid]
-      local props = S.propsIn(lid)
+      local props, beams = S.propsIn(lid), S.beamsIn(lid)
+      if next(beams) then
+        local both = {}
+        for k in pairs(props) do both[k] = true end
+        for k in pairs(beams) do both[k] = true end
+        props = both
+      end
       local keep = {}
       if S.aliasOf(lid) then
         local ledges = S.ledgeCells(L)
