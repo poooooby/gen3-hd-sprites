@@ -24,7 +24,10 @@ Light.SHADE_LOW = 0.62
 Light.SATURATION = 1.30
 -- VOXEL_TREE_BRIGHTNESS and the tree art's crowns it brightens (BrightenCrowns: x, y, w, h)
 Light.TREE_BRIGHTNESS = 1.12
-Light.CROWNS = { { 0, 0, 32, 36 }, { 32, 32, 16, 32 }, { 64, 0, 16, 32 }, { 0, 64, 128, 32 } }
+Light.CROWNS = { { 0, 0, 32, 36 }, { 32, 32, 16, 32 }, { 64, 0, 16, 32 }, { 0, 64, 128, 32 },
+  -- (Emerald 3DS 0.6.0's: Jagged Pass's ashen crown, Mt Chimney's ashen small crown, Mossdeep's
+  -- large round crown, the secret base's shrub, Birth Island's large round crown)
+  { 0, 128, 32, 36 }, { 96, 128, 16, 32 }, { 0, 176, 48, 48 }, { 0, 224, 64, 32 }, { 80, 192, 48, 48 } }
 -- VOXEL_HAZE_START / _RAMP (x the eye-to-target distance), _MAX, _COLOUR (0xFFFAE6D2, ABGR)
 Light.HAZE_START, Light.HAZE_RAMP, Light.HAZE_MAX = 1.05, 0.60, 0.14
 Light.HAZE_COLOUR = { 0xD2 / 255, 0xE6 / 255, 0xFA / 255 }

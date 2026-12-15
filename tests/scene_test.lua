@@ -428,6 +428,131 @@ do
   check(Trees.groundMetatile(sec, 0x00E) == 0x001 and Trees.groundMetatile(sec, 0x1C6) == 0x00D
     and Trees.groundMetatile(sec, 0x087) == 0x087, "a crown's top over grass lays grass; anything else itself")
   check(Trees.groundMetatile("dewford", 0x239) == 0x124, "...a secondary tileset's own")
+  -- (Emerald 3DS 0.6.0's: Mossdeep's large round tree on its trunk row, its upper rows their
+  -- ground; its 2x2 on the sand; Birth Island's round trees, aligned and half a cell over; the
+  -- secret base's shrub, cell by cell as small trees, its top back to grass)
+  check(Trees.part("mossdeep", 0x312) == Trees.HUGE and Trees.part("mossdeep", 0x314) == Trees.HUGE
+    and Trees.part("mossdeep", 0x30B) == nil and Trees.part("fortree", 0x312) == nil,
+    "Mossdeep's 3x3 tree: its trunk row stands, only in Mossdeep's tileset")
+  check(Trees.groundMetatile("mossdeep", 0x30B) == 0x001 and Trees.groundMetatile("mossdeep", 0x2F3) == 0x170,
+    "...its upper rows lay their ground")
+  check(Trees.part("mossdeep", 0x310) == 2 and Trees.part("mossdeep", 0x311) == 3
+    and Trees.groundMetatile("mossdeep", 0x308) == 0x121, "Mossdeep's 2x2 tree on the sand")
+  check(Trees.part("dewford", 0x339) == Trees.HUGE and Trees.part("dewford", 0x33B) == Trees.HUGE
+    and Trees.part("dewford", 0x350) == Trees.HUGE and Trees.part("dewford", 0x331) == nil
+    and Trees.part("mossdeep", 0x339) == nil, "Birth Island's 3x3 trees")
+  check(Trees.groundMetatile("dewford", 0x329) == 0x170 and Trees.groundMetatile("dewford", 0x337) == 0x1E2,
+    "...their upper rows lay their ground")
+  check(Trees.part("fortree", 0x270) == Trees.SMALL and Trees.part("fortree", 0x278) == Trees.SMALL
+    and Trees.part("mossdeep", 0x271) == nil and Trees.groundMetatile("fortree", 0x27A) == 0x001
+    and Trees.groundMetatile("fortree", 0x2DF) == 0x001, "the secret base's shrub: small trees, its top grass")
+  do
+    local q = {}
+    local function hput(a, b, c, d, u0, v0, u1, v1, kind) q[#q + 1] = { a, b, c, d, u0, v0, u1, v1, kind } end
+    Trees.emit(hput, "mossdeep", 0x313, 4, 7, Trees.HUGE, function() return nil end)
+    check(#q == 2 and q[1][9] == "ground" and q[1][5] == 64 and q[1][6] == 176 and q[2][9] == "card"
+      and q[2][5] == 16 and q[2][7] == 32 and q[2][6] == 176 and q[2][8] == 224,
+      "a 3x3 tree's middle cell: its slice of the ground, its column of the crown")
+    local top, foot = q[2][1], q[2][3]
+    check(near(foot[3], 7.75) and near(foot[2], 0) and near(top[2], 0.766044 * 3) and near(foot[3] - top[3], 0.642788 * 3),
+      "...three cells long, leant back at 50 degrees from 0.75 into its trunk row")
+    q = {}
+    Trees.emit(hput, "dewford", 0x33B, 4, 7, Trees.HUGE, function() return nil end, { rock = true })
+    check(#q == 2 and q[1][5] == 0 and q[1][6] == 112 and q[2][5] == 80 and q[2][7] == 88
+      and near(q[2][1][1], 4.5) and near(q[2][2][1], 5) and near(q[2][3][3] - q[2][1][3], 0.4 * 3 * 44 / 48),
+      "...Birth Island's half a cell over: half a column on its half of the cell, steeper against rock")
+    q = {}
+    Trees.emit(hput, "mossdeep", 0x310, 4, 7, 2, function() return nil end)
+    check(q[1][5] == 48 and q[1][6] == 192 and q[2][5] == 64 and q[2][6] == 80,
+      "...the 2x2 on the sand: its ground at 48,192, Mossdeep's crown")
+    q = {}
+    Trees.emit(hput, "fortree", 0x278, 4, 7, Trees.SMALL, function() return nil end)
+    check(#q == 2 and q[1][5] == 80 and q[1][6] == 112 and q[2][5] == 48 and q[2][6] == 224
+      and near(q[2][3][3], 7.95), "...the shrub opened: the middle's floor, its open column")
+  end
+
+  -- Hoenn's art off the cartridge (Trees.gameArt): a piece's pixels read off the tiles, checked
+  -- against its checksum; a piece read wrong is left out, and the trees standing with it
+  do
+    local T = dofile("src/scene/trees.lua")
+    -- (one piece: the small tree's crown, 16x32 at 32,32, its left column read off metatile 0x00E's
+    -- upper layer on a lattice at 32,32, through a recolouring on its second row)
+    local D = { layouts = { petalburg = "LAYOUT_PETALBURG_CITY" },
+                entries = { { "petalburg", 0x00E, 1, 0, 0 }, { "petalburg", 0x00E, 1, 0, 0, "ash" } },
+                recolour = { ash = { [31] = 1023 } }, pieces = {} }
+    local function pick(x, y)
+      if x ~= 32 or y < 32 or y > 33 then return 0 end
+      return y == 32 and 1 or 2
+    end
+    local function reader(blue)
+      return function(sec)
+        if sec ~= "petalburg" then return nil end
+        return function(mid, layer, x, y)
+          if mid ~= 0x00E or layer ~= 1 or x ~= 0 then return nil end
+          return 0, 0, blue, 1
+        end
+      end
+    end
+    local sum = 0
+    for _ = 1, 2 do sum = (sum * 31 + 31 + 1) % 2147483647 end
+    D.pieces[1] = { 32, 32, 16, 32, sum }
+    local set = {}
+    local n = T.gameArt(D, pick, reader(1), function(x, y, r, g, b) set[#set + 1] = { x, y, r, g, b } end)
+    check(n == 1 and #set == 2 and #T.missing == 0, "Hoenn's art: a piece read off the tiles as its checksum says")
+    check(set[1][5] == 1 and set[1][4] == 0 and set[2][4] == 1 and set[2][5] == 1,
+      "...each pixel the game's colour, or its recolouring")
+    check(T.part("petalburg", 0x0C6) == T.SMALL, "...the trees standing with it stand")
+    set = {}
+    n = T.gameArt(D, pick, reader(0.5), function(x, y, r, g, b) set[#set + 1] = true end)
+    check(n == 0 and #set == 0 and #T.missing == 1, "...read wrong (another game's tiles): left out")
+    check(T.part("petalburg", 0x0C6) == nil and T.part("petalburg", 0x015) == T.GRASS
+      and T.part("petalburg", 0x1D4) == 0, "...a tree standing with it is none; the others stand")
+    n = T.gameArt(D, pick, function() return nil end, function() end)
+    check(n == 0 and #T.missing == 1, "...a tileset not found: left out")
+  end
+
+  -- tall grass's tufts (Trees.tuftArt, voxel_atlas.c TuftClear): the tile read whole, its ground
+  -- clear - reached from the edge through the grass's own colours, the leaves' highlight (one of
+  -- them too) kept where the outline closes it in; on a low card over the floor laid under it
+  do
+    local T = dofile("src/scene/trees.lua")
+    check(T.tuft("petalburg", 0x00D) == nil, "a tuft: none before its art is read")
+    -- (grass 0x001: colours 1 and 2; tall grass 0x00D: a 6x6 outline (3) at 5..10 round a
+    -- highlight (2) and a leaf (4); Route 113's ash grass the same; Lavaridge's pair not found)
+    local function grass(mid, x, y)
+      if mid == 0x001 or mid == 0x218 then return (x + y) % 2 == 0 and 1 or 2 end
+      if mid == 0x00D or mid == 0x20A then
+        if x < 5 or x > 10 or y < 5 or y > 10 then return (x + y) % 2 == 0 and 1 or 2 end
+        if x == 5 or x == 10 or y == 5 or y == 10 then return 3 end
+        return x == 7 and 2 or 4
+      end
+      return nil
+    end
+    local function readerOf(sec)
+      if sec == "lavaridge" then return nil end
+      return function(mid, layer, x, y)
+        local c = grass(mid, x, y)
+        if not c or layer ~= 0 then return nil end
+        return 0, c / 31, 0, 1
+      end
+    end
+    local px = {}
+    local n = T.tuftArt(readerOf, function(x, y, r, g, b, a) px[y * 128 + x] = { g * 31, a } end)
+    check(n == 2 and T.tufts[1] and T.tufts[3] and not T.tufts[2], "a tuft: the tiles read, those found")
+    local function at(x, y) local p = px[(160 + y) * 128 + 96 + x]; return p and p[2] end
+    check(at(0, 0) == 0 and at(4, 9) == 0 and at(5, 5) == 1 and at(7, 7) == 1 and at(8, 8) == 1,
+      "...its ground clear, its outline and the highlight it closes in kept")
+    local ash = px[(176 + 7) * 128 + 96 + 7]
+    check(ash and ash[2] == 1 and ash[1] == 2 and px[176 * 128 + 96][2] == 0, "...Route 113's ash grass the same")
+    local i, floor = T.tuft("petalburg", 0x00D)
+    check(i == 1 and floor == 0x001 and T.tuft("fallarbor", 0x20A) == 3 and T.tuft("rustboro", 0x20A) == nil
+      and T.tuft("lavaridge", 0x206) == nil, "...the tuft a cell is, and its floor; none where not read")
+    local q = {}
+    T.tuftCard(function(a, b, c, d, u0, v0, u1, v1, what) q[#q + 1] = { a, b, c, d, u0, v0, u1, v1, what } end, 1, 4, 7)
+    check(#q == 1 and q[1][9] == "card" and q[1][5] == 96 and q[1][6] == 160 and q[1][8] == 176
+      and near(q[1][1][2], 0.375) and near(q[1][1][3], 7) and near(q[1][3][2], 0) and near(q[1][3][3], 8),
+      "...its card: the tile, 6 px up at the cell's north edge, its foot the south edge")
+  end
 
   local quads = {}
   local function put(a, b, c, d, u0, v0, u1, v1, kind) quads[#quads + 1] = { a, b, c, d, u0, v0, u1, v1, kind } end
@@ -2110,10 +2235,11 @@ do
     end
   end
   -- (only what a cache is built from: the camera, the light, the weather, the screen effects, the
-  -- drawing, the workshop's tuning and the Battle Camera are read fresh every session)
+  -- drawing, the trees and their art, the workshop's tuning and the Battle Camera are read fresh
+  -- every session)
   local FRESH = { camera = true, stage = true, render = true, light = true, lighting = true, sunfx = true,
-                  weather = true, screenfx = true, tune = true, cache = true, trees = true, battle_weather = true,
-                  orbit = true }
+                  weather = true, screenfx = true, tune = true, cache = true, trees = true, trees_game = true,
+                  battle_weather = true, orbit = true }
   local h, n = 2166136261, 0
   table.sort(files)
   for _, path in ipairs(files) do

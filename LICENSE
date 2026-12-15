@@ -34,9 +34,18 @@ action and move menus (redrawn the same way in the cart's white and purple-grey)
 
 The battle scene's trees (src/scene/trees.lua, assets/scene/trees.png) adapt Emerald 3DS's
 voxel trees (3ds_port/src/voxel/voxel_tree.c) and use its tree artwork
-(3ds_port/assets/voxel/trees/, packed by tools/pack_trees.py at the places its own packer puts
-them). Changes: rewritten in Lua for LOVE; a plain RGBA atlas instead of the 3DS's tiled
-RGBA5551; AgainstRock and EmitGround worked out ahead of the drawing, off the battle's own cell
+(3ds_port/assets/voxel/trees/ of its 0.6.0, packed by tools/pack_trees.py at the places its own
+packer puts them). Changes: rewritten in Lua for LOVE; a plain RGBA atlas instead of the 3DS's
+tiled RGBA5551; the artwork's pixels that are the game's own drawing (its crowns, and the grass,
+sand and rock under its trunks) are not distributed: they are read off the player's own
+cartridge as the scene is built, from the metatiles tools/pack_trees.py matched them to
+(src/scene/trees_game.lua, assets/scene/trees_from.png), and a piece that does not read back
+as drawn is left out with its trees; the ashen crowns, the port's recolouring of the General
+tree's, are read the same way through that recolouring; tall grass's tufts (kTufts, TuftClear,
+EmitTufts) read off the cartridge whole into the tree atlas, not the terrain's; trees stand on
+every map whose primary tileset is the General one in a Hoenn game, as theirs do
+(VoxelWorld_UsesTreeSprites), outdoors only in a Kanto one; AgainstRock and EmitGround worked
+out ahead of the drawing, off the battle's own cell
 window, a trunk's ground on a slope laid from a slot of the relief's atlas; voxel_battle.c's
 ReadCell tree heights and KindOf ported to the stage search, a Kanto game's tall grass also its
 Cycling Road's; a secondary tileset told by the engine's tileset pair name. ReadCell's sign and

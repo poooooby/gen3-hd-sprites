@@ -123,6 +123,8 @@ return function(mod)
     ScreenFx = loadSibling(mod, "src/scene/screenfx.lua"),
     -- (optional: without it trees stand as cut-outs too)
     Trees = loadSibling(mod, "src/scene/trees.lua"),
+    -- (where Hoenn's tree art is read off the cartridge: tools/pack_trees.py's)
+    TreesGame = loadSibling(mod, "src/scene/trees_game.lua"),
     -- (optional: without them buildings stand as cut-outs)
     Buildings = loadSibling(mod, "src/scene/buildings.lua"),
     Kernel = loadSibling(mod, "src/scene/models/kernel.lua"),

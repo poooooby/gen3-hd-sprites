@@ -508,14 +508,14 @@ return function(deps)
   end
   local shadows
 
-  -- the trees' art (assets/scene/trees.png), loaded once; false when it cannot be. Kanto's is read
-  -- off the player's own tiles instead (Trees.kantoArt), once a game, through a pair of the scene
-  -- with its General tileset; treeCrowns: the art's crowns (graded brighter, src/scene/light.lua)
-  local treeImage
+  -- the trees' art, once a game: Hoenn's assets/scene/trees.png with what it takes from the game's
+  -- own drawing read off the player's tiles (Trees.gameArt; false when it cannot be loaded), Kanto's
+  -- read off them whole (Trees.kantoArt) through a pair of the scene with its General tileset;
+  -- treeCrowns: the art's crowns (graded brighter, src/scene/light.lua)
   local treeRaw
   local treeCrowns
-  local hoennRaw
   local kantoTrees = {}     -- [game] = { image, raw } or false
+  local hoennTrees = {}     -- [game] = { image, raw, missing } or false
   local pixelSource
   local layoutCtx
   local function treesArt(NativeTileset, grid)
@@ -563,28 +563,62 @@ return function(deps)
         kantoTrees[game] = k
       end
       treeRaw, treeCrowns = k and k.raw or nil, Tr.KANTO_CROWNS
+      Tr.tufts = nil
       return k and k.image or nil
     end
     treeCrowns = Light and Light.CROWNS or nil
-    if treeImage == nil then
-      treeImage = false
-      if Trees and deps.path then
-        local path = deps.path .. "/assets/scene/trees.png"
-        -- (graded as their tree texture loads: saturated, the crowns brightened; the shader
-        -- leaves the trees' meshes ungraded, src/scene/light.lua)
-        local okD, data = pcall(love.image.newImageData, path)
-        -- (kept as drawn too: a trunk's ground laid on the relief, whose atlas the shader grades)
-        if okD and data then hoennRaw = data:clone() end
-        if okD and data and Light then pcall(Light.gradeTrees, data) end
-        local ok, img = pcall(G.newImage, okD and data or path)
-        if ok and img then
-          img:setFilter("nearest", "nearest")
-          treeImage = img
+    local game = tostring(deps.Family and deps.Family.game() or "?")
+    local h = hoennTrees[game]
+    if h == nil then
+      h = false
+      local D = deps.TreesGame
+      local okD, data, okS, from
+      if Tr and deps.path and type(D) == "table" and Tr.gameArt and NativeTileset then
+        okD, data = pcall(love.image.newImageData, deps.path .. "/assets/scene/trees.png")
+        okS, from = pcall(love.image.newImageData, deps.path .. "/assets/scene/trees_from.png")
+      end
+      if okD and data and okS and from then
+        -- (each piece read off the pair of a layout drawn with its tileset; a piece that cannot
+        -- be read as it should be is left out, and its trees with it: Trees.missing)
+        local ctx = layoutCtx()
+        local floor = math.floor
+        local function pick(x, y) return floor(from:getPixel(x, y) * 255 + 0.5) end
+        local function readerOf(sec)
+          local okL, L = pcall(ctx.layout, D.layouts[sec])
+          local src = okL and L and L.pair and pixelSource(NativeTileset, L.pair)
+          if not src then return nil end
+          return function(mid, layer, x, y)
+            if layer == 1 then return src.over(mid, x, y) end
+            return src.under(mid, x, y)
+          end
+        end
+        local okA, n = pcall(Tr.gameArt, D, pick, readerOf, function(x, y, r, g, b) data:setPixel(x, y, r, g, b, 1) end)
+        hd.stats.sceneTreeArt = okA and ("%d of %d pieces"):format(n, #D.pieces) or tostring(n)
+        -- (and tall grass's tufts, the tiles whole, their ground clear: Trees.tuftArt)
+        Tr.tufts = nil
+        if okA and Tr.tuftArt then
+          local okT, t = pcall(Tr.tuftArt, readerOf, function(x, y, r, g, b, a) data:setPixel(x, y, r, g, b, a) end)
+          hd.stats.sceneTreeArt = hd.stats.sceneTreeArt .. (", %s tufts"):format(okT and t or tostring(t))
+        end
+        if okA then
+          -- (kept as drawn too: a trunk's ground laid on the relief, whose atlas the shader grades)
+          local raw = data:clone()
+          -- (graded as their tree texture loads: saturated, the crowns brightened; the shader
+          -- leaves the trees' meshes ungraded, src/scene/light.lua)
+          if Light then pcall(Light.gradeTrees, data) end
+          local ok, img = pcall(G.newImage, data)
+          if ok and img then
+            img:setFilter("nearest", "nearest")
+            h = { image = img, raw = raw, missing = Tr.missing, tufts = Tr.tufts }
+          end
         end
       end
+      hoennTrees[game] = h
     end
-    treeRaw = hoennRaw
-    return treeImage or nil
+    -- (the game's pieces left out; none stands without its art)
+    if Tr then Tr.missing, Tr.tufts = h and h.missing or nil, h and h.tufts or nil end
+    treeRaw = h and h.raw or nil
+    return h and h.image or nil
   end
 
   -- ── buildings (src/scene/buildings.lua) ──
@@ -3918,7 +3952,7 @@ return function(deps)
       end
     end
     local function treeOf(c)
-      if not (Trees and not env.indoor and c.pair and c.mid) then return nil end
+      if not (Trees and env.trees and c.pair and c.mid) then return nil end
       local sec, general = Trees.tilesets(c.pair)
       if not general then return nil end
       return sec
@@ -4266,7 +4300,8 @@ return function(deps)
             function B.tileUV(x, y)
               local o = grid.at(x, y)
               if not o then return nil end
-              return metatileUV(o.pair, o.mid)
+              -- (tall grass lays the ground it grows on, its tuft standing on it: src/scene/render.lua)
+              return metatileUV(o.pair, o.tuftFloor or o.mid)
             end
             function B.metatileUV(mt) return metatileUV(c.pair, mt) end
             -- a tree's trunk ground (src/scene/trees.lua) for the relief to lay it on a slope: the
@@ -4400,6 +4435,10 @@ return function(deps)
     local hoenn = okV and (gameId == "emerald" or gameId == "ruby" or gameId == "sapphire")
     -- (the game's own behaviours: Kanto's tall grass includes the Cycling Road's, src/scene/cells.lua)
     env.kanto = okV and (gameId == "firered" or gameId == "leafgreen")
+    -- where trees stand: Hoenn's wherever the General tileset draws them, a room's map type or not
+    -- (Emerald 3DS's VoxelWorld_UsesTreeSprites: Birth Island's, Faraway Island's); Kanto's
+    -- outdoors
+    env.trees = not env.indoor or hoenn
     -- whether a metatile is a tree's that stands as a cut-out: in Kanto's games only (Hoenn's trees
     -- are models, and nothing else stands there: Mossdeep's ledges, half grass, are no trees), a
     -- primary tileset's whose layer over the player (a crown) is drawn as leaves (Emerald 3DS's
@@ -4460,6 +4499,9 @@ return function(deps)
       want.enemy = hereKind
     end
     phase("cells")
+    -- (the trees' art, read before any tree part is: a tree whose art the game cannot supply is
+    -- none, Trees.missing)
+    if Trees then treesArt(NativeTileset, grid) end
     -- (a cell's place in its own map: a spec with owned cells stands only where it is drawn)
     local okB, placed = pcall(placeBuildings, grid, NativeTileset, env.where)
     if not okB then
@@ -4653,11 +4695,12 @@ return function(deps)
     --     cell its crown leans over 2.4; long grass is the ground a battle stands on;
     --   * against rock: a cliff or shelf two rows north (one, for a 2x2 tree), or the cell north of
     --     it (two, for a 2x2 tree) a quarter tile higher in the same map; a 2x2 tree's columns
-    --     stand alike (src/scene/trees.lua);
+    --     stand alike (src/scene/trees.lua); a 3x3 tree's crown leans back over three rows: a cliff
+    --     or shelf, or higher ground, in any of them, its columns alike;
     --   * where the relief lays its ground (Relief.treeGround: a band's rock, a one-level slope)
     -- (tree cells, those standing steeper, those whose ground is the band's rock or the slope's)
-    local treeTally = { cells = 0, steep = 0, rock = 0, slope = 0 }
-    if Trees and not env.indoor then
+    local treeTally = { cells = 0, steep = 0, rock = 0, slope = 0, tufts = 0 }
+    if Trees and env.trees then
       local function placeOf(x, y)
         local d, lx, ly, id = env.where(x, y)
         if not (d and id) then return nil end
@@ -4675,15 +4718,22 @@ return function(deps)
           return okR and role or nil
         end
         local large = part ~= Trees.SMALL and part ~= Trees.GRASS
-        local behind, over = roleAt(2), roleAt(1)
-        if behind == "cliff" or behind == "shelf" then return true end
-        if large and (over == "cliff" or over == "shelf") then return true end
         local lift = liftOf(grid.at(x, y))
         local function higher(dy)
           local nx, ny, nid = placeOf(x, y - dy)
           if not (nx and nid == id and ny == ly - dy) then return false end
           return liftOf(grid.at(x, y - dy)) > lift + 0.25
         end
+        if part == Trees.HUGE then
+          for dy = 1, 3 do
+            local role = roleAt(dy)
+            if role == "cliff" or role == "shelf" or higher(dy) then return true end
+          end
+          return false
+        end
+        local behind, over = roleAt(2), roleAt(1)
+        if behind == "cliff" or behind == "shelf" then return true end
+        if large and (over == "cliff" or over == "shelf") then return true end
         if higher(1) then return true end
         return large and higher(2)
       end
@@ -4694,6 +4744,24 @@ return function(deps)
             local sec, general = Trees.tilesets(c.pair)
             if general then
               local part = Trees.part(sec, c.mid)
+              -- (tall grass: its tuft stands on level ground only - not a slope, a relief's cut or
+              -- a sign's cell (VoxelMesh_TuftAt) - its floor laid under it, where the pair has it)
+              local tf, fl
+              if not part then tf, fl = Trees.tuft(sec, Trees.groundMetatile(sec, c.mid)) end
+              local ps = tf and pixelSource(NativeTileset, c.pair)
+              if ps and ps.ts.midToSlot[fl] and not (c.sign or c.groundMid) then
+                local level
+                if c.lifted then
+                  local L = c.rmap and c.rmap.L
+                  level = L ~= nil and not c.slope and not c.markCut and not (L.cuts and L.cuts[c.ly * L.w + c.lx])
+                else
+                  level = not c.up
+                end
+                if level then
+                  c.tuft, c.tuftFloor = tf, fl
+                  treeTally.tufts = treeTally.tufts + 1
+                end
+              end
               local top
               if part and part ~= Trees.GRASS then
                 top = part == Trees.SMALL and 1.8 or 2.4
@@ -4702,18 +4770,38 @@ return function(deps)
               end
               if top and top > (c.top or 0) then c.top = top end
               if part then
-                local rock = againstRock(c.cx, c.cy, part)
+                -- (a secondary tileset's General-like tree has its crown row as a part too: it
+                -- leans as its trunk row does, and its card stands at the trunk row's lift)
+                local ty, tc = c.cy, c
+                if (part == 0 or part == 1) and Trees.secondaryLarge and Trees.secondaryLarge(sec, c.mid) then
+                  local below = grid.at(c.cx, c.cy + 1)
+                  if below and below.pair == c.pair and Trees.part(sec, below.mid) == part + 2 then
+                    ty, tc = c.cy + 1, below
+                  end
+                end
+                c.treeCrownDy = tc ~= c and (tc.dy or 0) - (c.dy or 0) or nil
+                local rock = againstRock(c.cx, ty, part)
                 local pcol, prow, pw, kind = Trees.partCell(part)
                 -- (for the stage search: the tree's foot row, where it stands - built off its
                 -- drawing, a tree stands on its trunk row's southern edge, its crown over it)
                 local S = kind and kind > 0 and Trees.species and Trees.species[kind]
-                c.treeFoot = part == Trees.SMALL or (prow ~= nil and prow == ((S and S.rows) or 2) - 1)
-                if not rock and prow == 1 then
+                c.treeFoot = part == Trees.SMALL or part == Trees.HUGE or (prow ~= nil and prow == ((S and S.rows) or 2) - 1)
+                if part == Trees.HUGE then
+                  -- (a 3x3 tree is one: its columns alike - three, or four for one half a cell over)
+                  local slice = Trees.hugeSlice(sec, c.mid) or 0
+                  local _, _, id = placeOf(c.cx, c.cy)
+                  for ox = c.cx - math.floor((slice + 8) / 16), c.cx + math.floor((47 - slice) / 16) do
+                    if not rock and ox ~= c.cx then
+                      local _, _, oid = placeOf(ox, c.cy)
+                      if id and oid == id then rock = againstRock(ox, c.cy, part) end
+                    end
+                  end
+                elseif not rock and (prow == 1 or ty ~= c.cy) then
                   -- (the trunk row's next cell of the same tree)
                   local ox = pcol + 1 < pw and c.cx + 1 or c.cx - 1
-                  local _, _, id = placeOf(c.cx, c.cy)
-                  local _, _, oid = placeOf(ox, c.cy)
-                  if id and oid == id then rock = againstRock(ox, c.cy, part) end
+                  local _, _, id = placeOf(c.cx, ty)
+                  local _, _, oid = placeOf(ox, ty)
+                  if id and oid == id then rock = againstRock(ox, ty, part) end
                 end
                 c.treeRock = rock
                 local _, _, decal = Trees.groundArt(sec, c.mid, part)
@@ -4741,7 +4829,7 @@ return function(deps)
                     if not o then return false, true end
                     if o.pair ~= c.pair then return false end
                     return Trees.part(sec, o.mid)
-                  end, { rock = rock, noGround = true, mark = c.treeMark })
+                  end, { rock = rock, noGround = true, mark = c.treeMark, crownDy = c.treeCrownDy })
                   c.treeCards = #cards > 0 and cards or false
                 end
                 treeTally.cells = treeTally.cells + 1
@@ -4772,7 +4860,7 @@ return function(deps)
       local signAt = {}
       for _, s in ipairs(signs) do signAt[s.cell] = true end
       local function treeCell(c)
-        if not (Trees and not env.indoor and c.pair and c.mid) then return false end
+        if not (Trees and env.trees and c.pair and c.mid) then return false end
         local sec, general = Trees.tilesets(c.pair)
         return general and (Trees.part(sec, c.mid) ~= nil or Trees.groundMetatile(sec, c.mid) ~= c.mid)
       end
@@ -4789,8 +4877,8 @@ return function(deps)
         end
       end
     end
-    hd.stats.sceneTrees = ("%d cells, %d steeper, ground on rock %d, on a slope %d (%s)"):format(treeTally.cells,
-      treeTally.steep, treeTally.rock, treeTally.slope, table.concat(treeTally, " "))
+    hd.stats.sceneTrees = ("%d cells, %d steeper, ground on rock %d, on a slope %d (%s), %d tufts"):format(treeTally.cells,
+      treeTally.steep, treeTally.rock, treeTally.slope, table.concat(treeTally, " "), treeTally.tufts)
     -- (indoors: a room's black filler past its walls, unmodelled and never walked on, is left out
     -- of the floor (cell.blank, render.lua), so the room's fill shows there. The stage still takes
     -- it as the blocked ground it is: Mossdeep's gym, black between its paths, still fits)
@@ -4833,7 +4921,7 @@ return function(deps)
     local okLt, light = pcall(sceneLighting, grid, env, maps, signs)
     if not okLt then hd.stats.sceneLightError, light = tostring(light), nil else hd.stats.sceneLightError = nil end
     local lists = Render.vertices(grid, tilesFor(NativeTileset), px, py,
-      { Trees = Trees, image = treesArt(NativeTileset, grid), outdoor = not env.indoor },
+      { Trees = Trees, image = treesArt(NativeTileset, grid), outdoor = env.trees == true },
       { Buildings = Buildings, placements = placed, solids = solidColours() }, light)
     if lists.skirts and hd.stats.sceneRelief then
       local k = lists.skirts

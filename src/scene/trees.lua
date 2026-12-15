@@ -3,7 +3,9 @@
 --
 -- Adapted from Emerald 3DS's 3ds_port/src/voxel/voxel_tree.c (by Zallax and contributors,
 -- CC BY-NC-SA 4.0, https://github.com/ZallaxDev/emerald-3ds; see LICENSE), with its tree art
--- (assets/scene/trees.png, packed by tools/pack_trees.py at the places the port packs it):
+-- (assets/scene/trees.png, packed by tools/pack_trees.py at the places the port packs it; the
+-- pixels it takes from the game's own drawing are read off the player's cartridge instead,
+-- Trees.gameArt):
 --
 --   * a 2x2 tree's four cells (its crown row, parts 0 and 1, and its trunk row, 2 and 3) each
 --     lay their ground from the tree's own art (the trunk and its shadow) and carry a row of its
@@ -11,7 +13,13 @@
 --     the trunk row; where the other row's cell is not a tree part (a hedge, a roof drawn over
 --     it), that row of the crown is added anyway;
 --   * a small tree's trunk cell lays its trunk's ground and carries a 16:32 crown card, and long
---     grass a tuft leant back the same way;
+--     grass a tuft leant back the same way (the secret base's shrub stands as small trees, each
+--     its own column of the shrub);
+--   * a 3x3 round tree (Mossdeep's, Birth Island's) stands from its trunk row: each of its cells
+--     lays its slice of the ground and carries its column of the whole crown, three cells long;
+--   * tall grass lays the ground it grows on, and over it the tile itself on one low card, its
+--     ground clear (Trees.tuft: voxel_tree.c kTufts, voxel_atlas.c TuftClear, voxel_mesh_builder.c
+--     EmitTufts), on level ground only;
 --   * a cell whose drawing is only a crown's top over something else lays that something else
 --     (groundMetatile): the crown comes from the tree.
 --
@@ -25,8 +33,9 @@
 
 local Trees = {}
 
-Trees.DIM = 128
-Trees.SMALL, Trees.GRASS = 4, 5
+-- the atlas's size in texels: Hoenn's art 128 x 256 (Emerald 3DS 0.6.0's), Kanto's square
+Trees.DIM, Trees.DIM_H = 128, 256
+Trees.SMALL, Trees.GRASS, Trees.HUGE = 4, 5, 6
 local SECONDARY = 0x200     -- (the family's: Trees.useFamily)
 -- The game's tileset family (src/scene/family.lua; nil: Emerald's). Hoenn's trees below are read
 -- off Hoenn's tilesets only: FireRed's are named apart (Family's pairNames), so none is taken
@@ -97,6 +106,7 @@ function Trees.useGame(G)
   end
   Trees.KANTO_W, Trees.KANTO_H = dim, dim
   Trees.DIM = K and Trees.KANTO_W or 128
+  Trees.DIM_H = K and Trees.KANTO_H or 256
   if K then
     local S = { [0] = { w = 2, parts = K.parts, alone = K.alone, ground = K.ground, cone = K.cone, trunk = K.trunk,
                         rows = 3, art = speciesArt(0, 2) } }
@@ -181,14 +191,16 @@ function Trees.tilesets(pair)
 end
 
 -- Fortree's houses, decks and bridges stand in the treetops: the cells they are drawn on are a
--- small tree's each
+-- small tree's each (a bridge's plank 256, and 257, the same plank trodden down while the player
+-- stands on it)
 local function fortreeWood(m)
   return (m >= 0x224 and m <= 0x226) or (m >= 0x22B and m <= 0x22F) or (m >= 0x233 and m <= 0x237)
-    or (m >= 0x23B and m <= 0x23F) or m == 0x243 or (m >= 0x245 and m <= 0x247) or m == 0x256
+    or (m >= 0x23B and m <= 0x23F) or m == 0x243 or (m >= 0x245 and m <= 0x247) or m == 0x256 or m == 0x257
 end
 
 local TRUNK_JUNGLE, TRUNK_GRASS_ROAD, TRUNK_VOLCAN, TRUNK_GENERAL, TRUNK_ACCESS = 0, 1, 2, 3, 4
-local TRUNKS = { [0] = { 48, 48 }, { 80, 16 }, { 64, 32 }, { 48, 32 }, { 112, 32 } }
+local TRUNK_ASH, TRUNK_EVERGRANDE = 5, 6
+local TRUNKS = { [0] = { 48, 48 }, { 80, 16 }, { 64, 32 }, { 48, 32 }, { 112, 32 }, { 112, 128 }, { 112, 144 } }
 
 -- where a small trunk's ground is packed, for the trunks a secondary tileset draws on its own
 -- ground; nil for any other metatile
@@ -198,18 +210,74 @@ local function smallTrunkGround(sec, m)
   if sec == "mauville" and m == 0x226 then return TRUNK_GRASS_ROAD end
   if (sec == "rustboro" and m == 0x307) or (sec == "lavaridge" and m == 0x201) then return TRUNK_ACCESS end
   if sec == "lavaridge" and (m == 0x218 or m == 0x21A or m == 0x3B8 or m == 0x203) then return TRUNK_VOLCAN end
+  -- (Mt Chimney's ashen small tree: on the soil, 2CC, and inside its wood, 2CD, where the next
+  -- crown overlaps the trunk)
+  if sec == "lavaridge" and (m == 0x2CC or m == 0x2CD) then return TRUNK_ASH end
+  -- (Ever Grande's small tree on its own grass, at a wood's edge)
+  if sec == "evergrande" and m == 0x26A then return TRUNK_EVERGRANDE end
   return nil
+end
+
+-- Jagged Pass's large trees: the General's large tree drawn by Lavaridge's tileset on its soil,
+-- green and ashen, both rows parts as the General's are (upper row alone, in a wood and in front
+-- of the rock; lower row alone, in a wood and under the next tree's leaves): part, ashen
+local LAVARIDGE_LARGE = {
+  [0x2C0] = { 0, true }, [0x2C2] = { 0, true }, [0x2CE] = { 0, true },
+  [0x2C1] = { 1, true }, [0x2C3] = { 1, true }, [0x2CF] = { 1, true },
+  [0x2C8] = { 2, true }, [0x2CA] = { 2, true }, [0x2B6] = { 2, true }, [0x2BF] = { 2, true },
+  [0x2C9] = { 3, true }, [0x2CB] = { 3, true }, [0x2B7] = { 3, true }, [0x2BE] = { 3, true },
+  [0x2D8] = { 0, false }, [0x2DA] = { 0, false }, [0x2E4] = { 0, false },
+  [0x2D9] = { 1, false }, [0x2DB] = { 1, false }, [0x2E5] = { 1, false },
+  [0x2E0] = { 2, false }, [0x2E2] = { 2, false }, [0x2D6] = { 2, false },
+  [0x2E1] = { 3, false }, [0x2E3] = { 3, false }, [0x2D7] = { 3, false },
+}
+local function lavaridgeLarge(sec, m)
+  local t = sec == "lavaridge" and LAVARIDGE_LARGE[m]
+  if t then return t[1], t[2] end
+  return nil
+end
+
+-- a large round tree's trunk row, 3x3: Mossdeep's (312-314) and Birth Island's (Dewford's
+-- 338-33A). Its cell's slice of the crown, in texels from the art's left edge: 0, 16 or 32, and
+-- for Birth Island's trees drawn half a cell over, four cells each, -8, 8, 24 and 40 (33B or 33F,
+-- 33C, 33D, 33E or 350): the cells at either end hold half a column. And its art: the crown's
+-- and the trunk row's ground's places, the ground's grass either side (margin) for the trees
+-- half a cell over, and the crown's drawn rows down to its trunk's foot
+local HUGE_MOSSDEEP = { crownX = 0, crownY = 176, groundX = 48, groundY = 176, margin = 0, rows = 48 }
+local HUGE_BIRTH = { crownX = 80, crownY = 192, groundX = 0, groundY = 112, margin = 8, rows = 44 }
+local BIRTH_SLICES = { [0x338] = 0, [0x339] = 16, [0x33A] = 32, [0x33B] = -8, [0x33F] = -8, [0x33C] = 8,
+                       [0x33D] = 24, [0x33E] = 40, [0x350] = 40 }
+local function hugeSlice(sec, m)
+  if sec == "mossdeep" and m >= 0x312 and m <= 0x314 then return (m - 0x312) * 16, HUGE_MOSSDEEP end
+  if sec == "dewford" and BIRTH_SLICES[m] then return BIRTH_SLICES[m], HUGE_BIRTH end
+  return nil
+end
+--- A 3x3 tree's trunk-row cell: its slice of the crown (texels from the art's left edge, -8 to
+--- 40), or nil.
+function Trees.hugeSlice(sec, m)
+  if Trees.kanto or m < SECONDARY then return nil end
+  return (hugeSlice(sec, m))
+end
+
+-- the secret base's shrub of Route 119 and 120 (Fortree's): its row, left end (270), middle (271,
+-- also twice) and right end (272), and the middle opened (278): its column of the art (3 the
+-- opened middle); each cell stands as a small tree, its own column of the shrub a card two cells
+-- long
+local SHRUB = { [0x270] = 0, [0x271] = 1, [0x272] = 2, [0x278] = 3 }
+local function shrubColumn(sec, m)
+  return sec == "fortree" and SHRUB[m] or nil
 end
 
 -- a secondary tileset's own 2x2 trees (Mossdeep's round tree, Route 113's leaning one): only the
 -- trunk row is a tree part (2 left, 3 right), and the kind of ground it stands on
-local OWN_GRASS, OWN_SHALLOWS, OWN_SOIL, OWN_ASH = 0, 1, 2, 3
+local OWN_GRASS, OWN_SHALLOWS, OWN_SOIL, OWN_ASH, OWN_SAND = 0, 1, 2, 3, 4
 local OWN = {
   mossdeep = {
     [0x322] = { 2, OWN_GRASS }, [0x326] = { 2, OWN_GRASS }, [0x355] = { 2, OWN_GRASS },
     [0x323] = { 3, OWN_GRASS }, [0x327] = { 3, OWN_GRASS }, [0x356] = { 3, OWN_GRASS },
     [0x2F8] = { 2, OWN_SHALLOWS }, [0x324] = { 2, OWN_SHALLOWS },
     [0x2F9] = { 3, OWN_SHALLOWS }, [0x325] = { 3, OWN_SHALLOWS },
+    [0x310] = { 2, OWN_SAND }, [0x311] = { 3, OWN_SAND },
   },
   fallarbor = {
     [0x20E] = { 2, OWN_SOIL }, [0x26C] = { 2, OWN_SOIL }, [0x273] = { 2, OWN_SOIL }, [0x2CA] = { 2, OWN_SOIL },
@@ -225,9 +293,27 @@ local function ownLarge(sec, m)
   if t then return t[1], t[2] end
   return nil
 end
+--- Whether a secondary tileset's 2x2 tree: its own (Mossdeep's, the leaning one) or the General's
+--- drawn by it (Jagged Pass's). Against rock it stands up steeper.
+function Trees.secondaryLarge(sec, m)
+  if Trees.kanto or m < SECONDARY then return false end
+  return ownLarge(sec, m) ~= nil or lavaridgeLarge(sec, m) ~= nil
+end
 local OWN_GROUND = {
+  -- (and the 2x2 tree's on the sand; the large round tree's upper rows: over grass, the sea, a
+  -- ledge's edge and the cliff's top corners)
   mossdeep = { [0x2F0] = 0x19E, [0x2F1] = 0x19E, [0x2F8] = 0x19E, [0x2F9] = 0x19E, [0x324] = 0x19E, [0x325] = 0x19E,
-               [0x31A] = 0x001, [0x31B] = 0x001, [0x31C] = 0x07C, [0x31D] = 0x07C, [0x31E] = 0x002, [0x31F] = 0x002 },
+               [0x31A] = 0x001, [0x31B] = 0x001, [0x31C] = 0x07C, [0x31D] = 0x07C, [0x31E] = 0x002, [0x31F] = 0x002,
+               [0x308] = 0x121, [0x309] = 0x121,
+               [0x302] = 0x001, [0x303] = 0x001, [0x304] = 0x001, [0x30A] = 0x001, [0x30B] = 0x001, [0x30C] = 0x001,
+               [0x2F2] = 0x170, [0x2F3] = 0x170, [0x2F4] = 0x170, [0x2FB] = 0x002, [0x301] = 0x002, [0x305] = 0x002,
+               [0x2FA] = 0x0D3, [0x2FC] = 0x0D4 },
+  -- (Birth Island's large round trees' upper rows: over the sea, a ledge's edge, grass and the
+  -- lighter grass's corners)
+  dewford = { [0x328] = 0x170, [0x329] = 0x170, [0x32A] = 0x170, [0x330] = 0x002, [0x331] = 0x002, [0x332] = 0x002,
+              [0x32B] = 0x001, [0x32C] = 0x001, [0x32D] = 0x001, [0x340] = 0x001,
+              [0x333] = 0x001, [0x334] = 0x001, [0x335] = 0x001, [0x348] = 0x001,
+              [0x32E] = 0x1D0, [0x32F] = 0x1D2, [0x336] = 0x1E0, [0x337] = 0x1E2 },
   fallarbor = { [0x204] = 0x218, [0x205] = 0x218, [0x206] = 0x279, [0x207] = 0x279, [0x214] = 0x271,
                 [0x215] = 0x271, [0x2C2] = 0x269, [0x2C3] = 0x269, [0x2CC] = 0x170, [0x2CD] = 0x170 },
 }
@@ -250,8 +336,17 @@ local GENERAL = {
   [0x015] = 5,   -- long grass
 }
 
+local artRead, partOf
 --- The tree part a metatile is (0-3 a 2x2 tree's, SMALL, GRASS), or nil.
 function Trees.part(sec, m)
+  local part = partOf(sec, m)
+  -- (Hoenn's: none whose art could not be read off the cartridge, Trees.gameArt)
+  if part and not Trees.kanto and Trees.missing and Trees.missing[1] and not artRead(sec, m, part) then
+    return nil
+  end
+  return part
+end
+function partOf(sec, m)
   if Trees.kanto then
     if m < SECONDARY and Trees.kanto.parts[m] then return Trees.kanto.parts[m] end
     -- (a species drawn in the primary's tiles, in its maps' tilesets only: Four Island's saplings)
@@ -263,6 +358,10 @@ function Trees.part(sec, m)
   if m >= SECONDARY then
     local part = ownLarge(sec, m)
     if part then return part end
+    part = lavaridgeLarge(sec, m)
+    if part then return part end
+    if hugeSlice(sec, m) then return Trees.HUGE end
+    if shrubColumn(sec, m) then return Trees.SMALL end
     if sec == "dewford" and (m == 0x23A or m == 0x243) then return Trees.SMALL end
     if smallTrunkGround(sec, m) then return Trees.SMALL end
     if sec == "fortree" and (m == 0x208 or (m >= 0x281 and m <= 0x283)) then return Trees.GRASS end
@@ -280,6 +379,14 @@ function Trees.laysGround(sec, m)
   end
   return true
 end
+
+local LAVARIDGE_TIPS = {
+  [0x2D0] = 0x271, [0x2D1] = 0x271, [0x2DE] = 0x271, [0x2DF] = 0x271, [0x2C4] = 0x271,
+  [0x2D2] = 0x274, [0x2D3] = 0x274, [0x31A] = 0x274, [0x31B] = 0x274,
+  [0x2D4] = 0x278, [0x2E6] = 0x278, [0x2C5] = 0x278,
+  [0x2D5] = 0x27A, [0x2E7] = 0x27A, [0x2C7] = 0x27A,
+  [0x2DC] = 0x279, [0x2DD] = 0x279, [0x2C6] = 0x279,
+}
 
 local GENERAL_GROUND = {
   [0x1C6] = 0x00D, [0x1C7] = 0x00D,   -- tall grass without canopy
@@ -307,12 +414,20 @@ function Trees.groundMetatile(sec, m)
     if sec == "dewford" and m == 0x239 then return 0x124 end
     if (sec == "rustboro" and m == 0x2C0) or (sec == "lilycove" and m == 0x277) then return 0x079 end
     if sec == "lavaridge" and (m == 0x211 or m == 0x20B) then return m == 0x211 and 0x079 or 0x07D end
+    -- (Jagged Pass and Mt Chimney: the tips of a large crown, and the ashen small crown's top, over
+    -- the cell north of the tree - its soil, the rock's edge or the rock's foot)
+    local lv = sec == "lavaridge" and LAVARIDGE_TIPS[m]
+    if lv then return lv end
     if sec == "battlefrontieroutsidewest" and m == 0x3F8 then return 0x204 end
     if sec == "mauville" and m == 0x2C1 then return 0x205 end
     if sec == "evergrande" and m == 0x262 then return 0x222 end
     if sec == "fortree" and (m == 0x316 or m == 0x317) then return 0x001 end
     if sec == "fortree" and (m == 0x244 or (m >= 0x248 and m <= 0x24A) or (m >= 0x250 and m <= 0x252)
         or m == 0x241 or m == 0x25C or m == 0x273) then
+      return 0x001
+    end
+    -- (the secret base shrub's top, over grass and over the wood behind it)
+    if sec == "fortree" and ((m >= 0x279 and m <= 0x27B) or m == 0x2D7 or m == 0x2DF or m == 0x2E7) then
       return 0x001
     end
     if sec == "fortree" and (m == 0x24B or m == 0x24C) then return 0x261 end
@@ -331,7 +446,12 @@ local OWN_ART = {
   [OWN_SHALLOWS] = { crownX = 64, crownY = 64, rowPx = 16, groundX = 96, groundY = 80, foot = 0.95, decal = true },
   [OWN_SOIL] = { crownX = 96, crownY = 64, rowPx = 16, groundX = 0, groundY = 80, foot = 1.00 },
   [OWN_ASH] = { crownX = 96, crownY = 64, rowPx = 16, groundX = 32, groundY = 80, foot = 1.00 },
+  [OWN_SAND] = { crownX = 64, crownY = 64, rowPx = 16, groundX = 48, groundY = 176, foot = 0.95 },
 }
+-- Jagged Pass's large trees: the General's crown on the soil's own trunk (tree_trunk_soil.png at
+-- 64,128), and the ashen tree (its crown at 0,128, tree_trunk_ash.png at 32,128)
+local SOIL_TREE = { crownX = 0, crownY = 0, rowPx = 18, groundX = 64, groundY = 128, foot = 0.35 }
+local ASH_TREE = { crownX = 0, crownY = 128, rowPx = 18, groundX = 32, groundY = 128, foot = 0.35 }
 -- Kanto's tree in its art (Trees.kantoArt): the ground of its rows (tip, crown, trunk) at (32, 0), each
 -- part cell's from its row (the crown and the trunk: Trees.kantoTree)
 local KANTO_ART = { crownX = 0, crownY = 16, rowPx = 16, groundX = 32, groundY = 16, foot = 0.70, tip = 16 }
@@ -345,6 +465,8 @@ local function largeArt(sec, m)
   if m >= SECONDARY then
     local part, ground = ownLarge(sec, m)
     if part then return OWN_ART[ground] end
+    local lp, ash = lavaridgeLarge(sec, m)
+    if lp then return ash and ASH_TREE or SOIL_TREE end
   end
   if m == 0x01E or m == 0x01F or m == 0x026 or m == 0x027 then return BASE end
   if m == 0x036 or m == 0x037 then return BASE_OPEN end
@@ -401,29 +523,55 @@ local function crownCard(put, art, x, y, col, row, steep, mark)
   end
 end
 
--- a small tree's or a tuft's art: its card's top left, its ground's, and whether it is Dewford's
+-- a small tree's or a tuft's art: its card's top left, its ground's, whether it is Dewford's, and
+-- whether the shrub's
 local function smallArt(sec, m, part)
   local grass = part == Trees.GRASS
+  -- (the shrub: shrub_crown.png at 0,224, shrub_crown_open.png at 48,224, on shrub_floor.png at
+  -- 64,112, the opened middle on the middle's)
+  local shrub = not grass and shrubColumn(sec, m)
+  if shrub then return shrub * 16, 224, 64 + (shrub == 3 and 1 or shrub) * 16, 112, false, true end
   local trunk = not grass and smallTrunkGround(sec, m) or nil
   local dewford = not grass and m >= SECONDARY and trunk == nil
-  local cx = grass and 80 or dewford and 64 or 32
-  local cy = dewford and 0 or 32
+  -- (the ashen small tree its own crown, tree_small_crown_ash.png at 96,128)
+  local ash = trunk == TRUNK_ASH
+  local cx = grass and 80 or dewford and 64 or ash and 96 or 32
+  local cy = dewford and 0 or ash and 128 or 32
   local tx = trunk and TRUNKS[trunk][1] or cx + 16
   local ty = trunk and TRUNKS[trunk][2] or cy
-  return cx, cy, tx, ty, dewford
+  return cx, cy, tx, ty, dewford, false
 end
 
 -- a small tree's trunk cell (its 16:32 crown leant back on it) or a long grass tuft; against rock
 -- (o.rock) it stands up steeper, its top at the trunk cell's back edge; o.noGround: the relief
 -- lays its ground
 local function smallCell(put, sec, m, x, y, part, o)
-  local cx, cy, tx, ty, dewford = smallArt(sec, m, part)
+  local cx, cy, tx, ty, dewford, shrub = smallArt(sec, m, part)
   if not o.noGround then ground(put, x, y, tx, ty, tx + 16, ty + 16) end
   local rise, run = 1.532089, o.rock and 0.8 or 1.285575
-  local baseZ = y + (dewford and 0.975 or 0.825)
+  local baseZ = y + (dewford and 0.975 or shrub and 0.95 or 0.825)
   put({ x, BASE_HEIGHT + rise, baseZ - run }, { x + 1, BASE_HEIGHT + rise, baseZ - run },
       { x + 1, BASE_HEIGHT, baseZ }, { x, BASE_HEIGHT, baseZ },
       cx, cy, cx + 16, cy + 32, "card")
+end
+
+-- a 3x3 tree's trunk-row cell: its slice of the trunk row's ground, and its column of the whole
+-- crown (trunk included), up to 16x48 texels, three cells long at the 2x2 crowns' 50 degrees,
+-- steeper against rock (o.rock); a slice past the crown's edge (-8, 40) is half a column, standing
+-- on its half of the cell. Its foot stands 0.75 into the trunk row, the trunk's drawn foot on the
+-- middle of its shadow, not sunk (its roots reach the art's last row)
+local function hugeCell(put, sec, m, x, y, o)
+  local slice, art = hugeSlice(sec, m)
+  local gx = art.groundX + art.margin + slice
+  if not o.noGround then ground(put, x, y, gx, art.groundY, gx + 16, art.groundY + 16) end
+  if o.mark and o.mark.hide then return end
+  local length = 3 * art.rows / 48
+  local rise, run = 0.766044 * length, (o.rock and 0.4 or 0.642788) * length
+  local baseZ = y + 0.75
+  local c0, c1 = math.max(slice, 0), math.min(slice + 16, 48)
+  local x0, x1 = x + (c0 - slice) / 16, x + (c1 - slice) / 16
+  put({ x0, rise, baseZ - run }, { x1, rise, baseZ - run }, { x1, 0, baseZ }, { x0, 0, baseZ },
+      art.crownX + c0, art.crownY, art.crownX + c1, art.crownY + art.rows, "card")
 end
 
 --- Where a tree part's cell lays its ground from the art: the 16x16 texels' top left (tx, ty), and
@@ -433,6 +581,10 @@ function Trees.groundArt(sec, m, part)
     local _, _, tx, ty = smallArt(sec, m, part)
     return tx, ty, false
   end
+  if part == Trees.HUGE then
+    local slice, art = hugeSlice(sec, m)
+    return art.groundX + art.margin + slice, art.groundY, false
+  end
   if Trees.kanto then
     local col, row, _, k = Trees.partCell(part)
     local art = Trees.species[k].art
@@ -440,6 +592,204 @@ function Trees.groundArt(sec, m, part)
   end
   local art = largeArt(sec, m)
   return art.groundX + (part % 2) * 16, art.groundY + math.floor(part / 2) * 16, art.decal == true
+end
+
+-- ── Hoenn's art off the cartridge ──
+-- The pieces of the art whose pixels could not be read as they should be (Trees.gameArt): { { x,
+-- y, w, h } } in atlas texels; nil or empty: all read
+Trees.missing = nil
+local function missingIn(x, y, w, h)
+  for _, r in ipairs(Trees.missing) do
+    if x < r[1] + r[3] and r[1] < x + w and y < r[2] + r[4] and r[2] < y + h then return true end
+  end
+  return false
+end
+-- whether the art a part stands with is all read: its cell's ground and its crown
+function artRead(sec, m, part)
+  local tx, ty = Trees.groundArt(sec, m, part)
+  if missingIn(tx, ty, 16, 16) then return false end
+  if part == Trees.SMALL or part == Trees.GRASS then
+    local cx, cy = smallArt(sec, m, part)
+    return not missingIn(cx, cy, 16, 32)
+  end
+  if part == Trees.HUGE then
+    local _, art = hugeSlice(sec, m)
+    return not missingIn(art.crownX, art.crownY, 48, art.rows)
+  end
+  local art = largeArt(sec, m)
+  local tip = art.tip or 0
+  return not missingIn(art.crownX, art.crownY - tip, 32, 2 * art.rowPx + tip)
+end
+
+--- Hoenn's tree art: what tools/pack_trees.py took from the game's own drawing, read off the
+--- player's tiles into the atlas. D: src/scene/trees_game.lua's table; pick(x, y) -> the entry
+--- an atlas texel is read from (0: none, the shipped art's own); readerOf(sec) -> read(mid,
+--- layer, x, y) -> r, g, b, a (0..1; nil where the tileset has none) for a secondary tileset's
+--- pair, or nil (not found); set(x, y, r, g, b) writes a texel. A piece whose pixels do not sum
+--- to its checksum (another game's tiles, a hack's) is left as shipped and listed in
+--- Trees.missing: its trees are not stood up (Trees.part). Returns the pieces read.
+function Trees.gameArt(D, pick, readerOf, set)
+  local floor = math.floor
+  local function c5(v) return floor(floor(v * 255 + 0.5) / 8) end
+  local readers = {}
+  local missing, n = {}, 0
+  local xs, ys, cs = {}, {}, {}
+  for _, p in ipairs(D.pieces) do
+    local x0, y0, w, h = p[1], p[2], p[3], p[4]
+    local sum, k, ok = 0, 0, true
+    for y = y0, y0 + h - 1 do
+      for x = x0, x0 + w - 1 do
+        local e = pick(x, y)
+        if e > 0 then
+          local E = D.entries[e]
+          local read = E and readers[E[1]]
+          if E and read == nil then
+            read = readerOf(E[1]) or false
+            readers[E[1]] = read
+          end
+          local r, g, b, a
+          if read then r, g, b, a = read(E[2], E[3], (x - E[4]) % 16, (y - E[5]) % 16) end
+          if not r or (a or 1) <= 0.5 then ok = false; break end
+          local c = c5(r) * 1024 + c5(g) * 32 + c5(b)
+          sum = (sum * 31 + c + 1) % 2147483647
+          if E[6] then
+            c = D.recolour[E[6]] and D.recolour[E[6]][c]
+            if not c then ok = false; break end
+          end
+          k = k + 1
+          xs[k], ys[k], cs[k] = x, y, c
+        end
+      end
+      if not ok then break end
+    end
+    if ok and sum == p[5] then
+      n = n + 1
+      for i = 1, k do
+        local c = cs[i]
+        set(xs[i], ys[i], floor(c / 1024) / 31, floor(c / 32) % 32 / 31, c % 32 / 31)
+      end
+    else
+      missing[#missing + 1] = { x0, y0, w, h }
+    end
+  end
+  Trees.missing = missing
+  return n
+end
+
+-- ── tall grass's tufts (voxel_tree.c kTufts, voxel_atlas.c TuftClear) ──
+-- Tall grass (the General's 00D, Lavaridge's on Jagged Pass's soil, and the ash-covered grass of
+-- Route 113 and Jagged Pass, drawn as the General's) lays the ground it grows on (its floor), and
+-- over it the tile's own drawing on one low card, less its ground: the tile read off the
+-- player's tiles whole (Trees.tuftArt), into the atlas at TUFT_SPOTS.
+local TUFTS = {
+  { nil, 0x00D, 0x001 },               -- (nil: the General's own, on every map of it)
+  { "lavaridge", 0x206, 0x271 },       -- Jagged Pass: on its soil
+  { "fallarbor", 0x20A, 0x218 },       -- the ash-covered grass: Route 113's on its ash,
+  { "lavaridge", 0x207, 0x271 },       -- Jagged Pass's on its soil
+}
+-- the General's tall grass and the grass it grows on: what every tuft's outline is read from
+local TUFT_SHAPE, TUFT_SHAPE_FLOOR = 0x00D, 0x001
+local TUFT_SPOTS = { { 96, 160 }, { 112, 160 }, { 96, 176 }, { 112, 176 } }
+-- the card's height at its north edge, tiles: 6 px
+Trees.TUFT_HEIGHT = 0.375
+-- [i] = true where tuft i's art was read (Trees.tuftArt); nil: none
+Trees.tufts = nil
+
+--- The tuft a cell's ground metatile m (groundMetatile's) is, and its floor: the metatile laid
+--- under it; nil for any other, or one whose art was not read.
+function Trees.tuft(sec, m)
+  if Trees.kanto or not Trees.tufts then return nil end
+  for i, t in ipairs(TUFTS) do
+    if t[2] == m and (t[1] == nil or t[1] == sec) and Trees.tufts[i] then return i, t[3] end
+  end
+  return nil
+end
+
+--- Read the tufts into the atlas: readerOf(sec) -> read(mid, layer, x, y) -> r, g, b, a, or nil,
+--- as Trees.gameArt's (the General's own off Petalburg's pair); set(x, y, r, g, b, a). Each is
+--- the tile composed (its upper layer over its lower), the ground it grows on clear: what is
+--- reached from the tile's edge through the colours of the General's grass (TuftClear - the
+--- leaves' highlights are one of those too, but closed in by their outline). Nothing is clear
+--- where the pair has neither tile. Sets Trees.tufts; returns the tufts read.
+function Trees.tuftArt(readerOf, set)
+  local floor = math.floor
+  local function c5(v) return floor(floor(v * 255 + 0.5) / 8) end
+  local readers = {}
+  local function composite(read, mid)
+    local px = {}
+    for i = 0, 255 do
+      local x, y = i % 16, floor(i / 16)
+      local r, g, b, a = read(mid, 1, x, y)
+      if not (r and (a or 1) > 0.5) then r, g, b, a = read(mid, 0, x, y) end
+      if not (r and (a or 1) > 0.5) then return nil end
+      px[i] = c5(r) * 1024 + c5(g) * 32 + c5(b)
+    end
+    return px
+  end
+  local function clearOf(read)
+    local shape, ground = composite(read, TUFT_SHAPE), composite(read, TUFT_SHAPE_FLOOR)
+    local clear = {}
+    if not (shape and ground) then return clear end
+    local grass = {}
+    for i = 0, 255 do grass[ground[i]] = true end
+    -- (from the tile's edge; a pixel is queued once)
+    local stack, queued = {}, {}
+    for i = 0, 255 do
+      local x, y = i % 16, floor(i / 16)
+      if x == 0 or x == 15 or y == 0 or y == 15 then stack[#stack + 1] = i; queued[i] = true end
+    end
+    while #stack > 0 do
+      local at = stack[#stack]
+      stack[#stack] = nil
+      if grass[shape[at]] then
+        clear[at] = true
+        local x, y = at % 16, floor(at / 16)
+        for _, s in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
+          local nx, ny = x + s[1], y + s[2]
+          local k = ny * 16 + nx
+          if nx >= 0 and nx < 16 and ny >= 0 and ny < 16 and not queued[k] then
+            queued[k] = true
+            stack[#stack + 1] = k
+          end
+        end
+      end
+    end
+    return clear
+  end
+  local read, n = {}, 0
+  for i, t in ipairs(TUFTS) do
+    local sec = t[1] or "petalburg"
+    local rd = readers[sec]
+    if rd == nil then
+      rd = readerOf(sec) or false
+      readers[sec] = rd
+    end
+    local px = rd and composite(rd, t[2])
+    if px then
+      local clear = clearOf(rd)
+      local sx, sy = TUFT_SPOTS[i][1], TUFT_SPOTS[i][2]
+      for k = 0, 255 do
+        local c = px[k]
+        set(sx + k % 16, sy + floor(k / 16), floor(c / 1024) / 31, floor(c / 32) % 32 / 31, c % 32 / 31,
+            clear[k] and 0 or 1)
+      end
+      read[i] = true
+      n = n + 1
+    end
+  end
+  Trees.tufts = read
+  return n
+end
+
+--- Emit tuft i's card at (x, y) (map cells), on the ground laid under it (EmitTufts): stood up
+--- TUFT_HEIGHT at its north edge, its foot the cell's south edge; leant as the ground it stands
+--- on (src/scene/relief.lua's LEAN, 1: its top straight over the north edge), so seen as the
+--- map is drawn the tile is the tile it was.
+function Trees.tuftCard(put, i, x, y)
+  local s = TUFT_SPOTS[i]
+  local h = Trees.TUFT_HEIGHT
+  put({ x, h, y }, { x + 1, h, y }, { x + 1, 0, y + 1 }, { x, 0, y + 1 },
+      s[1], s[2], s[1] + 16, s[2] + 16, "card")
 end
 
 --- Emit a tree part's cell at (x, y) (map cells). partAt(x, y) -> the tree part of another cell
@@ -477,6 +827,10 @@ function Trees.emit(put, sec, m, x, y, part, partAt, o)
     smallCell(put, sec, m, x, y, part, o)
     return
   end
+  if part == Trees.HUGE then
+    hugeCell(put, sec, m, x, y, o)
+    return
+  end
   local mark = o.mark
   local art = largeArt(sec, m)
   local col, row = part % 2, math.floor(part / 2)
@@ -487,11 +841,20 @@ function Trees.emit(put, sec, m, x, y, part, partAt, o)
   elseif not o.noGround then
     ground(put, x, y, u0, v0, u0 + 16, v0 + 16, 0)
   end
-  -- (only a tileset's own tree stands up steeper)
+  -- (only a secondary tileset's 2x2 tree stands up steeper; its crown row's card stands at its trunk
+  -- row's lift, o.crownDy over the cell's own, so a crown over a terrace's edge is not split)
   local own = not Trees.kanto and m >= SECONDARY and ownLarge(sec, m) ~= nil
-  local steep = o.rock and own
+  local steep = o.rock and Trees.secondaryLarge(sec, m)
   if mark and mark.hide then return end
-  crownCard(put, art, x, y, col, row, steep, mark)
+  local cput = put
+  local dy = o.crownDy
+  if dy and dy ~= 0 then
+    cput = function(a, b, c, d, ...)
+      local function up(p) return { p[1], p[2] + dy, p[3] + dy } end
+      return put(up(a), up(b), up(c), up(d), ...)
+    end
+  end
+  crownCard(cput, art, x, y, col, row, steep, mark)
   -- the crown's other row, when that row's cell is something else drawn over the tree (a General
   -- tree's only inside its own map: across the edge the next map's cells answer; a tileset's own
   -- tree's always, as its crown row is never a part)
@@ -500,7 +863,7 @@ function Trees.emit(put, sec, m, x, y, part, partAt, o)
   local otherPart = partAt(x, other)     -- a part, nil (none), or false (outside this map)
   if otherPart == partner then return end
   if not own and otherPart == false then return end
-  crownCard(put, art, x, other, col, 1 - row, steep, mark)
+  crownCard(cput, art, x, other, col, 1 - row, steep, mark)
 end
 
 -- ── Kanto's tree as its own model ─────────────────────────────────────────

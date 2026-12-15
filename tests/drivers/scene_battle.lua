@@ -369,7 +369,7 @@ local function body(game, log)
     log(("%s swapped layouts: %s (error %s)"):format(mapId, stat("sceneSwaps"), stat("sceneSwapError")))
     log(("%s haze: %s"):format(mapId, stat("sceneHaze")))
     log(("%s weather: %s"):format(mapId, stat("sceneWeather")))
-    log(("%s trees: %s"):format(mapId, stat("sceneTrees")))
+    log(("%s trees: %s (art %s)"):format(mapId, stat("sceneTrees"), stat("sceneTreeArt")))
     log(("%s runs: %s (built in %s ms: %s)"):format(mapId, stat("sceneRuns"), stat("sceneMs"), stat("scenePhases")))
     -- SCENE_FITS (e.g. on,off): the settled battle with Battle Fit on and off, the scene on and
     -- off (CLASSIC); Battle Fit back on after

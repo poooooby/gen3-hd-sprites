@@ -31,7 +31,7 @@ local function Tile(n) return floor(n) end
 --- A lighting for one build. o = {
 ---   cell(tx, tz) -> { base, lift, shift, top, bottom, crownPart, crownCol, crownRow, crownW, surface, sign, mask } (their
 ---     LightCell: heights over the cell's map base, tiles; crownPart a tree part (Trees.partCell: crownCol, crownRow, crownW its place in a wider tree), 4 a small
----     tree, or -1; mask 16 rows of 16 bits, bit x of row z, a model's footprint),
+---     tree, 6 a 3x3 tree's trunk row, or -1; mask 16 rows of 16 bits, bit x of row z, a model's footprint),
 ---   surfaceAt(x, z) -> the drawn relief's height there over its base (VoxelRelief_SurfaceAt),
 ---   signOccludes(tx, tz, x, y, z) -> whether a sign's drawing stops the point (y over base),
 ---   ceiling -> no caster stands higher (world height): a ray past it is lit,
@@ -77,6 +77,14 @@ function Lighting.new(o)
       local dx = (x - (cell.x + 0.5)) / 0.48
       local dz = (z - (cell.z + 0.35)) / 0.55
       local dy = (y - 0.80) / 0.62
+      return dx * dx + dz * dz + dy * dy < 1
+    end
+    if cell.crownPart == 6 then
+      -- (a 3x3 crown, cast cell by cell from its trunk row: each third of it, leant back over the
+      -- rows behind)
+      local dx = (x - (cell.x + 0.5)) / 0.8
+      local dz = z - (cell.z - 0.6)
+      local dy = y - 1.4
       return dx * dx + dz * dz + dy * dy < 1
     end
     if cell.crownPart >= 0 then

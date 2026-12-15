@@ -1107,11 +1107,38 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   - `SCENE_BARE=1` saves the settled scene without sprites or boxes.
 
   `exports._workshop()` hands drivers `forBattle`, `Stage`, `FEET` and `SPRITES`.
-- `trees.lua`: Emerald 3DS's trees (`voxel_tree.c`), on outdoor maps whose primary tileset is
-  General (the engine's pair `general__<secondary>`): `part(sec, mid)` (0-3 a 2x2 tree's,
-  SMALL, GRASS), `groundMetatile` (a crown's top over grass lays the grass), `laysGround`,
+- `trees.lua`: Emerald 3DS's trees (`voxel_tree.c`), on maps whose primary tileset is General
+  (the engine's pair `general__<secondary>`): outdoors, and in Hoenn on any map type
+  (`env.trees`, their `VoxelWorld_UsesTreeSprites`: Birth Island's map is an indoor type).
+  `part(sec, mid)` (0-3 a 2x2 tree's, SMALL, GRASS, HUGE: Mossdeep's and Birth Island's 3x3
+  round trees, stood from their trunk row by `hugeSlice`, each cell its 16-texel column of the
+  whole crown; Fortree's secret-base shrub stands as SMALL, a column each; Mossdeep's 2x2 on
+  sand is `OWN_SAND`), `groundMetatile` (a crown's top over grass lays the grass), `laysGround`,
   `emit` (trunk plates and crown cards from `assets/scene/trees.png`, the crown's missing row).
-  Packed by `tools/pack_trees.py` from an emerald-3ds checkout. Cells a tree or a crown covers
+  Tall grass (their `kTufts`: the General's 00D, Lavaridge's 206/207, Fallarbor's 20A) is a
+  tuft: `tuft(sec, groundMid)` -> index, floor; `tuftArt` reads each tile whole off the
+  cartridge into the atlas (96-127 x 160-191), its ground clear (`TuftClear`: flooded from the
+  edge through the colours of the General's grass 001); `tuftCard` its card (`EmitTufts`: 0.375
+  up at the north edge, foot on the south edge). `init.lua`'s trees pass marks `c.tuft` /
+  `c.tuftFloor` on level cells only (not a slope, a relief cut, a sign or lamp cell, a standing
+  card; `VoxelMesh_TuftAt`); `render.lua` lays the floor and puts the card in the `tufts` list,
+  and the relief's `B.tileUV` lays the floor on lifted cells.
+  Packed by `tools/pack_trees.py` from an emerald-3ds checkout (0.6.0's art, 128x256) and
+  `tests/drivers/tree_tiles.lua`'s dump of the game's metatiles as the engine draws them
+  (`tree_tiles.json`, ROM-derived: scratch only). The packer ships none of the port's pixels
+  that are the game's own: it matches each piece's 16x16 blocks to metatiles (one per block,
+  at least a quarter of it) and its ground to a metatile tiled across it (chosen on the
+  piece's edge), clears those pixels from `trees.png` and writes `trees_from.png` (red channel:
+  the entry a texel is read from) and `src/scene/trees_game.lua` (entries: tileset, metatile,
+  layer, lattice; the ashen crowns' recolouring; each piece's rect and checksum). It checks the
+  rebuilt atlas against the port's, pixel for pixel at 5-bit colour. At build time
+  `init.lua`'s `treesArt` (once a game, before any tree part is read) hands
+  `Trees.gameArt` a reader per tileset (the pair of the layout `trees_game.lua` names, through
+  `pixelSource`); a piece whose read pixels miss its checksum is left as shipped and listed in
+  `Trees.missing`, and `Trees.part` gives none for a part whose ground or crown overlaps it.
+  `hd.stats.sceneTreeArt` says how many pieces (and tufts) were read (`scene_battle.lua` logs
+  it; `sceneTrees` ends with the tuft cells). Rerun
+  the packer when the art or its places change. Cells a tree or a crown covers
   stand no card. `init.lua`'s trees pass (before the stage search, after the relief is placed)
   marks each tree cell: `c.top` for the stage search (their `ReadCell`: a small trunk 1.8, a 2x2
   tree's cells and a crown-top cell 2.4, long grass none); `c.treeFoot` on a tree's foot row

@@ -158,8 +158,9 @@ end
 --- The vertex lists for a grid: { lower = { [image] = { vertices... } }, upper = {...},
 --- trees = {...} } (the tileset's two layers, then the trees' art), in tiles relative to (ox, oz).
 --- tiles(pair) -> { image, overImage, slot(mid), quad(slot), overQuad(slot) } or nil.
---- trees (optional) = { Trees = src/scene/trees.lua, image = its atlas, outdoor = the battle's
---- map is outdoors }: the General tileset's trees stand as their models (src/scene/trees.lua).
+--- trees (optional) = { Trees = src/scene/trees.lua, image = its atlas, outdoor = trees stand on
+--- the battle's map (outdoors; in Hoenn wherever the General tileset draws) }: the General
+--- tileset's trees stand as their models (src/scene/trees.lua).
 --- buildings (optional) = { Buildings = src/scene/buildings.lua, placements = { { model (with
 --- .image, its art), cx, cy, ground = image of its cells' ground } } }: each stands as its model
 --- (src/scene/buildings.lua); the cells it covers (cell.model) lay its ground and nothing else.
@@ -332,6 +333,7 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light)
   local Trees = trees and trees.Trees
   local timg = trees and trees.image
   local dim, e = Trees and Trees.DIM or 1, Render.UV_INSET
+  local dimH = Trees and (Trees.DIM_H or Trees.DIM) or 1
   -- a tree's quad (corners in map cells, uvs in atlas texels), lifted with its cell (`lift`) and
   -- as far south (`shift`: a border tree's is its belt's, VoxelTree_EmitBorder)
   local lift, shift = 0, 0
@@ -341,7 +343,7 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light)
     local function rel(p) return { p[1] - ox, p[2] + lift, p[3] - oz + shift } end
     -- (lit: a crown's card as the rounded crown it stands for, voxel_tree.c; its ground as ground)
     litQuad(list(tuft and what == "card" and "tufts" or "trees", timg), rel(a), rel(b), rel(c), rel(d),
-      (u0 + e) / dim, (v0 + e) / dim, (u1 - e) / dim, (v1 - e) / dim, 1, 1,
+      (u0 + e) / dim, (v0 + e) / dimH, (u1 - e) / dim, (v1 - e) / dimH, 1, 1,
       what == "card" and { rounded = true } or { refine = true, lift = lift })
   end
   -- the border round the battle map (Emerald 3DS's belt, voxel_mesh_builder.c VoxelMesh_EmitBorder,
@@ -711,8 +713,11 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light)
             mid = Trees.groundMetatile(sec, mid)
           end
         end
+        -- (tall grass lays the ground it grows on, its tuft standing on it: Trees.tuft, marked by
+        -- src/scene/init.lua where the ground is level)
+        local tuftOf = not part and timg and trees.outdoor and cell.tuft or nil
         -- (a sign's cell, and a lamp's head's, lay the ground round them: src/scene/signs.lua)
-        local slot = t.slot(cell.groundMid or mid)
+        local slot = t.slot(cell.groundMid or (tuftOf and cell.tuftFloor) or mid)
         -- (land past every map fades into the sky with its distance from the maps)
         -- (a tree's cell keeps its tree whole: a belt of trees never fades)
         if fadeField and cell.border and not cell.border.water and not part then marks = {} end
@@ -764,7 +769,13 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light)
             if not o then return false, true end
             if o.pair ~= cell.pair then return false end
             return Trees.part(sec, o.mid)
-          end, { rock = cell.treeRock, noGround = cell.treeGround ~= nil, mark = cell.treeMark })
+          end, { rock = cell.treeRock, noGround = cell.treeGround ~= nil, mark = cell.treeMark,
+                 crownDy = cell.treeCrownDy })
+          tuft = false
+        end
+        if tuftOf then
+          tuft = true
+          Trees.tuftCard(putTree, tuftOf, cell.cx, cell.cy)
           tuft = false
         end
         if card then
