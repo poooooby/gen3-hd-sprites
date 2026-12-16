@@ -29,6 +29,12 @@
 -- feet fair, the view blocked; tier 0: not. The best-scoring target of the highest tier wins, so
 -- the soft weights below only choose among the fair ones, and a spot with no fair target within
 -- REACH keeps the best it has.
+--
+-- And Emerald 3DS 0.6.0's open floor (voxel_stage.inc, StageLack): the floor the shot asks for in
+-- front of the player's Pokemon (what stands too near south of it cuts the sprite's foot off)
+-- and behind each side (what rises too near north of it has its foot low across the sprite, so
+-- the Pokemon looks stuck to it rather than standing before it), counted in tiles short and
+-- ranked as the pulled-back view's void is: it chooses among the targets, not whether one fits.
 
 local Stage = {}
 
@@ -55,12 +61,20 @@ local W = {
   -- camera and the battle cover, foreground)
   fore = -40,
   distance = -0.5,
+  -- (a tile of the open floor the shot asks for, Stage.lack)
+  lack = -8,
 }
 Stage.WEIGHTS = W
 -- (tiles: how far a foot's ground may lie off the target's, and ground between the two may rise)
 Stage.LEVEL = 0.25
 -- (tiles: the step along the line between the feet)
 Stage.STEP = 0.2
+-- (the open floor, Emerald 3DS's: how many rows past a side's feet are looked over; how far up
+-- a sprite, as a share of it from its top to its feet, the foot of what rises behind it must be
+-- drawn; and the most tiles a target is counted short)
+Stage.LOOK = 6
+Stage.BACK_SHARE = 0.35
+Stage.LACK_MAX = 6
 
 local floor, sqrt, max, min = math.floor, math.sqrt, math.max, math.min
 
@@ -433,15 +447,84 @@ local function voidOnScreen(Camera, grid, pose, tx, tz, wide)
   return s, extra
 end
 
+-- how tall what stands on cell c is, as the open floor counts it: a model's top, an upright
+-- run's card
+local function standing(c)
+  local h = c.top or 0
+  if c.up and c.up + 1 > h then h = c.up + 1 end
+  return h
+end
+
+--- What the shot asks of the floor (Emerald 3DS's StageSearch_Init), from the sides' canvas feet
+--- and sprite rects (Stage.search's opts.feet, opts.sprites): `front`, the tiles of floor a thing
+--- a tile high needs south of the player's Pokemon's feet before the line of sight to them clears
+--- it; `back`, the tiles each side needs north of its feet before what rises there has its foot
+--- Stage.BACK_SHARE of the way down its sprite.
+function Stage.needs(Camera, feet, sprites)
+  local rest = Camera.pose(0, 0)
+  local _, ey, ez = Camera.basis(rest)
+  local _, pz = Camera.ground(rest, feet.player[1], feet.player[2])
+  if not pz or ey <= 0 then return nil end
+  local back = {}
+  for _, side in ipairs({ "player", "enemy" }) do
+    local f, r = feet[side], sprites[side]
+    local _, fz = Camera.ground(rest, f[1], f[2])
+    local _, lz = Camera.ground(rest, f[1], r[2] + Stage.BACK_SHARE * (f[2] - r[2]))
+    back[side] = (fz and lz) and max(0, fz - lz) or 0
+  end
+  return { front = (ez - pz) / ey, back = back }
+end
+
+--- How many tiles of open floor target (tx, tz) is short of, its feet `off` = { px, pz, ex, ez }
+--- from it, `needs` the shot's (Stage.needs), as Emerald 3DS's StageLack counts them: the worst
+--- of what stands within Stage.LOOK rows south of the player's Pokemon's feet (across both sides'
+--- columns and one more either way) nearer than its height asks, plus, for each side, how much
+--- nearer than its need the nearest thing standing north of its feet (its column and one either
+--- side) is. At most Stage.LACK_MAX.
+function Stage.lack(grid, tx, tz, off, needs)
+  local px, pz, ex, ez = off[1], off[2], off[3], off[4]
+  local fz = tz + pz
+  local iz = floor(fz)
+  local worst = 0
+  for x = floor(tx + min(px, ex)) - 1, floor(tx + max(px, ex)) + 1 do
+    for z = iz + 1, iz + Stage.LOOK do
+      local c = grid.at(x, z)
+      if c and tall(c) then
+        local asks = standing(c) * needs.front - (z - fz)
+        if asks > worst then worst = asks end
+      end
+    end
+  end
+  local short = worst
+  for i = 1, 2 do
+    local need = needs.back[i == 1 and "player" or "enemy"]
+    local sx, sz = tx + off[2 * i - 1], tz + off[2 * i]
+    local cx, cz = floor(sx), floor(sz)
+    local w = 0
+    for z = cz - 1, cz - Stage.LOOK, -1 do
+      -- (the nearest one is the one in the picture: its south face at z + 1)
+      local gap = sz - (z + 1)
+      if gap >= need then break end
+      for x = cx - 1, cx + 1 do
+        local c = grid.at(x, z)
+        if c and tall(c) then w = need - max(gap, 0); break end
+      end
+      if w > 0 then break end
+    end
+    short = short + w
+  end
+  return min(short, Stage.LACK_MAX)
+end
+
 --- Search. opts:
 ---   player = { cx, cy }          the player's cell
 ---   want = { player = kind|nil, enemy = kind|nil }
 ---   feet = { player = { u, v }, enemy = { u, v } }       canvas points
 ---   sprites = { player = { u0, v0, u1, v1 }, enemy = {...} }   canvas rects
 ---   void = true                  the window has void cells (indoors): count them on screen
---- Returns { tx, tz, ty, score, tier, why, moved, feet = { player = {x, z}, enemy = {x, z} } }
+--- Returns { tx, tz, ty, score, tier, why, moved, lack, feet = { player = {x, z}, enemy = {x, z} } }
 --- (tier and why: Stage.tier's, 3 fair; moved: tiles from the target that stands the player's Pokemon on
---- the player's cell) (the target and where
+--- the player's cell; lack: Stage.lack's tiles short) (the target and where
 --- each side's feet stand, in map cells; ty the target's ground height, tiles: the camera aims at
 --- (tx, ty, tz + ty)), or nil when the feet cannot be cast.
 function Stage.search(Camera, grid, opts)
@@ -453,6 +536,7 @@ function Stage.search(Camera, grid, opts)
   -- the target that stands the player's Pokemon on the player's own cell
   local t0x, t0z = opts.player.cx + 0.5 - px, opts.player.cy + 0.5 - pz
   local off = { px, pz, ex, ez }
+  local needs = opts.sprites and Stage.needs(Camera, opts.feet, opts.sprites)
   local best
   -- one target, dx, dz tiles off; `fair`: only a fair one (tier 3) may become the best
   local function consider(dx, dz, fair)
@@ -487,10 +571,11 @@ function Stage.search(Camera, grid, opts)
         wideVoid = wideVoid + W.fore * foreground(Camera, grid, pose, tx, tz, groundT)
       end
       s = s + W.sight * sightBlocked(Camera, grid, pose)
-      local rank = s + wideVoid
+      local short = needs and Stage.lack(grid, tx, tz, off, needs) or 0
+      local rank = s + wideVoid + W.lack * short
       if not best or tier > best.tier or (tier == best.tier and rank > best.rank) then
         best = { tx = tx, tz = tz, ty = groundT, score = s, rank = rank, tier = tier, why = why,
-                 moved = sqrt(dx * dx + dz * dz),
+                 moved = sqrt(dx * dx + dz * dz), lack = short,
                  feet = { player = { tx + px, tz + pz }, enemy = { tx + ex, tz + ez } } }
       end
     end

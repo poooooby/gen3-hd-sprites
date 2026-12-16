@@ -1088,6 +1088,15 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   outdoors: at 9 the search moved battles to the rooms' entrances (Sidney's room, the Champion's),
   their walls framing the view, and the wall penalty did not hold them back. What void is left
   shows the room's fill (below).
+  The open floor (Emerald 3DS 0.6.0's `StageLack`, voxel_stage.inc) ranks the same way:
+  `Stage.lack` counts the tiles a target is short of the floor the shot asks for, from
+  `Stage.needs` (the rest pose: 1.30 tiles south of the player's Pokemon's feet per tile of what
+  stands there, and behind each side the floor before what rises there has its foot
+  `Stage.BACK_SHARE` 0.35 down the sprite: 2.05 tiles for ours, 3.63 for the foe), at most
+  `Stage.LACK_MAX` (6), at `W.lack` (-8 a tile). `best.lack` keeps it and `stats().sceneStage`
+  shows it. Upstream also reframes a room too small for that floor with a closer, steeper shot
+  (37 degrees from 4.5 tiles, then 43 from 3.6); that is not taken here, as our species sizing
+  reads the world's scale off the settled pose and every Pokemon would grow with it.
 - **The stage census (`tests/drivers/stage_census.lua`):** builds the scene at anchors across
   each map in `CENSUS_MAPS` (`CENSUS_STEP` apart) and runs the search for every cell a battle
   could start on, by score alone and with the strict check. It logs how often each is fair,

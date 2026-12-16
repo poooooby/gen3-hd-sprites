@@ -21,7 +21,7 @@ Adapted material
 The battle scene (Battle Scene: OVERWORLD, src/scene/) adapts Emerald 3DS by Zallax and
 contributors (https://github.com/ZallaxDev/emerald-3ds), licensed CC BY-NC-SA 4.0: its 3D
 battle's stage pose and entrance glide, and its battle stage search (3ds_port/src/voxel/
-voxel_battle.c and ctr_voxel.c). Changes: rewritten in Lua for LOVE; one camera model, in the
+voxel_battle.c, voxel_stage.inc and ctr_voxel.c). Changes: rewritten in Lua for LOVE; one camera model, in the
 battle canvas's own pixels, for both the search and the drawing; flat ground; no field-of-view
 zoom in the glide; the world drawn by WoobleView's battle composite under the game's own
 sprites and UI.

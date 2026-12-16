@@ -5215,8 +5215,8 @@ return function(deps)
       if made then
         hd.stats.sceneScore = math.floor(made.stage.score * 10 + 0.5) / 10
         local sg = made.stage
-        hd.stats.sceneStage = ("tier %d%s, moved %.1f"):format(sg.tier, sg.why and (" (" .. sg.why .. ")") or "",
-          sg.moved or 0)
+        hd.stats.sceneStage = ("tier %d%s, moved %.1f, lack %.1f"):format(sg.tier,
+          sg.why and (" (" .. sg.why .. ")") or "", sg.moved or 0, sg.lack or 0)
         hd.stats.sceneCards = made.cards
       end
     end

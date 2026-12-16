@@ -344,6 +344,21 @@ do
     "...its feet hidden: the view blocked")
   local g11m = Stage.search(Camera, g11, opts)
   check(g11m.tier == 3 and g11m.moved > 0, "...the stage moves off them (" .. tostring(g11m.moved) .. " tiles)")
+  -- the open floor (Emerald 3DS's StageLack): what the shot asks for, and a wall at the foe's back
+  local needs = Stage.needs(Camera, FEET, SPRITES)
+  check(near(needs.front, 1.30, 0.01) and near(needs.back.player, 2.05, 0.01) and near(needs.back.enemy, 3.63, 0.01),
+    ("the shot asks 1.30 tiles in front per tile high, 2.05 behind ours, 3.63 behind the foe (%.2f, %.2f, %.2f)")
+      :format(needs.front, needs.back.player, needs.back.enemy))
+  check(open.lack == 0, "open ground: no floor short")
+  local g12 = flat(40, 40)
+  for y = 0, ef[2] - 1 do
+    for i = 0, 39 do g12.rows[y][i].model, g12.rows[y][i].top = true, 3 end
+  end
+  local short = Stage.lack(g12, open.tx, open.tz, offs(open), needs)
+  check(short > 1, "a wall right behind the foe: floor short (" .. short .. " tiles)")
+  local g12m = Stage.search(Camera, g12, opts)
+  check(g12m.tier == 3 and g12m.lack == 0 and g12m.moved > 0,
+    "...the stage moves the battle off the wall (" .. tostring(g12m.moved) .. " tiles)")
 end
 
 -- the world's scale where each side's feet stand (hd.lua's worldSize): canvas px per tile, F over
