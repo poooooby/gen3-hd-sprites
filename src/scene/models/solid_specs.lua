@@ -18,6 +18,16 @@ return function(K, specs)
   local flat_block, ProjLathe, GRASS, gridCells = h.flat_block, h.ProjLathe, h.GRASS, h.gridCells
   local unpack = unpack or table.unpack
   local Volume, HeightSolid, ownBands, withRing, Grown = K.Volume, K.HeightSolid, K.ownBands, K.withRing, K.Grown
+  local Banded = K.Banded
+  -- the Space Center's cells: the sea behind its towers left bare, the sea and shore beside them not its
+  local spaceBare, spaceOwned = {}, {}
+  for j = 0, 3 do for i = 1, 6 do spaceBare[#spaceBare + 1] = { i, j } end end
+  for j = 0, 13 do
+    for i = 0, 8 do
+      if not (j < 4 and (i == 0 or i == 7 or i == 8)) then spaceOwned[i .. "," .. j] = true end
+    end
+  end
+  local ROUND_BUSH_KEEP, round_bush = h.ROUND_BUSH_KEEP, h.round_bush
   local PlanPrism, PlanPyramid, Tile, octagon = K.PlanPrism, K.PlanPyramid, K.Tile, K.octagon
   local ProjSection, ProjHull, ProjCanopy = K.ProjSection, K.ProjHull, K.ProjCanopy
   local abs = math.abs
@@ -485,65 +495,199 @@ return function(K, specs)
   -- ── Ever Grande's Pokemon League ──────────────────────────────────────────
 
   local LEAGUE_FACADE = rgbSet({ { 238, 156, 90 }, { 246, 197, 123 }, { 164, 90, 49 }, { 205, 115, 41 } })
+  local LEAGUE_COLUMN = rgbSet({ { 65, 74, 106 }, { 98, 98, 123 }, { 131, 131, 139 } })
+  -- the portico's four columns (x0, x1, the row under their foot)
+  local LEAGUE_COLUMNS = { { 51, 59, 100 }, { 64, 72, 106 }, { 104, 112, 106 }, { 117, 125, 100 } }
+  -- the cells of its rectangle that are the round bushes before it (and the grass beside them): the
+  -- `ever_grande_bush` specs', not the League's
+  local LEAGUE_BUSH_CELLS = {}
+  for _, i in ipairs({ 0, 1, 2, 8, 9, 10 }) do
+    for _, j in ipairs({ 6, 7 }) do LEAGUE_BUSH_CELLS[i .. "," .. j] = true end
+  end
+  local leagueOwned = {}
+  for j = 0, 7 do
+    for i = 0, 10 do
+      if not LEAGUE_BUSH_CELLS[i .. "," .. j] then leagueOwned[i .. "," .. j] = true end
+    end
+  end
 
+  -- the row under the canopy at column u: lower towards its middle (its plan an arc), clear of the
+  -- columns' capitals under its ends
+  local function league_canopy_foot(u)
+    local d = u < 88 and u or 175 - u
+    return d < 51 and 70 or d < 59 and 77 or d < 62 and 76 or d < 64 and 77 or d < 76 and 78 or 79
+  end
+
+  -- a plan curve { x, value } every `step` px from x0 to x1 covering the per-column values of `cols`
+  -- (u -> v): with `top`, never below the least of the columns either side of a knot; else never
+  -- above the greatest (so the straight line between two knots covers the columns between them)
+  local function league_outline(cols, top, x0, x1, step)
+    step = step or 4
+    local out, xs = {}, {}
+    for x = x0, x1 - 1, step do xs[#xs + 1] = x end
+    xs[#xs + 1] = x1
+    for _, x in ipairs(xs) do
+      local best
+      for u = x - step, x + step - 1 do
+        local c = cols[u]
+        if c then
+          if best == nil or (top and c < best) or (not top and c > best) then best = c end
+        end
+      end
+      out[#out + 1] = { x, best }
+    end
+    return out
+  end
+
+  -- Ever Grande's Pokemon League (art 176x128), its facade cut by the map's top edge, and the portico
+  -- before its doors. Flat faces, the drawing projected:
+  --  - the block: a plan with its front corners cut (the drawing's slanting wings, x 0-16 and 160-176,
+  --    their feet rising 16 to z 80), its front z 96, 160 high; above the map's top edge its faces
+  --    repeat the drawing's first rows (a floor of the facade is 32 rows, a turn of the wings'
+  --    glazing 48), its roof laid with the brickwork between the windows. Its front reads the facade
+  --    with the portico taken off it (the facade's rows a floor or two along; between the doors, the
+  --    glazing beside the columns), or it would show the canopy and the columns again behind them;
+  --  - the canopy: a band 15 high (y 31.5-46.5) on an arc, its back from the facade at its ends to 8 px
+  --    before it in the middle, its front at the drawn foot of each column of it;
+  --  - four round columns, r 4, from the dais to the canopy, their feet where they are drawn;
+  --  - the dais: a half-round platform 3.5 high, its front where its drawn foot is.
+  -- Each piece of the portico reads a band of its own pixels alone, so that where it stands past them
+  -- it is clear, not another's colours.
   local function pokemon_league(art)
-    local H = art.h
+    local W, H = art.w, art.h
+    -- the grass flecks below the wings' slanting feet are the ground's
     for v = 0, H - 1 do
-      for u = 0, art.w - 1 do
+      for u = 0, W - 1 do
         if (u < 16 and v > 80 + u) or (u >= 160 and v > 80 + (175 - u)) then
           if v < 96 then clearPx(art, u, v) end
         end
       end
     end
-    local tex = withRing(art, {})
-    local function own(u, v)
-      if not drawn(art, u, v) then return nil end
-      if v >= 96 and (u < 48 or u >= 128) then return "bush" end
-      if u >= 48 and u < 128 and v >= 47 and v < 77 and not rgbIn(art, u, v, LEAGUE_FACADE) then return "canopy" end
-      if v >= 94 and u >= 40 and u < 136 then return "dais" end
-      return "block"
-    end
-    local band
-    tex, band = ownBands(tex, H, bandsOf(own, { "block", "canopy", "dais", "bush" }))
-    local function other(n)
-      return function(u, v)
-        local o = own(u, v)
-        return o ~= nil and o ~= n
+    -- the canopy's first row in each column (its cream top; the emblem under it has the facade's
+    -- oranges): down to the row under it, or at its ends, where the facade shows below it, to the
+    -- facade's first pixel
+    local ctop, cfoot = {}, {}
+    for u = 48, 127 do
+      local first
+      for v = 47, 79 do
+        if drawn(art, u, v) and not rgbIn(art, u, v, LEAGUE_FACADE) then first = v; break end
+      end
+      if first then
+        ctop[u] = first
+        cfoot[u] = league_canopy_foot(u)
+        if cfoot[u] <= 70 then
+          for v = first, 79 do
+            if rgbIn(art, u, v, LEAGUE_FACADE) then cfoot[u] = v; break end
+          end
+        end
       end
     end
-    local L = 35.0
-    local COLS = { { 51, 61 }, { 63, 74 }, { 102, 113 }, { 115, 125 } }
-    local columns = Volume()
-    for _, cx in ipairs({ 56, 68, 108, 120 }) do columns:lathe(cx, 96, { { 0, 5.5 }, { L + 1, 5.5 } }, 0.55) end
-    local canopy = Volume():slab(88, 96 - L, 41, 16, 0, 13.5, 2.0)
-    local dais = Volume():slab(88, 96, 46, 28.5, 0, 3.5, 2.0)
-    dais:hollow("box", 0, 176, -1, 10, 0, 97.5)
-    local bush = Volume()
-    for _, cx in ipairs({ 24, 40, 136, 152 }) do
-      for _, vb in ipairs({ 111, 127 }) do bush:dome(cx, vb - 6, 8, 6.5, 8.5) end
-    end
-    local parts = { Grown(PlanPrism("league_block", { { 16, 24 }, { 160, 24 }, { 176, 40 }, { 176, 80 }, { 160, 96 },
-      { 16, 96 }, { 0, 80 }, { 0, 40 } }, 0, 160, { 24, 40, 96 }, { top = Tile(100, 20, 116, 30) }), 2 * H) }
     local function column(u, v)
-      if not (v >= 76 and v < 94) then return false end
-      for _, c in ipairs(COLS) do
-        if u >= c[1] and u < c[2] then return own(u, v) == "block" end
+      for _, c in ipairs(LEAGUE_COLUMNS) do
+        local a, b, f = c[1], c[2], c[3]
+        if u >= a and u < b and v >= league_canopy_foot(u) and v < f then
+          if v >= f - 2 and (u - a < 2 or b - u <= 2) then return false end    -- the dais's rim round its foot
+          return v < 94 or rgbIn(art, u, v, LEAGUE_COLUMN)
+        end
       end
       return false
     end
-    parts[#parts + 1] = HeightSolid("league_columns", tex, H, columns, { depth = { 0.0, H }, step = 1,
-      mirror_z = 96.0, cell = 2, band = band.block,
-      mask = function(u, v) local o = own(u, v) return o == "canopy" or o == "dais" end,
-      behind = function(u, v) local o = own(u, v) return (o == "block" or o == "bush") and not column(u, v) end })
-    for _, it in ipairs({ { "canopy", canopy, L, 61.0, 1, 2 }, { "dais", dais, 0.0, 96.0, 2, 4 },
-                          { "bush", bush, 0.0, 110.0, 1, 2 } }) do
-      local name = it[1]
-      parts[#parts + 1] = HeightSolid("league_" .. name, tex, H, it[2], { depth = { 0.0, H }, step = it[5],
-        mirror_z = it[4], cell = it[6], band = band[name], lift = it[3],
-        mask = name ~= "canopy" and other(name) or nil,
-        behind = name == "canopy" and other(name) or nil })
+    local function own(u, v)
+      if u < 0 or u >= W or not drawn(art, u, v) then return nil end
+      if ctop[u] and v >= ctop[u] and v < cfoot[u] then return "canopy" end
+      if column(u, v) then return "column" end
+      if v >= 94 and u >= 47 and u < 129 then return "dais" end
+      return "block"
     end
-    return parts, tex
+    local tex = withRing(art, {})
+    local out = blank(W, H * 7)
+    paste(out, tex, 0, 0)
+    local band = { facade = 3, canopy = 4, column = 5, dais = 6 }
+    local function put(u, v, su, sv)
+      local s, d = (sv * W + su) * 4, (v * W + u) * 4
+      for c = 1, 4 do out.px[d + c] = art.px[s + c] end
+    end
+    -- the column of the facade's nearest pixel to (u, v) on its row: between the doors, the glazing
+    -- either side, the near side first
+    local function along(u, v)
+      local side = u < 88 and 1 or -1
+      for k = 0, 15 do
+        for _, s_ in ipairs({ side, -side }) do
+          if own(u + s_ * k, v) == "block" then return u + s_ * k end
+        end
+      end
+      return nil
+    end
+    for v = 0, H - 1 do
+      for u = 0, W - 1 do
+        local o = own(u, v)
+        if o == "canopy" or o == "column" or o == "dais" then put(u, v + band[o] * H, u, v) end
+        -- (the facade's pixel for (u, v): its column and row)
+        local cu, cv = nil, v
+        if o == "block" then cu = u end
+        if o ~= nil and o ~= "block" and v < 96 and u >= 16 and u < 160 then
+          if u >= 59 and u < 117 and v >= 72 and v < 80 then
+            -- over the doors, behind the canopy's foot: the glazing and its frames on up from row 80
+            cu, cv = along(u, 80), 80
+          elseif o == "column" and v >= 76 and v < 92 then
+            cu = along(u, v)
+          else
+            -- a floor's run of windows repeats every 32 columns between the white pilasters (23-150)
+            for _, s_ in ipairs({ -32, 32, -64, 64, -96, 96 }) do
+              if cu == nil and u + s_ >= 23 and u + s_ < 151 and own(u + s_, v) == "block" then cu = u + s_ end
+            end
+          end
+        end
+        if cu then
+          put(u, v + band.facade * H, cu, cv)
+        elseif o ~= nil and not (u >= 16 and u < 160) then
+          put(u, v + band.facade * H, u, v)
+        end
+      end
+    end
+    local function outline(name, top)
+      local cols = {}
+      for u = 0, W - 1 do
+        local lo, hi
+        for v = 0, H - 1 do
+          if own(u, v) == name then
+            lo = lo or v
+            hi = v
+          end
+        end
+        if lo then cols[u] = top and lo or hi + 1 end
+      end
+      return cols
+    end
+    -- the block: flat faces, the facade without the portico; above the map, the drawing's first floor
+    -- again (the wings their glazing's turn)
+    local block = PlanPrism("league_block", { { 16, 24 }, { 160, 24 }, { 176, 40 }, { 176, 80 }, { 160, 96 },
+      { 16, 96 }, { 0, 80 }, { 0, 40 } }, 0, 160, { 24, 40, 96 },
+      { top = Tile(100, 20, 116, 30), repeat_up = { [4] = 48, [5] = 32, [6] = 48 }, side_repeat = 32 })
+    local parts = { Banded(block, band.facade * H, 2 * H) }
+    -- the canopy: an arc 15 high, its back from the first canopy row of each column, its front from
+    -- the row under it
+    local y0, y1 = 31.5, 46.5
+    local plan = {}
+    for _, p in ipairs(league_outline(outline("canopy", false), false, 48, 128)) do plan[#plan + 1] = { p[1], p[2] + y0 } end
+    local back = league_outline(outline("canopy", true), true, 48, 128)
+    for k = #back, 1, -1 do plan[#plan + 1] = { back[k][1], back[k][2] + y1 } end
+    parts[#parts + 1] = Banded(PlanPrism("league_canopy", plan, y0, y1, { 72, 80, 78 }), band.canopy * H, 2 * H)
+    -- the columns: round, from the dais to under the canopy, their foot's front on the drawn foot's
+    -- last row
+    for _, c in ipairs(LEAGUE_COLUMNS) do
+      local a, b, f = c[1], c[2], c[3]
+      local r, sq, yf = (b - a) / 2, 0.875, 2.5
+      local cz = f + yf - r * sq / math.cos(math.pi / 12)
+      parts[#parts + 1] = ProjLathe("league_column", (a + b) / 2, cz, { { yf, r }, { y0 + 0.5, r } },
+        { squash = sq, offset = band.column * H })
+    end
+    -- the dais: a half-round slab 3.5 high from the facade
+    local dplan = { { 47, 96 } }
+    for _, p in ipairs(league_outline(outline("dais", false), false, 47, 129)) do dplan[#dplan + 1] = p end
+    dplan[#dplan + 1] = { 129, 96 }
+    parts[#parts + 1] = Banded(PlanPrism("league_dais", dplan, 0, 3.5, { 80, 96, 116 }), band.dais * H, 2 * H)
+    return parts, out
   end
 
   -- ── the Battle Frontier ───────────────────────────────────────────────────
@@ -684,6 +828,80 @@ return function(K, specs)
         mirror_z = it[3], cell = it[5], tol = 1, band = band[name], lift = it[6],
         mask = name ~= "domes" and other or nil, behind = name == "domes" and other or nil })
     end
+    return parts, tex
+  end
+
+  -- The Weather Institute on Route 119 (art 176 x 128), the same east and west of x 88:
+  --     body    one flat-roofed block 56 high: a long hall whose ends are rounded off in facets (the
+  --             plan below, read off the foot of the walls and the roof's outline). Its roof is rows
+  --             6-55 of the middle (the louvred panels, the back edge's dark line) and the brown tops
+  --             of the ends; its front the walls: the portico's facade at z 112, the brown panels and
+  --             the glass slanting back to the ends.
+  --     pillars the portico's four, 8 wide, standing 8 in front of the facade and as high: their tops
+  --             are the pale caps of rows 56-63, their feet row 119.
+  --     posts   the same four columns again at the roof's back edge, 3 high (rows 3-5).
+  --     steps   the door's, rows 112-119, a slab 1 high.
+  --     domes   on each end's roof: a wide low one, the white radome on its shoulder (drawn over it
+  --             though it is further back, so it stands higher), a small one on its front and
+  --             another beside it on the roof. A solid lifted onto the roof.
+  -- Route 119's trees are drawn over the west end's foot: there the walls take the east end's
+  -- pixels, mirrored, and the crowns stay the map's.
+  local function weather_institute(drawing)
+    local W, H = drawing.w, drawing.h
+    local L = 56.0
+    local art = copyArt(drawing)
+    local px = art.px
+    local east = {}
+    for v = 0, H - 1 do
+      for u = math.floor(W / 2), W - 1 do
+        local o = (v * W + u) * 4
+        if px[o + 4] >= 0.5 then east[key5(px[o + 1], px[o + 2], px[o + 3])] = true end
+      end
+    end
+    for v = 0, H - 1 do
+      for u = 0, math.floor(W / 2) - 1 do
+        local o = (v * W + u) * 4
+        if px[o + 4] >= 0.5 and not east[key5(px[o + 1], px[o + 2], px[o + 3])] then
+          local s = (v * W + (W - 1 - u)) * 4
+          for c = 1, 4 do px[o + c] = px[s + c] end
+        end
+      end
+    end
+    local tex = withRing(art, {})
+    local half = { { 128, 62 }, { 134, 64 }, { 138, 66 }, { 158, 70 }, { 164, 75 }, { 166, 79.5 }, { 168, 83 },
+                   { 168, 93 }, { 166, 95 }, { 164, 97.5 }, { 161, 100 }, { 151, 104 }, { 143, 104.5 }, { 128, 112 } }
+    local plan = {}
+    for _, p in ipairs(half) do plan[#plan + 1] = p end
+    for k = #half, 1, -1 do plan[#plan + 1] = { W - half[k][1], half[k][2] } end
+    local domes = Volume()
+    for _, m in ipairs({ function(x) return x end, function(x) return W - x end }) do
+      domes:dome(m(139.5), 32.4, 19.5, 17.1, 8.0):dome(m(144.5), 27.3, 13.5, 11.2, 11.2, nil, 6.0)
+        :dome(m(143.5), 44.9, 5.5, 4.6, 4.6, nil, 3.0):dome(m(157.0), 40.0, 6.0, 5.0, 5.0)
+    end
+    local roofish = {}
+    local function on_domes(u, v)
+      local key = v * 4096 + u
+      local r = roofish[key]
+      if r == nil then
+        r = v < 52 and silhouette(domes, u, v, 64)
+        roofish[key] = r
+      end
+      return r
+    end
+    local band
+    tex, band = ownBands(tex, H, { { "domes", on_domes } })
+    local function other(u, v) return drawn(art, u, v) and not on_domes(u, v) end
+    local function box(x0, x1, z0, z1) return { { x0, z0 }, { x1, z0 }, { x1, z1 }, { x0, z1 } } end
+    local parts = { PlanPrism("institute", plan, 0, L, { 122, 126, 119 }) }
+    for _, a in ipairs({ 48, 72, 96, 120 }) do
+      parts[#parts + 1] = PlanPrism("pillar", box(a, a + 8, 112, 120), 0, L, { a + 2, a + 6, 119 })
+      parts[#parts + 1] = PlanPrism("post", box(a, a + 8, 60, 62), L, L + 3, { a + 2, a + 6, 119 },
+        { top = Tile(a + 1, 4, a + 7, 6) })
+    end
+    parts[#parts + 1] = PlanPrism("steps", box(80, 96, 113, 120), 0, 1, { 82, 86, 119 })
+    parts = grownAll(parts, H)
+    parts[#parts + 1] = HeightSolid("radomes", tex, H, domes, { depth = { 0.0, 64.0 }, step = 1, mirror_z = 32.0,
+      cell = 2, tol = 1, band = band.domes, lift = L, behind = other })
     return parts, tex
   end
 
@@ -897,7 +1115,7 @@ return function(K, specs)
     { name = "verdanturf_flower_box", layout = "LAYOUT_VERDANTURF_TOWN", rect = { 0, 15, 1, 2 },
       ground = { GRASS, 0x204, 0x205 }, ground_px = true, parts_art = flower_box },
     { name = "sand_bath", layout = "LAYOUT_LAVARIDGE_TOWN", rect = { 3, 8, 1, 2 }, ground = { 0x2A8 }, ground_px = true,
-      parts_art = small_round("sand_bath", Volume():dome(8, 20, 7.5, 7, 7), { depth = 32.0 }) },
+      parts_art = small_round("sand_bath", Volume():dome(8, 17, 8.5, 6.5, 8), { depth = 32.0 }) },
     { name = "pacifidlog_hut", layout = "LAYOUT_PACIFIDLOG_TOWN", rect = { 1, 9, 3, 4 }, ground = { 0x221, 0x170 },
       patch_cells = gridCells({ 0, 1, 2 }, { 0, 1, 2, 3 }),
       ground_px = true, lod = { 4, 4, 2 }, keep = { { 0, 0, 48, 35 }, { 2, 35, 46, 37 }, { 3, 37, 45, 64 } },
@@ -933,19 +1151,27 @@ return function(K, specs)
       ground_px = true, owned = CAVE_OWNED, parts_art = cave_origin },
     { name = "cave_origin_legends", layout = "LAYOUT_SOOTOPOLIS_CITY_LEGENDS_BATTLE", rect = { 29, 15, 5, 4 },
       ground = { 0x071 }, ground_px = true, owned = CAVE_OWNED, parts_art = cave_origin },
+    -- (the bushes before it are the round bush's, ever_grande_bush)
     { name = "pokemon_league", layout = "LAYOUT_EVER_GRANDE_CITY", rect = { 13, 0, 11, 8 },
-      ground = { GRASS, 0x222, 0x221, 0x270, 0x271, 0x272 }, ground_px = true, lod = { 6, 6, 3 },
+      owned = leagueOwned, ground = { GRASS, 0x222, 0x221, 0x270, 0x271, 0x272 }, ground_px = true,
       parts_art = pokemon_league },
+    -- Ever Grande's round bushes along the paths and before the League: Slateport's bush (the same
+    -- drawing), on grass, on shade and on the shade's slanting edge, its projected dome cut to it.
     -- (each stands only where it is drawn: its own cell, at its repeat_at places)
     { name = "ever_grande_bush", layout = "LAYOUT_EVER_GRANDE_CITY", rect = { 14, 8, 1, 1 }, ground = { GRASS, 0x222, 0x221 },
       owned = { ["0,0"] = true },
-      repeat_at = { { 14, 8 }, { 15, 8 }, { 14, 9 }, { 15, 9 }, { 14, 10 }, { 15, 10 }, { 21, 10 }, { 22, 10 },
-                    { 23, 24 }, { 29, 24 }, { 23, 25 }, { 24, 25 }, { 28, 25 }, { 29, 25 } },
-      ground_px = true, lod = { 6, 6, 3 }, parts_art = small_round("bush", Volume():dome(8, 9, 8, 6.5, 8.5)) },
+      repeat_at = { { 14, 7 }, { 14, 8 }, { 15, 8 }, { 14, 9 }, { 15, 9 }, { 14, 10 }, { 15, 10 }, { 21, 10 },
+                    { 22, 10 }, { 23, 24 }, { 29, 24 }, { 23, 25 }, { 24, 25 }, { 28, 25 }, { 29, 25 } },
+      ground_px = true, clip_art = true, patch_own = true, keep = ROUND_BUSH_KEEP, parts = round_bush },
     { name = "ever_grande_bush_shade", layout = "LAYOUT_EVER_GRANDE_CITY", rect = { 21, 8, 1, 1 },
-      owned = { ["0,0"] = true }, repeat_at = { { 21, 8 }, { 22, 8 }, { 21, 9 }, { 22, 9 } },
-      ground = { 0x221, 0x222, GRASS }, ground_px = true, lod = { 6, 6, 3 },
-      parts_art = small_round("bush", Volume():dome(8, 9, 8, 6.5, 8.5)) },
+      owned = { ["0,0"] = true },
+      repeat_at = { { 15, 6 }, { 21, 6 }, { 22, 6 }, { 21, 7 }, { 22, 7 }, { 21, 8 }, { 22, 8 }, { 21, 9 }, { 22, 9 } },
+      ground = { 0x221, 0x222, GRASS }, ground_px = true, clip_art = true, patch_own = true, keep = ROUND_BUSH_KEEP,
+      parts = round_bush },
+    { name = "ever_grande_bush_edge", layout = "LAYOUT_EVER_GRANDE_CITY", rect = { 14, 6, 1, 1 },
+      owned = { ["0,0"] = true }, repeat_at = { { 14, 6 }, { 15, 7 } },
+      ground = { 0x221, 0x222, GRASS }, ground_px = true, clip_art = true, patch_own = true, keep = ROUND_BUSH_KEEP,
+      parts = round_bush },
     { name = "battle_dome", layout = "LAYOUT_BATTLE_FRONTIER_OUTSIDE_WEST", rect = { 13, 4, 13, 14 },
       ground = { GRASS, 0x268, 0x269, 0x26A, 0x26B, 0x270, 0x271, 0x272, 0x273, 0x003 }, ground_px = true, lod = { 8, 8, 3 },
       keep = { { 0, 0, 208, 64 }, { 16, 64, 192, 80 }, { 8, 80, 200, 208 }, { 16, 208, 192, 224 } },
@@ -958,9 +1184,23 @@ return function(K, specs)
     { name = "slateport_lantern", layout = "LAYOUT_SLATEPORT_CITY", rect = { 32, 51, 2, 4 }, ground = { GRASS, 0x202 },
       cell_ground = { { 0, 0, 0x34C }, { 1, 0, 0x34C } },
       ground_px = true, keep = { { 4, 8, 28, 15 }, { 0, 15, 32, 64 } }, parts_art = lantern },
-    { name = "space_center", layout = "LAYOUT_MOSSDEEP_CITY", rect = { 60, 2, 9, 14 }, ground = { 0x170, GRASS, 0x002, 0x004 },
+    -- (the towers and the rocket are drawn over the sea and the shore behind them, levels lower: those
+    -- cells stay the relief's, drawn without them (relief_bare); the sea and the shore's edge either
+    -- side of them are no cells of its own at all, and the shore's edge and the grass either side of
+    -- the towers are the map's (keep). It stands on the plateau's grass, whatever its cells' ring
+    -- counts: the sea is the commonest cell round its rectangle)
+    { name = "space_center", layout = "LAYOUT_MOSSDEEP_CITY", rect = { 60, 2, 9, 14 }, ground = { GRASS, 0x170, 0x002, 0x004 },
+      ground_fixed = true, relief_bare = spaceBare, owned = spaceOwned, keep = { { 15, 0, 113, 96 }, { 0, 96, 144, 224 } },
       patch_cells = gridCells({ 0, 1, 2, 3, 4, 5, 6, 7, 8 }, { 0, 1, 2, 3, 4, 5 }),
       ground_px = true, lod = { 4, 4, 2 }, parts_art = space_center },
+    -- Route 119's Weather Institute: see weather_institute. The cliff behind its roof and the grass at
+    -- its feet are the map's; so are the two tufts either side of the steps
+    { name = "weather_institute", layout = "LAYOUT_ROUTE119", rect = { 1, 26, 11, 8 },
+      ground = { GRASS, 0x07C, 0x0A9, 0x091, 0x089, 0x071, 0x074, 0x07D, 0x07A, 0x003 }, ground_px = true,
+      ground_rgb = { { 115, 197, 164 }, { 164, 213, 197 }, { 156, 115, 115 }, { 131, 90, 90 }, { 189, 148, 139 },
+                     { 98, 65, 82 } },
+      keep = { { 0, 0, 176, 112 }, { 48, 112, 56, 120 }, { 72, 112, 104, 120 }, { 120, 112, 128, 120 } },
+      lod = { 4, 4, 2 }, parts_art = weather_institute },
   }
   for _, sp in ipairs(list) do specs[#specs + 1] = sp end
   return list

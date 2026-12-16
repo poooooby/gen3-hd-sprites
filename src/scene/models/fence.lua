@@ -320,5 +320,101 @@ return function(K)
     return { tex = tex, parts = parts, posts = posts }
   end
 
+  --- (voxel_fence._build_beam) A block of a beam on posts (the Acro Bike's rails): a white beam
+  --- drawn as its top and, in the rows under it, `front` rows of its front, on thin posts down to the
+  --- water - along a row of the map, or down a column (a strip, its front and post at its south end).
+  --- Every pixel column of the drawing is read down: a stretch of the beam's own colours - its top,
+  --- however long, and its last `front` rows the front - then the posts' colour. The beam stands
+  --- `height` over the ground: its top lies at that height from where its first row is drawn to where
+  --- its front begins, the front under it, and each post goes from there to the ground - all
+  --- projected, so the drawing is reproduced exactly. A block builds the tops drawn in its own rows; a
+  --- top that goes on into the block south is cut there, and the front and posts a beam of the block
+  --- north draws into this one are that block's. Arguments as Fence.build's; { tex, parts }.
+  function Fence.buildBeam(w, h, owned, compose, ref, family)
+    local Y, F = family.height, family.front
+    local postRgb = rectColours(ref, family.post)
+    local body = rectColours(ref, family.body)
+    for k in pairs(postRgb) do body[k] = true end
+    local ext = compose({})
+    local W, H0, E = w * CELL, h * CELL, ext.h
+    -- only the rail's own colours are the rail (a bank's rock drawn on the upper layer beside it is
+    -- the bank's)
+    for v = 0, E - 1 do
+      for u = 0, W - 1 do
+        if opaque(ext, u, v) and not body[colourAt(ext, u, v)] then set(ext, u, v, 0, 0, 0, 0) end
+      end
+    end
+    local beams, beamOrder = {}, {}     -- "a:f" -> columns
+    local posts, postOrder = {}, {}     -- front's first row -> columns
+    local function add(t, order, k, u)
+      if not t[k] then t[k] = {}; order[#order + 1] = k end
+      table.insert(t[k], u)
+    end
+    for u = 0, W - 1 do
+      local v = 0
+      while v < E do
+        if not opaque(ext, u, v) then
+          v = v + 1
+        else
+          -- one beam: a stretch of its own colours, then its posts'
+          local a = v
+          while v < E and opaque(ext, u, v) and not postRgb[colourAt(ext, u, v)] do v = v + 1 end
+          local f = v - F
+          local stop = v
+          while stop < E and opaque(ext, u, stop) and postRgb[colourAt(ext, u, stop)] do stop = stop + 1 end
+          v = stop
+          -- (a post alone, a front cut short: not read; its top in the block north: that block's;
+          -- the block south's)
+          if f >= a then
+            a, f, stop = a - CELL, f - CELL, stop - CELL
+            if f > 0 and a < H0 then
+              a = max(a, 0)
+              if f > H0 then
+                add(beams, beamOrder, a .. ":" .. H0, u)      -- goes on south
+              else
+                add(beams, beamOrder, a .. ":" .. f, u)
+                if stop > f + F then add(posts, postOrder, f, u) end
+              end
+            end
+          end
+        end
+      end
+    end
+    local function spans(cols)
+      table.sort(cols)
+      local out = {}
+      for _, u in ipairs(cols) do
+        if #out > 0 and out[#out][2] == u then out[#out][2] = u + 1 else out[#out + 1] = { u, u + 1 } end
+      end
+      return out
+    end
+    local o = H0 + CELL
+    local R = o + H0
+    local st = strip(ref, family.strip)
+    local tex = newArt(max(W, st.w), R + CELL)
+    for v = 0, H0 + CELL - 1 do
+      for u = 0, W - 1 do set(tex, u, v, get(ext, u, v + CELL)) end
+    end
+    for v = 0, CELL - 1 do for u = 0, st.w - 1 do set(tex, u, R + v, get(st, u, v)) end end
+    local side = { 0, st.w, R + CELL }
+    local parts = {}
+    for _, k in ipairs(beamOrder) do
+      local a, f = k:match("^(-?[%d.]+):(-?[%d.]+)$")
+      a, f = tonumber(a), tonumber(f)
+      for _, s in ipairs(spans(beams[k])) do
+        parts[#parts + 1] = K.PlanPrism("beam", { { s[1], a + Y }, { s[2], a + Y }, { s[2], f + Y }, { s[1], f + Y } },
+          Y - F, Y, side, { art = tex })
+      end
+    end
+    local d = family.depth
+    for _, f in ipairs(postOrder) do
+      for _, s in ipairs(spans(posts[f])) do
+        parts[#parts + 1] = K.PlanPrism("post", { { s[1], f + Y - d }, { s[2], f + Y - d }, { s[2], f + Y }, { s[1], f + Y } },
+          -1.0, Y - F, side, { art = tex })
+      end
+    end
+    return { tex = tex, parts = parts }
+  end
+
   return Fence
 end

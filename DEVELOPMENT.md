@@ -1229,6 +1229,16 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   buildings.bin does; all 883 placements match (their file has more distinct models, 292 to
   253 then: it also keys on the footprints). The relief rebuilt with the bridge's cells is still
   byte for byte theirs.
+- `models/cable.lua`: `voxel_cable.py` (Mt. Chimney's cable car, Route 112 and Mt. Chimney):
+  `Cable.find(art)` reads the poles and the cable off the Lavaridge tileset's upper layer (the
+  pixels its lower layer does not draw alike), `Cable.models(art, short)` builds a pole (crossbar,
+  post, sleeve, foot, shadow decal) or a cable span (a tube) each. `init.lua`'s `placeCable`
+  builds them per layout (`cableModels`: `Kernel.build`, `clipToArt`, the art over the
+  `withRing` band) and claims their `core` cells (`bareQ`: the quarters their tiles draw, the
+  rock round them still the relief's). A span (`md.span`) is lifted as the console does:
+  `pl.dy` from its first cell, `pl.dyB` from its last, linear between (`render.lua`'s emit
+  loop). Checked against Emerald 3DS 0.6.0's buildings.bin: the poles' shadow decal ends
+  0.08 px short of theirs, all else the same.
 - `models/interiors.lua` (+ `models/interior_specs.lua`, the rooms' specs in order): the rooms,
   `gen_voxel_buildings.interior_specs` with its helpers (claims, `auto_leave`, `support_left`,
   `outline_trim`, legs (`leg_split`, `table_plan`, `table_parts`), fills, `side_image` /

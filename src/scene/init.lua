@@ -925,7 +925,7 @@ return function(deps)
   -- a model's cache (Scene Cache): its triangles, core cells and texture as bytes, under the
   -- game's key (Scene.modelCache, set by main.lua; Scene.MODELS_VERSION bumps when the specs or
   -- the kernel change what they build)
-  Scene.MODELS_VERSION = 7
+  Scene.MODELS_VERSION = 8
   -- the models with texels a tile animation redraws (md.live), made ready so far
   local liveModels = {}
   local function serialize(md)
@@ -1229,7 +1229,7 @@ return function(deps)
 
   -- a variant's model (its offset in its cells and what is drawn of it), once a session: the
   -- object's subtiles as the map draws them, a Mound off them
-  local function propModel(sp, f, cells, gx0, gy0, w, h, grid)
+  local function propModel(sp, f, cells, gx0, gy0, w, h, grid, L)
     -- (the workshop's settings for it, src/scene/tune.lua: its model is built again when they change)
     local t = deps.Tune and deps.Tune.group(famGame, deps.Tune.propGroup(sp.name)) or {}
     local sig = ("%s/%s/%s/%s/%s"):format(tostring(t.radius or 1), tostring(t.height or 1), tostring(t.squash or 1),
@@ -1275,24 +1275,27 @@ return function(deps)
     end
     -- the floor a cave draws round its rock in the rock's own tile (`cut_floor`): the pixels drawn as
     -- the cell's lower layer draws them, reached from the drawing's edge - a pixel of the rock that
-    -- happens to be the floor's colour stays the rock's
-    if Props.OBJECTS[sp.props] and Props.OBJECTS[sp.props].cut_floor then
+    -- happens to be the floor's colour stays the rock's. (The lower layer whole, as pret composes it:
+    -- the atlas keeps a covered metatile's lower layer only where its upper leaves it showing.)
+    local pretPair = L and World.pretArt and Props.OBJECTS[sp.props] and Props.OBJECTS[sp.props].cut_floor
+      and World.pretArt(L)
+    if pretPair then
       local px = art.px
       local floorAt = {}
       for qk in pairs(quads) do
         local ci, cj = qk:match("(%d+),(%d+)")
         ci, cj = tonumber(ci), tonumber(cj)
         local c = grid.at(gx0 + ci, gy0 + cj)
-        local wa = c and c.mid and World.art(c.pair)
-        local lower = wa and wa.pixels(c.mid, 0)
+        local lower = c and c.mid and pretPair.cellImage(c.mid, true)
         if lower then
           for y = 0, 15 do
             for x = 0, 15 do
               local g = lower[y * 16 + x]
               local X, Y = ci * 16 + x, cj * 16 + y
               local o = (Y * W + X) * 4
-              if g and Y < H and px[o + 4] >= 0.5 and math.floor(px[o + 1] * 255 + 0.5) == g[1]
-                and math.floor(px[o + 2] * 255 + 0.5) == g[2] and math.floor(px[o + 3] * 255 + 0.5) == g[3] then
+              if g and Y < H and px[o + 4] >= 0.5 and math.floor(px[o + 1] * 255 + 0.5) == math.floor(g / 65536)
+                and math.floor(px[o + 2] * 255 + 0.5) == math.floor(g / 256) % 256
+                and math.floor(px[o + 3] * 255 + 0.5) == g % 256 then
                 floorAt[Y * W + X] = true
               end
             end
@@ -1475,7 +1478,7 @@ return function(deps)
           local g = grid.at(gx0 + c[1] - x0, gy0 + c[2] - y0)
           if not g or not g.mid then ok = false end
         end
-        local md = ok and propModel(sp, f, cells, gx0, gy0, w, h, grid)
+        local md = ok and propModel(sp, f, cells, gx0, gy0, w, h, grid, L)
         prepared[n] = { cells, x0, y0, w, h, gx0, gy0, md, f }
         if md then
           for _, c in ipairs(cells) do
@@ -1539,6 +1542,116 @@ return function(deps)
           end)
           found[#found + 1] = pl
         end
+      end
+    end
+  end
+
+  -- ── the cable car's poles and cable (Route 112, Mt. Chimney: src/scene/models/cable.lua) ──
+  -- Found once a layout off its drawing; a pole stands on its foot's cell, a cable is hung between
+  -- two cells (pl.dy at its first end, pl.dyB at its second). Their cells stay the relief's: drawn
+  -- less the quarters the pole or the cable is drawn on (cell.bareQ), the rock going on behind.
+  local Cable = deps.Cable
+  local cableFinds = {}
+  local function cableModels(L, NativeTileset)
+    if cableFinds[L.id] ~= nil then return cableFinds[L.id] or nil end
+    cableFinds[L.id] = false
+    local P = World.pretArt and World.pretArt(L)
+    if not (P and L.grid) then return nil end
+    local grid, W = L.grid, L.w
+    local art = { w = L.w, h = L.h, entries = P.entries, layerPixels = P.layerPixels, cellImage = P.cellImage,
+                  metatile = function(x, y)
+                    local i = (y * W + x) * 2 + 1
+                    return (grid:byte(i) + grid:byte(i + 1) * 256) % 1024
+                  end }
+    local short = tostring(L.name or L.id):gsub("^LAYOUT_", ""):lower()
+    local list = {}
+    for _, c in ipairs(Cable.models(art, short)) do
+      local mesh = Kernel.build(c.parts)
+      -- (cut to the drawing's box, then read off its grown band: a texel beside the drawing is the
+      -- drawing's nearest colour)
+      if Kernel.clipToArt then Kernel.clipToArt(mesh, c.art) end
+      local tex = Kernel.withRing(c.art, {})
+      local seen = {}
+      for _, t in ipairs(mesh.tris) do
+        for k = 1, 3 do
+          local p = t[k]
+          if not seen[p] then seen[p] = true; p[5] = p[5] + 2 * c.art.h end
+        end
+      end
+      local image, imageData = imageOf(tex.w, tex.h, function(data)
+        local px = tex.px
+        for y = 0, tex.h - 1 do
+          for x = 0, tex.w - 1 do
+            local o = (y * tex.w + x) * 4
+            data:setPixel(x, y, px[o + 1], px[o + 2], px[o + 3], px[o + 4])
+          end
+        end
+      end)
+      if image then
+        list[#list + 1] = { at = c.rect, model = {
+          spec = { name = c.name, owned = c.owned, ground = { 0x271 } },
+          ref = { w = c.rect[3], h = c.rect[4], template = {} }, core = c.core, art = c.art, tris = mesh.tris,
+          image = image, _data = imageData, texW = tex.w, texH = tex.h, primaryOnly = true, span = c.span } }
+      end
+    end
+    cableFinds[L.id] = list
+    return list
+  end
+
+  local function placeCable(grid, NativeTileset, found, where)
+    local maps = {}
+    for j = 0, grid.h - 1 do
+      for i = 0, grid.w - 1 do
+        local c = grid.rows[j][i]
+        local _, _, _, id, ox, oy = where(c.cx, c.cy)
+        if id and not maps[id] and c.pair and select(2, Components.names(c.pair)) == Cable.SECONDARY then
+          maps[id] = { ox, oy }
+        end
+      end
+    end
+    local ids = {}
+    for id in pairs(maps) do ids[#ids + 1] = id end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+      local L = World.layout(id)
+      for _, e in ipairs(L and cableModels(L, NativeTileset) or {}) do
+        local md = e.model
+        local pl = { model = md, cx = e.at[1] + maps[id][1], cy = e.at[2] + maps[id][2] }
+        local any = false
+        for _, k in ipairs(md.core) do
+          local g = grid.at(pl.cx + k[1], pl.cy + k[2])
+          if g and not g.model and g.mid and select(4, where(g.cx, g.cy)) == id then
+            local P = World.pretArt(L)
+            local q = 0
+            for p in pairs(P and P.layerPixels(g.mid, 1) or {}) do
+              local bit = 2 ^ (math.floor(p / 128) * 2 + math.floor((p % 16) / 8))
+              if math.floor(q / bit) % 2 == 0 then q = q + bit end
+            end
+            g.model, g.top, g.bareQ = pl, 0, q
+            any = true
+          end
+        end
+        -- (its cells' ground where the relief does not draw them: their drawing less those quarters)
+        if any then
+          local w, h = md.ref.w, md.ref.h
+          pl.ground = imageOf(w * 16, h * 16, function(data)
+            for j = 0, h - 1 do
+              for i = 0, w - 1 do
+                local g = grid.at(pl.cx + i, pl.cy + j)
+                if g and g.model == pl then
+                  local px = lessQuarters(NativeTileset, g.pair, g.mid, g.bareQ)
+                  for y = 0, 15 do
+                    for x = 0, 15 do
+                      local r, gg, b = px(x, y)
+                      if r then data:setPixel(i * 16 + x, j * 16 + y, r, gg, b, 1) end
+                    end
+                  end
+                end
+              end
+            end
+          end)
+        end
+        found[#found + 1] = pl
       end
     end
   end
@@ -1816,6 +1929,10 @@ return function(deps)
   --- edges, and the elevation it must be at to be up there (0: any) - or nil. The bridge's is built
   --- with it (Scene.bridge: now, if it is not yet).
   local deckTables = {}
+  local BEAM_HEIGHT = 14
+  local BEAM_RIDE = { [0x0ED] = true, [0x0F1] = true, [0x0F3] = true, [0x0F4] = true, [0x0F7] = true, [0x0FB] = true,
+                      [0x0FC] = true, [0x0FD] = true }
+  local BEAM_RIDE_LILYCOVE = { [0x313] = true, [0x316] = true, [0x31D] = true, [0x31E] = true }
   function Scene.decks(name)
     if deckTables[name] ~= nil then return deckTables[name] or nil end
     if Scene.hasBridge(name) then
@@ -1824,15 +1941,51 @@ return function(deps)
       return st and st.decks or nil
     end
     local f = Specs and Specs.decks and Specs.decks[name]
-    local L = f and World and World.layout(name)
+    local L = World and World.layout(name)
     if not (L and L.grid) then return nil end
     local grid, W = L.grid, L.w
     local function cellAt(x, y)
       local i = (y * W + x) * 2 + 1
       return grid:byte(i) + grid:byte(i + 1) * 256
     end
-    local out = f({ w = L.w, h = L.h, metatile = function(x, y) return cellAt(x, y) % 1024 end,
-                    elevation = function(x, y) return math.floor(cellAt(x, y) / 4096) % 16 end })
+    local out = f and f({ w = L.w, h = L.h, metatile = function(x, y) return cellAt(x, y) % 1024 end,
+                          elevation = function(x, y) return math.floor(cellAt(x, y) / 4096) % 16 end }) or nil
+    -- the Acro Bike's rails (voxel_props.beam_decks): the cells ridden (the rail's own metatiles, not
+    -- its posts' cells south of them), lifted the beam's height over the water under it
+    local p, s
+    if Components then p, s = Components.names(L.pair) end
+    if p == "general" and hoennTilesets() then
+      for y = 0, L.h - 1 do
+        for x = 0, W - 1 do
+          local m = cellAt(x, y) % 1024
+          if BEAM_RIDE[m] or (s == "lilycove" and BEAM_RIDE_LILYCOVE[m]) then
+            out = out or {}
+            out[#out + 1] = { x, y, BEAM_HEIGHT, BEAM_HEIGHT, 0 }
+          end
+        end
+      end
+    end
+    -- (a room piece that is stood on, `stand`: its top under its cells - the Mossdeep Gym's sofa,
+    -- Tate and Liza on it)
+    local RS, In = hoennTilesets() and deps.RoomSpecs, deps.Interiors
+    for _, r in ipairs(RS and In and In.inside and RS or {}) do
+      local it = r.interior
+      if it and it.layout == name then
+        for _, pc in ipairs(it.pieces or {}) do
+          if pc.stand then
+            local top = math.floor((pc.base or 0) + pc.height)
+            for y = 0, L.h - 1 do
+              for x = 0, W - 1 do
+                if In.inside(pc.shape, x * 16 + 8, y * 16 + 8) then
+                  out = out or {}
+                  out[#out + 1] = { x, y, top, top, 0 }
+                end
+              end
+            end
+          end
+        end
+      end
+    end
     deckTables[name] = out or false
     return out
   end
@@ -2068,7 +2221,7 @@ return function(deps)
   -- order), byId = { [layout id] = room layout name }, everywhere = { [layout id] = true },
   -- reusedPixels = { [layout key] = { [pixel] = true } }, models, bares, cached, ms }
   Scene.ROOM_SLICE = 0.004
-  Scene.ROOMS_CACHE = 1        -- bumps when what the rooms build or how they are kept changes
+  Scene.ROOMS_CACHE = 2        -- bumps when what the rooms build or how they are kept changes
   local roomRun
 
   -- ── the rooms' cache: rooms.index (every piece's facts and places, compressed Lua) and per room
@@ -3162,14 +3315,14 @@ return function(deps)
         if plan then g = plan.ground
         else g = Buildings.groundOf(grid, pl, function(m) return src.ts.midToSlot[m] ~= nil end) end
         if plan then pl.groundMid, pl.plan = g, plan end
-        -- (a relief_bare model's bare cells with quarters to leave out: the relief goes on there
-        -- (cell.bareQ), drawn less them; where nothing lifts the cell, that drawing lies flat -
-        -- voxel_building.c VoxelBuildings_CellAt as Emerald 3DS's dev branch has it, the model's
-        -- ground there a square of grass in the sand behind Lilycove's beacon)
+        -- (a relief_bare model's bare cells: the relief goes on there (cell.bareQ), drawn less the
+        -- quarters its upper layer draws the model on; one it draws nothing on is the map's own cell,
+        -- whole, at its own height - gen_voxel_buildings.export's 255 there: claimed, the model's
+        -- ground was laid there, grass squares on the sea behind the Space Center)
         local bareOf = {}
         for k, q in pairs(plan and plan.bare or {}) do
           local c = grid.at(pl.cx + k % w, pl.cy + math.floor(k / w))
-          if q ~= 0 and c and c.model == pl and c.mid then
+          if c and c.model == pl and c.mid then
             c.bareQ = q
             bareOf[k] = lessQuarters(NativeTileset, c.pair, c.mid, q)
           end
@@ -3217,6 +3370,11 @@ return function(deps)
     if Props and World and where then
       local okP, err = pcall(placeProps, grid, NativeTileset, found, where)
       if not okP then hd.stats.sceneBuildingError = "props: " .. tostring(err) end
+    end
+    -- the cable car's poles and cable (src/scene/models/cable.lua)
+    if Cable and World and where and Components and hoennTilesets() then
+      local okK, err = pcall(placeCable, grid, NativeTileset, found, where)
+      if not okK then hd.stats.sceneBuildingError = "cable car: " .. tostring(err) end
     end
     -- Route 110's Cycling Road (src/scene/models/bridge.lua)
     if Bridge and World and where then
@@ -4601,6 +4759,13 @@ return function(deps)
           local ref = pl.model.ref
           local c = grid.at(pl.cx + math.floor((ref.w - 1) / 2), pl.cy + ref.h - 1)
           pl.dy = c and c.dy or 0
+          -- (hung between two cells, a cable: on the first at its x0, on the second at its x1)
+          local sp = pl.model.span
+          if sp then
+            local a, b = grid.at(pl.cx + sp[1], pl.cy + sp[2]), grid.at(pl.cx + sp[3], pl.cy + sp[4])
+            pl.dy = a and a.dy or pl.dy
+            pl.dyB = b and b.dy or pl.dy
+          end
         end
       else
         hd.stats.sceneReliefError = tostring(placedMaps)

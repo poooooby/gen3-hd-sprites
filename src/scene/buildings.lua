@@ -66,6 +66,11 @@ function Buildings.reference(spec, ctx)
     end
   end
   if ctx.trust and not ctx.trust(spec.layout, spec.rect, t, spec) then return false end
+  -- (`swap`: the rectangle drawn with some of its metatiles swapped, { [as drawn] = in its place } -
+  -- Fortree's planks trodden down)
+  if spec.swap then
+    for k = 1, #t do t[k] = spec.swap[t[k]] or t[k] end
+  end
   spec._ref = { template = t, pair = L.pair, w = w, h = h }
   return spec._ref
 end
@@ -721,9 +726,16 @@ function Buildings.groundPlan(md, m)
   local tops = Buildings.cellHeights(md)
   local bare = {}
   if spec.relief_bare then
+    -- (a list of cells: only these of its rectangle - the sea behind the Space Center's towers, levels
+    -- under the plateau it stands on; the rest it stands over nothing of is its own ground all the same)
+    local only
+    if type(spec.relief_bare) == "table" then
+      only = {}
+      for _, c in ipairs(spec.relief_bare) do only[c[2] * w + c[1]] = true end
+    end
     for k in pairs(owned) do
       -- (Python rounds the height: none is half a pixel or less)
-      if tops[k] <= 0.5 then
+      if tops[k] <= 0.5 and (not only or only[k]) then
         local q, P, tm = 0, m.refP, template and template[k + 1]
         if P and tm and P.entries(tm) then
           local sub = P.subtiles(tm, 1)

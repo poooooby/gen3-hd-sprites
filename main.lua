@@ -165,6 +165,8 @@ return function(mod)
   local solidSpecsOf = loadSibling(mod, "src/scene/models/solid_specs.lua")
   -- (optional: Fortree's tree houses, bridges and palms)
   local fortreeOf = loadSibling(mod, "src/scene/models/fortree.lua")
+  -- (optional: the cable car's poles and cable, Route 112's and Mt. Chimney's)
+  local cableOf = loadSibling(mod, "src/scene/models/cable.lua", true)
   if type(specsOf) == "function" and sceneDeps.Kernel then
     local okS = type(solidsOf) == "function" and pcall(solidsOf, sceneDeps.Kernel)
     local ok, specs = pcall(specsOf, sceneDeps.Kernel)
@@ -183,6 +185,10 @@ return function(mod)
       sceneDeps.Specs = specs
       if okS and type(solidSpecsOf) == "function" then pcall(solidSpecsOf, sceneDeps.Kernel, specs) end
       if type(fortreeOf) == "function" then pcall(fortreeOf, sceneDeps.Kernel, specs) end
+      if okS and type(cableOf) == "function" then
+        local okK, cable = pcall(cableOf, sceneDeps.Kernel)
+        if okK and type(cable) == "table" then sceneDeps.Cable = cable end
+      end
       -- (Ruby's and Sapphire's: Emerald's - held where they draw Emerald's maps - and our own, read
       -- off their own drawing where they draw otherwise: src/scene/models/specs_rs.lua)
       local rsOf = loadSibling(mod, "src/scene/models/specs_rs.lua", true)

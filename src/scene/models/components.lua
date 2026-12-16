@@ -70,13 +70,32 @@ return function(K, Fence)
       posts = { kind = "box", ref = 0x149, find = { 2, 3, 4, 2 }, post = { 2, 6 }, top = 3, depth = 2,
                 scan = 3, hidden = 10, rail = { 4, 6 }, body = { 2, 3, 6, 13 }, trunk = { 2, 5, 6, 13 }, strip = { 3, 5, 5, 13 } },
       ground = { GRASS } },
+    -- The Acro Bike's rails over Route 119's river (fence.lua, kind "beam"): a white beam 14 pixels
+    -- over the water - its top the last five rows of the rail's cell, its front the first three of
+    -- the cell south of it - on posts two pixels wide; down a column, a strip with its front and post
+    -- at its south end. The water under it, and the shadow the map paints there, are the map's own
+    -- lower layer. The rails' ends drawn over a bank (0EC, 0F0, 0F2, their fronts 0F8, 0FA) are the
+    -- bank's cells: the relief's. The Safari Zone's, over its grass, are the same drawing in the
+    -- Lilycove tileset's metatiles (its ends over the rocks, 312 and 314, the relief's as Route 119's)
+    { name = "bike_rail", block = 4, primary = "general", upper = true,
+      tiles = set({ 0x0ED, 0x0F1, 0x0F3, 0x0F4, 0x0F5, 0x0F7, 0x0F9, 0x0FB, 0x0FC, 0x0FD }),
+      also = { lilycove = set({ 0x313, 0x315, 0x316, 0x31D, 0x31E, 0x320, 0x321, 0x322 }) },
+      -- (the beam's own colours, top and front; a post's; the front's rows for the faces the drawing
+      -- never shows)
+      posts = { kind = "beam", ref = 0x0FB, height = 14, front = 3, depth = 2,
+                body = { 0, 0, 16, 16 }, post = { 3, 3, 5, 11 }, strip = { 1, 0, 15, 2 } },
+      ground = { 0x170, GRASS } },
     { name = "railing_lilycove", block = 4, secondary = "lilycove",
-      tiles = set({ 0x249, 0x250, 0x251, 0x252, 0x258, 0x25A }),
+      -- (341: a row's post where a run goes down a column from it, Route 121's flower beds)
+      tiles = set({ 0x249, 0x250, 0x251, 0x252, 0x258, 0x25A, 0x341 }),
       height = 12, hull = 12, bridge = 3, upper = true, flank = 0x251,
       ground = { GRASS } },
     { name = "curb", block = 4, primary = "general",
       patch_own = true,
-      tiles = set({ 0x03D, 0x03E, 0x03F, 0x045, 0x047, 0x04D, 0x04E, 0x04F, 0x055, 0x056, 0x057, 0x05D, 0x05E, 0x05F }),
+      -- (065-067: the south row's slabs on the paving, not on the lawn - Route 121's landing: its
+      -- corners lay flat, sunk under the slabs beside them)
+      tiles = set({ 0x03D, 0x03E, 0x03F, 0x045, 0x047, 0x04D, 0x04E, 0x04F, 0x055, 0x056, 0x057, 0x05D, 0x05E, 0x05F,
+                    0x065, 0x066, 0x067 }),
       height = 3, fill = set({ 0x05E }),
       skip = set({ "battlefrontieroutsidewest", "battlefrontieroutsideeast" }),
       ground = { GRASS, 0x001 } },
@@ -579,7 +598,12 @@ return function(K, Fence)
         end
         return img
       end
-      local built = Fence.build(run.w, run.h, run.owned, compose, ref, fam, { drawn = extra, north = northOf })
+      local built
+      if fam.kind == "beam" then
+        built = Fence.buildBeam(run.w, run.h, run.owned, compose, ref, fam)
+      else
+        built = Fence.build(run.w, run.h, run.owned, compose, ref, fam, { drawn = extra, north = northOf })
+      end
       return { art = built.tex, parts = built.parts }
     end
     local art = C.compose(src, run.x0, run.y0, run.w, run.h, cells, mid,

@@ -116,9 +116,15 @@ Rustboro's office blocks (the kits in src/scene/models/specs.lua) adapt Emerald 
 `components` and `kit` specs and how gen_voxel_buildings.py builds them (component_specs,
 piece_spec, kit_specs, close_gaps, trim_outline, join_corners, fill_behind, pick_side,
 seam_art, flank_band, kept_by_others), its Relief and PlanPrism primitives (voxel_building.py)
-and its fence builder (voxel_fence.py). Changes: run in the game on the window around the
-battle (a run reaching past it ends at its edge); colours compared at the GBA's 5 bits a
-channel.
+and its fence builder (voxel_fence.py, the Acro Bike's beams too). Changes: run in the game on
+the window around the battle (a run reaching past it ends at its edge); colours compared at the
+GBA's 5 bits a channel.
+
+Mt. Chimney's cable car (src/scene/models/cable.lua) adapts Emerald 3DS's
+3ds_port/scripts/voxel_cable.py (its poles and cable found off the Lavaridge tileset's upper
+layer, the line fitted through them, the crossbar, post, sleeve, foot and shadow, the tube hung
+between two cells) and the console's span lift (3ds_port/src/voxel/voxel_building.c). Changes:
+rewritten in Lua for LOVE and read in the game from the player's own cartridge.
 
 The battle scene's signposts (src/scene/signs.lua) adapt Emerald 3DS's sign masks and sign
 solids (3ds_port/scripts/voxel_sign_mask.py, gen_voxel_sign_masks.py, src/voxel/voxel_sign.c,

@@ -21,8 +21,8 @@ With **Scene Cache** on, built towns and rooms are kept so battles load straight
 - **Where you stand:** Each battle is set on the nearest spot where both Pokémon stand on level,
   open ground, with nothing between them and nothing blocking the view.
 - **Towns and rooms:** Hoenn's and Kanto's towns, gyms, Pokémon Centers, Marts and many other
-  buildings and rooms stand in 3D, rebuilt from the game's own art. Places without a 3D model
-  are drawn flat.
+  buildings and rooms stand in 3D, rebuilt from the game's own art, along with the cable car up
+  Mt. Chimney and the Acro Bike's rails. Places without a 3D model are drawn flat.
 - **Trees and grass:** Trees stand in 3D with their leaves and trunks taken from your own
   game's art, so they always match it: the woods, Mossdeep's and Birth Island's great round
   trees, the ashen trees round Mt. Chimney and the shrubs secret bases hide in. Tall grass, ash

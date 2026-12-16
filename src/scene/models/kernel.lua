@@ -783,6 +783,19 @@ local function plainTexel(art, tile)
   return { u0 + 0.5, v0 + 0.5 }
 end
 
+-- (PlanPrism._fan) a clipped face, a convex polygon, as a fan, its slivers left out
+local function projFan(mesh, poly, tag)
+  for k = 2, #poly - 1 do
+    local a, b, c = poly[1], poly[k], poly[k + 1]
+    local e1 = { b[1] - a[1], b[2] - a[2], b[3] - a[3] }
+    local e2 = { c[1] - a[1], c[2] - a[2], c[3] - a[3] }
+    local cx = e1[2] * e2[3] - e1[3] * e2[2]
+    local cy = e1[3] * e2[1] - e1[1] * e2[3]
+    local cz = e1[1] * e2[2] - e1[2] * e2[1]
+    if sqrt(cx * cx + cy * cy + cz * cz) > 1e-9 then mesh:tri(a, b, c, K.SHADE_ART, tag) end
+  end
+end
+
 local function planPrismEmit(self, mesh)
   local pl = self.plan
   local n = #pl
@@ -818,14 +831,36 @@ local function planPrismEmit(self, mesh)
       if (area < 0) ~= self.inward then nx, nz = -nx, -nz end
       if nz > 0.02 and abs(nx) < 0.995 then
         local U1, U0 = up[i % n + 1], up[i]
-        projPoly(mesh, { { xa, y0, za }, { xb, y0, zb }, { U1[1], y1, U1[2] }, { U0[1], y1, U0[2] } },
-          K.SHADE_ART, self.name)
+        local quad = { { xa, y0, za }, { xb, y0, zb }, { U1[1], y1, U1[2] }, { U0[1], y1, U0[2] } }
+        local period = self.repeat_up
+        if type(period) == "table" then period = period[i] end
+        local q = {}
+        local low = math.huge
+        for k, p in ipairs(quad) do
+          q[k] = { p[1], p[2], p[3], p[1], p[3] - p[2] }
+          low = min(low, q[k][5])
+        end
+        if not period or period == 0 or low >= -EPS then
+          projPoly(mesh, quad, K.SHADE_ART, self.name)
+        else
+          -- (repeat_up: above the map's top edge, v < 0, the drawing's first `period` rows again)
+          projFan(mesh, clip(q, 5, 0, true), self.name)
+          local k = 0
+          while low < -k * period - EPS do
+            local band = clip(clip(q, 5, -(k + 1) * period, true), 5, -k * period, false)
+            local shift = (k + 1) * period
+            local moved = {}
+            for j, p in ipairs(band) do moved[j] = { p[1], p[2], p[3], p[4], p[5] + shift } end
+            projFan(mesh, moved, self.name)
+            k = k + 1
+          end
+        end
       else
-        local ph = tile.rect[4] - tile.rect[2]
-        local off = (-(y1 - y0)) % ph
-        local face = { { 0, off }, { L, off }, { L, off + y1 - y0 }, { 0, off + y1 - y0 } }
         local shade = nx > 0.3 and K.SHADE_EAST or nx < -0.3 and K.SHADE_WEST or K.SHADE_BACK
         if plain then
+          local ph = tile.rect[4] - tile.rect[2]
+          local off = (-(y1 - y0)) % ph
+          local face = { { 0, off }, { L, off }, { L, off + y1 - y0 }, { 0, off + y1 - y0 } }
           local pts = {}
           for k, q in ipairs(face) do
             local x, y, z = at(i, q[1], y1 - (q[2] - off))
@@ -833,13 +868,28 @@ local function planPrismEmit(self, mesh)
           end
           mesh:poly(pts, shade, self.name .. ".side~behind~clamp")
         else
-          for _, piece in ipairs(tilePieces(face, tile)) do
-            local pts = {}
-            for k, q in ipairs(piece) do
-              local x, y, z = at(i, q[1], y1 - (q[2] - off))
-              pts[k] = { x, y, z, q[3], q[4] }
+          -- (side_repeat: on a wall taller than the strip's foot, the strip as drawn up to its top
+          -- row, then a floor of it - its first `side_repeat` rows - repeated above)
+          local spans
+          if self.side_repeat and y1 - y0 > foot then
+            spans = { { y0, y0 + foot, K.Tile(u0, 0, u1, foot) },
+                      { y0 + foot, y1, K.Tile(u0, 0, u1, self.side_repeat) } }
+          else
+            spans = { { y0, y1, tile } }
+          end
+          for _, sp in ipairs(spans) do
+            local ya, yb, t_ = sp[1], sp[2], sp[3]
+            local ph = t_.rect[4] - t_.rect[2]
+            local off = (-(yb - ya)) % ph
+            local face = { { 0, off }, { L, off }, { L, off + yb - ya }, { 0, off + yb - ya } }
+            for _, piece in ipairs(tilePieces(face, t_)) do
+              local pts = {}
+              for k, q in ipairs(piece) do
+                local x, y, z = at(i, q[1], yb - (q[2] - off))
+                pts[k] = { x, y, z, q[3], q[4] }
+              end
+              mesh:poly(pts, shade, self.name .. ".side~behind")
             end
-            mesh:poly(pts, shade, self.name .. ".side~behind")
           end
         end
       end
@@ -886,11 +936,16 @@ end
 --- the drawing projected; a side or back the drawing never shows is dressed with `side` =
 --- { u0, u1, foot } (columns u0-u1 of a straight stretch of the facade standing on row `foot`).
 --- o = { top = Tile (a roof the drawing does not show), shrink, open_top, inward, art (the texture
---- the strip is in: a side face reading one colour throughout is one polygon) }
+--- the strip is in: a side face reading one colour throughout is one polygon), repeat_up (a block
+--- standing past the map's top edge: on the faces the view sees, the drawing's first rows repeat
+--- above that edge, that many a period - one for every face, or a list, one per edge of the plan),
+--- side_repeat (likewise on the dressed sides: the strip as drawn up to its foot, then its first
+--- that many rows repeated) }
 function K.PlanPrism(name, plan, y0, y1, side, o)
   o = o or {}
   return { name = name, plan = plan, y0 = y0, y1 = y1, side = side, top = o.top, shrink = o.shrink or 1,
-           open_top = o.open_top or false, inward = o.inward or false, art = o.art, emit = planPrismEmit }
+           open_top = o.open_top or false, inward = o.inward or false, art = o.art, repeat_up = o.repeat_up,
+           side_repeat = o.side_repeat, emit = planPrismEmit }
 end
 
 local function cross3(a, b, c)
@@ -1105,6 +1160,26 @@ function K.Moved(part, dy, dz, tag)
   end }
 end
 
+--- (voxel_building.Banded) A part whose faces read another band of its texture: those the view sees
+--- `offset` rows down, its hidden faces ('~behind') `behind` rows down (offset when nil).
+function K.Banded(part, offset, behind)
+  behind = behind or offset
+  return { name = part.name or "banded", emit = function(_, mesh)
+    local inner = K.mesh()
+    part:emit(inner)
+    for _, t in ipairs(inner.tris) do
+      local d = (t.tag and t.tag:find("~behind", 1, true)) and behind or offset
+      local o = {}
+      for k = 1, 3 do
+        local p = copy(t[k])
+        p[5] = p[5] + d
+        o[k] = p
+      end
+      mesh:tri(o[1], o[2], o[3], t.shade, t.tag)
+    end
+  end }
+end
+
 --- A part standing on another: moved by (0, base, base), which keeps its place in the drawing.
 function K.Lifted(part, base)
   return K.Moved(part, base, base)
@@ -1145,7 +1220,7 @@ end
 local function reliefRuns(self)
   local art = self.art
   local W, H = art.w, art.h
-  if self.flank_tile then H = self.flank_tile.rect[2] end
+  if self.flank_tile then H = min(H, self.flank_tile.rect[2]) end    -- the bars' band below is no drawing
   local cols = {}
   for u = 0, W - 1 do
     local runs, v = {}, 0
@@ -1341,7 +1416,10 @@ local function reliefEmit(self, mesh)
             if all then skipIt = true end
           end
           if not skipIt then
-            if self.flank_tile and zb - za >= 16 then
+            -- (a railing judged by the whole run, not by what the run beside it leaves of it: a
+            -- row's railing turning down a column has a corner post shorter than a cell under
+            -- the row's bars, which stood as a solid end stretched the post's colour over it)
+            if self.flank_tile and b - a >= self.flank_min then
               if facing > 0 then
                 local k = uu
                 local function spans(kk)
@@ -1381,13 +1459,15 @@ end
 --- rows tall; the faces the drawing never shows take `side`, a tile of its own front.
 --- o = { hull, bridge (railings: gaps closed down a column, across columns), foot, solid, back,
 ---       top_tile, against, seam = { rows, openS, openN }, flank_tile, seam_x = { west, east },
----       proj_back, skirt (default 1), see_through, notch = { [column] = rows short of the back } }
+---       proj_back, skirt (default 1), see_through, notch = { [column] = rows short of the back },
+---       flank_min (the shortest run down a column that is a railing; default 16) }
 function K.Relief(name, art, height, side, o)
   o = o or {}
   return { name = name, art = art, height = height, side = side, hull = o.hull or 0, bridge = o.bridge or 0,
            foot = o.foot, solid = o.solid or (o.back ~= nil), back = o.back, top_tile = o.top_tile,
            against = o.against, seam = o.seam, flank_tile = o.flank_tile, seam_x = o.seam_x or { {}, {} },
            proj_back = o.proj_back, skirt = o.skirt or 1, see_through = o.see_through, notch = o.notch,
+           flank_min = o.flank_min or 16,
            emit = reliefEmit }
 end
 

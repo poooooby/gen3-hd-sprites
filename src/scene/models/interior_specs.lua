@@ -26,7 +26,12 @@ end
 
 --- A room's piece (voxel_building_specs.piece): o = { base, fill, leave, side, solid, back,
 --- card, top, foot, walls, cells, against, claim, through, round, legs, run, plan, skip, when,
---- at, tiles, anim, ribbon, found, flat, variants, posts, squash, turn, alone }
+--- at, tiles, anim, ribbon, found, flat, variants, posts, squash, turn, alone, stand, flank }
+--- `stand`: its top is stood on - whoever stands in its cells (a leader on a sofa, cells the
+--- collision keeps the player off) stands on it, `base + height` up: deck rows wherever it stands;
+--- `flank`: a railing running down a column, drawn as its top line alone: its sides are one plane
+--- of bars down its middle, its `side` tile (as a town's railings), not its drawn edge carried along
+--- them.
 local function piece(name, shape, height, o)
   o = o or {}
   return { name = name, shape = shape, height = height, base = o.base or 0, fill = o.fill,
@@ -36,7 +41,7 @@ local function piece(name, shape, height, o)
            run = o.run or {}, plan = o.plan, skip = o.skip or {}, when = o.when, at = o.at or {},
            tiles = o.tiles, anim = o.anim, ribbon = o.ribbon, found = o.found or false,
            flat = o.flat or false, variants = o.variants or false, posts = o.posts, squash = o.squash,
-           turn = o.turn, alone = o.alone }
+           turn = o.turn, alone = o.alone, stand = o.stand or false, flank = o.flank or false }
 end
 
 --- A chamfered corner (facet): a wall along its foot from a = { x, top, foot } to b, carrying the
@@ -894,7 +899,8 @@ end
 local function add(name, layout, ground, pieces, o)
   o = o or {}
   ROOMS[#ROOMS + 1] = { name = name, interior = { layout = layout, ground = ground, pieces = pieces, open = o.open,
-                                                  shade = o.shade, draw = o.draw, pit = o.pit } }
+                                                  shade = o.shade, draw = o.draw, pit = o.pit,
+                                                  modelled = o.modelled } }
 end
 add("lavaridge_pc1f", "LAYOUT_LAVARIDGE_TOWN_POKEMON_CENTER_1F", { 0x202 }, LAVARIDGE_CENTER_1F,
   { open = CENTER_1F_OPEN })
@@ -1155,10 +1161,39 @@ end
 
 local MUSEUM_2F_FLOOR = { "e6e6e6", "9c9c9c", "d5d5d5", "c5c5c5", "b4b4b4", "7b7b7b" }
 local MUSEUM_2F_WALL_SIDE = { 96, 0, 112, 32 }
+-- the five stands are picture walls, 13 px deep and 35 tall. The game hangs the contest paintings
+-- in their frames (setmetatile, LilycoveCity_LilycoveMuseum_2F/scripts.inc), so each stands only
+-- while its frame is empty (`when`); museum_2f_paintings has it with its painting hung
+local MUSEUM_2F_FRAME = 0x258       -- the empty frame's left half
+local MUSEUM_2F_PAINTING = 0x25A    -- METATILE_LilycoveMuseum_Painting0_Left; each 2 on
+-- each stand's west cell and top row, and the painting the script hangs in it
+local MUSEUM_2F_STANDS = { { 1, 4, 4 }, { 9, 4, 2 }, { 17, 4, 1 }, { 5, 8, 0 }, { 13, 8, 3 } }
+
+--- The stand from cell (x, y), four cells wide, while its frame's left half (a cell over and two
+--- down) holds `frame`.
+local function museum2fStand(x, y, frame)
+  local x0, y0 = x * 16, y * 16 + 8
+  return piece(("stand_%d_%d"):format(x, y), { { x0, y0, x0 + 64, y0 + 48 } }, 35, { solid = true,
+    side = { x0 + 4, y0 + 18, x0 + 16, y0 + 23 }, when = { x + 1, y + 2, frame } })
+end
+
+local MUSEUM_2F_PAINTINGS_DRAW = {}
+for _, s in ipairs(MUSEUM_2F_STANDS) do
+  MUSEUM_2F_PAINTINGS_DRAW[#MUSEUM_2F_PAINTINGS_DRAW + 1] = { s[1] + 1, s[2] + 2, MUSEUM_2F_PAINTING + 2 * s[3] }
+  MUSEUM_2F_PAINTINGS_DRAW[#MUSEUM_2F_PAINTINGS_DRAW + 1] = { s[1] + 2, s[2] + 2, MUSEUM_2F_PAINTING + 2 * s[3] + 1 }
+end
+
+local function museum2fPaintings()
+  local out = {}
+  for _, s in ipairs(MUSEUM_2F_STANDS) do out[#out + 1] = museum2fStand(s[1], s[2], MUSEUM_2F_PAINTING + 2 * s[3]) end
+  return out
+end
 
 local function museum2f()
   local side = MUSEUM_2F_WALL_SIDE
-  return {
+  local stands = {}
+  for _, s in ipairs(MUSEUM_2F_STANDS) do stands[#stands + 1] = museum2fStand(s[1], s[2], MUSEUM_2F_FRAME) end
+  return cat(stands, {
     piece("statue_e", { { 240, 16, 256, 35 } }, 19, { base = 6, round = "lathe", leave = MUSEUM_2F_FLOOR }),
     piece("statue_e_base", { { 240, 35, 256, 48 } }, 6),
     piece("wall_w", { { 0, 0, 64, 48 } }, 32, { fill = 16, foot = 48, side = side, walls = { { { 64, 48 }, { 64, 32 } } } }),
@@ -1166,7 +1201,7 @@ local function museum2f()
     piece("wall", { { 64, 0, 288, 32 } }, 32, { fill = 16, foot = 32, side = side }),
     piece("side_w", {}, 32, { side = side, walls = { { { 0, 208 }, { 0, 48 } } } }),
     piece("side_e", {}, 32, { side = side, walls = { { { 352, 48 }, { 352, 208 } } } }),
-  }
+  })
 end
 
 -- ── the Trainer Fan Club, Lanette's house, the Day Care, the Seashore House ─────────
@@ -1178,10 +1213,10 @@ local function trainerFanClub()
   return {
     piece("table_w", { { 66, 144, 94, 177 } }, 11, { leave = GENERIC_RUG, solid = true, fill = 1, foot = 177 }),
     piece("partition_w", { { 0, 107, 47, 137 } }, 26, { fill = 16, foot = 144, side = side,
-      walls = { { { 47, 144 }, { 47, 118 } } } }),
+      walls = { { { 47, 144 }, { 47, 118 } } }, solid = true }),
     piece("partition_e", { { 145, 107, 192, 144 } }, 26, { fill = 16, foot = 144, side = side,
-      walls = { { { 145, 118 }, { 145, 144 } } } }),
-    piece("wall", { { 0, 0, 192, 32 } }, 32, { fill = 16, foot = 32, side = side }),
+      walls = { { { 145, 118 }, { 145, 144 } } }, solid = true }),
+    piece("wall", { { 0, 0, 192, 32 } }, 32, { fill = 16, foot = 32, side = side, solid = true }),
     piece("side_w", {}, 32, { side = side, walls = { { { 0, 224 }, { 0, 32 } } } }),
     piece("side_e", {}, 32, { side = side, walls = { { { 192, 32 }, { 192, 224 } } } }),
   }
@@ -1214,8 +1249,10 @@ local function dayCare()
     piece("plant_n", { { 0, 82, 16, 111 } }, 28, { leave = DAY_CARE_FLOOR, card = true }),
     piece("plant_s", { { 0, 114, 16, 143 } }, 28, { leave = DAY_CARE_FLOOR, card = true }),
     piece("table", { { 160, 82, 192, 111 } }, 5, { leave = DAY_CARE_GRASS, solid = true, side = { 164, 84, 188, 100 } }),
-    piece("fence", { { 96, 128, 192, 144 } }, 15, { through = true, leave = cat(DAY_CARE_FLOOR, DAY_CARE_GRASS) }),
-    piece("gatepost", { { 96, 112, 105, 128 } }, 15, { leave = DAY_CARE_FLOOR }),
+    -- the post at its west end stands on its row, taller than the pickets (its whole drawing, rows
+    -- 112-143): on its own row above, it stood a cell behind the fence, apart from it
+    piece("fence", { { 105, 128, 192, 144 } }, 15, { through = true, leave = cat(DAY_CARE_FLOOR, DAY_CARE_GRASS) }),
+    piece("gatepost", { { 96, 112, 105, 144 } }, 28, { leave = cat(DAY_CARE_FLOOR, DAY_CARE_GRASS) }),
     piece("pc", { { 160, 8, 176, 40 } }, 24, { leave = DAY_CARE_WALL, back = 32 }),
     piece("crate_w", { { 80, 23, 96, 48 } }, 7, { leave = DAY_CARE_PAINT, against = 32 }),
     piece("crate_e", { { 96, 22, 112, 48 } }, 7, { leave = DAY_CARE_PAINT, against = 32 }),
@@ -1269,15 +1306,22 @@ local function devonCorp1f()
     piece("case_w", { { 48, 22, 64, 48 } }, 26, { round = "lathe", leave = cat(DEVON_FLOOR, DEVON_WALL) }),
     piece("case_e", { { 128, 22, 144, 48 } }, 26, { round = "lathe", leave = cat(DEVON_FLOOR, DEVON_WALL) }),
     piece("desk", { { 48, 62, 128, 80 } }, 8, { leave = DEVON_FLOOR, solid = true }),
-    piece("wall_rww", { { 44, 0, 48, 80 } }, 28, { fill = 16, foot = 80, side = side, walls = { { { 48, 80 }, { 48, 32 } } } }),
-    piece("wall_rwe", { { 144, 0, 148, 80 } }, 28, { fill = 16, foot = 80, side = side, walls = { { { 144, 32 }, { 144, 80 } } } }),
-    piece("wall_rew", { { 204, 0, 208, 80 } }, 28, { fill = 16, foot = 80, side = side, walls = { { { 208, 80 }, { 208, 32 } } } }),
-    piece("wall_ree", { { 256, 0, 260, 80 } }, 28, { fill = 16, foot = 80, side = side, walls = { { { 256, 32 }, { 256, 80 } } } }),
-    piece("wall_rw", { { 48, 0, 144, 32 } }, 28, { fill = 16, foot = 32, side = side }),
-    piece("wall_re", { { 208, 0, 256, 32 } }, 28, { fill = 16, foot = 32, side = side }),
-    piece("wall_w", { { 0, 48, 44, 80 } }, 28, { fill = 16, foot = 80, side = side }),
-    piece("wall_c", { { 148, 48, 204, 80 } }, 28, { fill = 16, foot = 80, side = side }),
-    piece("wall_e", { { 260, 48, 304, 80 } }, 28, { fill = 16, foot = 80, side = side }),
+    -- (solid: a wall standing on its foot row and not solid has its ends dressed as a railing's,
+    -- the drawn column projected - the wallpaper's stripes ran down them on the slant; solid, they
+    -- take `side`)
+    piece("wall_rww", { { 44, 0, 48, 80 } }, 28, { fill = 16, foot = 80, side = side, solid = true,
+      walls = { { { 48, 80 }, { 48, 32 } } } }),
+    piece("wall_rwe", { { 144, 0, 148, 80 } }, 28, { fill = 16, foot = 80, side = side, solid = true,
+      walls = { { { 144, 32 }, { 144, 80 } } } }),
+    piece("wall_rew", { { 204, 0, 208, 80 } }, 28, { fill = 16, foot = 80, side = side, solid = true,
+      walls = { { { 208, 80 }, { 208, 32 } } } }),
+    piece("wall_ree", { { 256, 0, 260, 80 } }, 28, { fill = 16, foot = 80, side = side, solid = true,
+      walls = { { { 256, 32 }, { 256, 80 } } } }),
+    piece("wall_rw", { { 48, 0, 144, 32 } }, 28, { fill = 16, foot = 32, side = side, solid = true }),
+    piece("wall_re", { { 208, 0, 256, 32 } }, 28, { fill = 16, foot = 32, side = side, solid = true }),
+    piece("wall_w", { { 0, 48, 44, 80 } }, 28, { fill = 16, foot = 80, side = side, solid = true }),
+    piece("wall_c", { { 148, 48, 204, 80 } }, 28, { fill = 16, foot = 80, side = side, solid = true }),
+    piece("wall_e", { { 260, 48, 304, 80 } }, 28, { fill = 16, foot = 80, side = side, solid = true }),
     piece("side_w", {}, 28, { side = side, walls = { { { 0, 144 }, { 0, 80 } } } }),
     piece("side_e", {}, 28, { side = side, walls = { { { 304, 80 }, { 304, 144 } } } }),
   }
@@ -1303,10 +1347,10 @@ local function tentLobby()
       plan = cat({ { 144, 35 }, { 176, 35 }, { 176, 96 }, { 112, 96 }, { 112, 84 }, { 113, 84 }, { 113, 83 } }, mirror,
         { { 160, 48 }, { 144, 48 } }) }),
     piece("wall_cw", { { 0, 0, 16, 80 } }, 32, { fill = 16, foot = 80, side = side, leave = TENT_FLOOR,
-      walls = { { { 16, 80 }, { 16, 32 } } } }),
+      walls = { { { 16, 80 }, { 16, 32 } } }, solid = true }),
     piece("wall_ce", { { 192, 0, 208, 80 } }, 32, { fill = 16, foot = 80, side = side, leave = TENT_FLOOR,
-      walls = { { { 192, 32 }, { 192, 80 } } } }),
-    piece("wall", { { 16, 0, 192, 32 } }, 32, { fill = 16, foot = 32, side = side }),
+      walls = { { { 192, 32 }, { 192, 80 } } }, solid = true }),
+    piece("wall", { { 16, 0, 192, 32 } }, 32, { fill = 16, foot = 32, side = side, solid = true }),
     piece("side_w", {}, 32, { side = side, walls = { { { 0, 160 }, { 0, 80 } } } }),
     piece("side_e", {}, 32, { side = side, walls = { { { 208, 80 }, { 208, 160 } } } }),
   }
@@ -1332,9 +1376,12 @@ local function slateportFanClub()
   local side = SLATEPORT_FAN_SIDE
   local wallFloor = cat(SLATEPORT_FAN_WALL, SLATEPORT_FAN_FLOOR)
   return {
-    piece("plant_sw", { { 0, 150, 16, 176 } }, 26, { card = true, leave = SLATEPORT_FAN_FLOOR }),
-    piece("plant_se", { { 208, 150, 224, 176 } }, 26, { card = true, leave = SLATEPORT_FAN_FLOOR }),
-    piece("table", { { 80, 94, 144, 128 } }, 10, { leave = SLATEPORT_FAN_RUG, solid = true }),
+    -- their leaves from row 147: from 150 their tips lay on the floor
+    piece("plant_sw", { { 0, 147, 16, 176 } }, 29, { card = true, leave = SLATEPORT_FAN_FLOOR }),
+    piece("plant_se", { { 208, 147, 224, 176 } }, 29, { card = true, leave = SLATEPORT_FAN_FLOOR }),
+    -- the glass table as drawn, rows 98-130, its legs too: from row 94 it took the sofa's foot
+    -- behind it and stood over the sofa
+    piece("table", { { 80, 98, 144, 131 } }, 12, { leave = SLATEPORT_FAN_RUG, solid = true }),
     piece("plant_w", { { 48, 20, 64, 47 } }, 27, { card = true, leave = wallFloor }),
     piece("plant_e", { { 160, 20, 176, 47 } }, 27, { card = true, leave = wallFloor }),
     piece("pillar_w", { { 32, 8, 48, 45 } }, 32, { leave = SLATEPORT_FAN_FLOOR, back = 40 }),
@@ -1444,6 +1491,9 @@ local MINT_SHOP_FLOOR = { "e69c39", "f6c539", "f6e673", "cd8320", "ac5a20" }
 
 local function herbShop()
   return cat({
+    -- the register: its own (`alone`), as the Store's found again stood on the Store's 10 px
+    -- counter, over this one
+    piece("register", { { 82, 25, 95, 39 } }, 8, { base = 7, solid = true, alone = true }),
     piece("counter", { { 0, 44, 96, 63 }, { 80, 28, 96, 44 } }, 7, { leave = MINT_SHOP_FLOOR,
       plan = { { 0, 52 }, { 80, 52 }, { 80, 35 }, { 96, 35 }, { 96, 63 }, { 0, 63 } } }),
   }, roomShell(176, 128))
@@ -1458,7 +1508,9 @@ end
 
 local function safariRestHouse()
   return cat({
-    piece("table", { { 49, 79, 79, 112 } }, 8, { leave = { "ded552", "bdb431", "8b8b8b" }, solid = true }),
+    -- its own columns, 50-77 (from 49 to 79 it took a column of each chair beside it, their dark
+    -- outline on its sides)
+    piece("table", { { 50, 79, 78, 112 } }, 8, { leave = { "ded552", "bdb431", "8b8b8b" }, solid = true }),
   }, roomShell(160, 144, 64, nil, 32))
 end
 
@@ -1474,7 +1526,10 @@ end
 local function institute1f()
   local side = INSTITUTE_SIDE
   local out = {
-    piece("machine", { { 4, 32, 28, 62 } }, 17, { leave = INSTITUTE_FLOOR }),
+    -- the bed: its mattress 6 px (the footboard and legs its front), its top back to the headboard,
+    -- which stands at its head, the wall seen between its rails (as a 17 px box, its blanket stood up)
+    piece("bed", { { 4, 42, 28, 64 } }, 6, { leave = INSTITUTE_FLOOR, back = 42, solid = true, side = { 10, 48, 16, 54 } }),
+    piece("bed_head", { { 5, 32, 27, 42 } }, 10, { card = true, leave = INSTITUTE_FLOOR }),
     piece("bookcases", { { 128, 16, 192, 48 } }, 20, { leave = INSTITUTE_FLOOR, against = 32 }),
   }
   for _, x in ipairs({ 176, 192, 256, 272 }) do out[#out + 1] = instituteDesk("desk_" .. x, x, 64) end
@@ -1499,9 +1554,9 @@ local function institute2f()
   return cat(out, {
     piece("bookcase_e", { { 208, 16, 240, 48 } }, 20, { leave = INSTITUTE_FLOOR, against = 32 }),
     piece("partition_n", { { 64, 0, 80, 99 } }, 29, { fill = 16, foot = 99, side = side, against = 32,
-      walls = { { { 64, 32 }, { 64, 99 } }, { { 80, 99 }, { 80, 32 } } } }),
+      walls = { { { 64, 32 }, { 64, 99 } }, { { 80, 99 }, { 80, 32 } } }, solid = true }),
     piece("partition_s", { { 64, 112, 80, 176 } }, 29, { fill = 16, foot = 205, side = side,
-      walls = { { { 64, 141 }, { 64, 205 } }, { { 80, 205 }, { 80, 141 } } } }),
+      walls = { { { 64, 141 }, { 64, 205 } }, { { 80, 205 }, { 80, 141 } } }, solid = true }),
   }, roomShell(320, 176))
 end
 
@@ -1542,12 +1597,15 @@ local BIKE_WALL = { "eeeede", "cdcdb4", "acac8b", "947b6a", "000000" }
 
 local function bikeShop()
   local fl = BIKE_FLOOR
-  local side = { 60, 4, 76, 32 }
-  local bikes = {}
+  -- (the side walls: a stretch of the back wall clear of the tools hung on it and the desks)
+  local side = { 144, 4, 160, 32 }
+  -- the stands are low walls, as the back wall is drawn (a white top, a face 23 px tall); the east
+  -- one before the rack, its face over the first bicycle's top
+  local bikes = { piece("stand_e", { { 160, 60, 192, 88 } }, 23, { leave = fl }) }
   for k, y in ipairs({ 40, 56, 72, 88, 104, 120 }) do
     bikes[#bikes + 1] = piece("bike_w" .. (k - 1), { { 0, y, 26, y + 16 } }, 16, { card = true, leave = fl })
   end
-  for k, r in ipairs({ { 86, 104 }, { 104, 120 }, { 120, 144 } }) do
+  for k, r in ipairs({ { 88, 104 }, { 104, 120 }, { 120, 144 } }) do
     bikes[#bikes + 1] = piece("bike_e" .. (k - 1), { { 162, r[1], 192, r[2] } }, r[2] - r[1], { card = true, leave = fl })
   end
   return cat(bikes, {
@@ -1555,8 +1613,7 @@ local function bikeShop()
     piece("counter", { { 32, 38, 48, 69 }, { 48, 46, 80, 69 } }, 10, { leave = fl,
       plan = { { 32, 48 }, { 48, 48 }, { 48, 56 }, { 79, 56 }, { 79, 57 }, { 80, 57 }, { 80, 69 }, { 32, 69 } } }),
     piece("box", { { 80, 46, 96, 63 } }, 7, { leave = fl }),
-    piece("stand_w", { { 96, 60, 128, 88 } }, 8, { leave = fl }),
-    piece("stand_e", { { 160, 60, 192, 80 } }, 8, { leave = fl }),
+    piece("stand_w", { { 96, 60, 128, 88 } }, 23, { leave = fl }),
     piece("desk_w", { { 112, 20, 144, 41 } }, 9, { leave = cat(fl, BIKE_WALL), solid = true, against = 32 }),
     piece("desk_e", { { 160, 20, 192, 41 } }, 9, { leave = cat(fl, BIKE_WALL), solid = true, against = 32 }),
     piece("shelf", { { 0, 11, 32, 46 } }, 25, { leave = fl, against = 32, side = { 4, 12, 28, 19 } }),
@@ -1619,7 +1676,14 @@ local function mossdeepGameCorner1f()
 end
 
 local function mysteryEventsHouse1f()
-  return cat({
+  -- the chairs' seats are the houses', found again; their backs, drawn a pixel over another floor,
+  -- are their own (as House2's)
+  local backs = {}
+  for _, c in ipairs({ { "nw", 98, 64 }, { "sw", 98, 80 }, { "ne", 154, 64 }, { "se", 154, 80 } }) do
+    backs[#backs + 1] = piece(("chair_%s_back"):format(c[1]), { { c[2], c[3], c[2] + 4, c[3] + 16 } }, 9,
+      { leave = EVENTS_FLOOR, solid = true })
+  end
+  return cat(backs, {
     piece("table", { { 114, 64, 142, 91 } }, 4, { leave = EVENTS_FLOOR, solid = true }),
   }, roomShell(176, 128))
 end
@@ -1627,15 +1691,56 @@ end
 -- ── the Pokemon League ──────────────────────────────────────────────────────
 
 local E4_WALL_SIDE = { 32, 16, 48, 32 }
+-- The entry door (5-7, 12-13), which elite_four.inc closes behind the player (EntryDoor_ClosedTop
+-- over ClosedBottom). Open, the front wall's top runs on over the doorway: a lintel, the band's last
+-- 8 rows its front, lifted to the wall's top; shut, the door is a stretch of the wall, read off the
+-- room drawn so (each room's `_closed`).
+local E4_DOOR_TOP, E4_DOOR_BOTTOM = 0x206, 0x20E
+local E4_DOOR_DRAW = {}
+for _, x in ipairs({ 5, 6, 7 }) do
+  E4_DOOR_DRAW[#E4_DOOR_DRAW + 1] = { x, 12, E4_DOOR_TOP }
+  E4_DOOR_DRAW[#E4_DOOR_DRAW + 1] = { x, 13, E4_DOOR_BOTTOM }
+end
+-- The back wall stands to row 2's foot, where the side walls start: the spotlights along it (row 2)
+-- and the door's lower half painted on its face. They change together when the member is beaten
+-- (elite_four.inc, SetAdvanceToNextRoomMetatiles: the lights off, the door open), so the wall stands
+-- in each state (`when`, its first spotlight), the other read off the room drawn so (each room's
+-- `_advance`) - stood on row 2's top edge, the lights and the door's foot had lain on the floor
+-- before it.
+local E4_LAMP_ON, E4_LAMP_OFF = 0x20D, 0x2DE    -- Right spotlight, at (0, 2)
+local E4_ADVANCE_DRAW = {}
+for _, x in ipairs({ 0, 2, 4, 9, 11 }) do E4_ADVANCE_DRAW[#E4_ADVANCE_DRAW + 1] = { x, 2, 0x2DE } end
+for _, x in ipairs({ 1, 3, 8, 10, 12 }) do E4_ADVANCE_DRAW[#E4_ADVANCE_DRAW + 1] = { x, 2, 0x2DD } end
+E4_ADVANCE_DRAW[#E4_ADVANCE_DRAW + 1] = { 6, 1, 0x344 }
+E4_ADVANCE_DRAW[#E4_ADVANCE_DRAW + 1] = { 6, 2, 0x345 }
 
-local function eliteFourRoom(floor)
+local function e4BackWall(lamp)
+  return piece("wall", { { 0, 0, 208, 48 } }, 32, { fill = 16, foot = 48, side = E4_WALL_SIDE, solid = true,
+    when = { 0, 2, lamp } })
+end
+
+local function e4EntranceDoor()
+  return piece("wall_front_door", { { 80, 172, 128, 224 } }, 32, { fill = 16, foot = 224, side = E4_WALL_SIDE,
+    solid = true, when = { 6, 12, E4_DOOR_TOP } })
+end
+
+--- `floor`: the room's own floor colours (the pillars' tops are the border's, so only the main floor
+--- is left round them); `doorOpen`: the metatile of the open entry doorway (the room's floor), while
+--- which the lintel stands.
+local function eliteFourRoom(floor, doorOpen)
   local side = E4_WALL_SIDE
   return {
+    piece("wall_front_lintel", { { 80, 172, 128, 192 } }, 8, { base = 24, side = side, solid = true,
+      when = { 6, 12, doorOpen } }),
     piece("pillar_w", { { 0, 68, 26, 147 } }, 69, { leave = floor }),
     piece("pillar_e", { { 182, 68, 208, 147 } }, 69, { leave = floor }),
-    piece("wall", { { 0, 0, 208, 32 } }, 32, { fill = 16, foot = 32, side = side }),
-    piece("wall_front_w", { { 0, 172, 80, 224 } }, 32, { fill = 16, foot = 224 }),
-    piece("wall_front_e", { { 128, 172, 208, 224 } }, 32, { fill = 16, foot = 224 }),
+    -- the door painted on the back wall, as the rooms' doors are: a doorway cut through it shows,
+    -- from the camera, the wall's own drawing lying on the floor behind it; so the door stays shut
+    -- when elite_four.inc opens it. The front wall in two stretches, its top over the corridor drawn,
+    -- and the side walls from the spotlights' row on. Named as walls, the room's own (ownShell)
+    e4BackWall(E4_LAMP_ON),
+    piece("wall_front_w", { { 0, 172, 80, 224 } }, 32, { fill = 16, foot = 224, side = side, solid = true }),
+    piece("wall_front_e", { { 128, 172, 208, 224 } }, 32, { fill = 16, foot = 224, side = side, solid = true }),
     piece("side_w", {}, 32, { side = side, walls = { { { 0, 204 }, { 0, 48 } } } }),
     piece("side_e", {}, 32, { side = side, walls = { { { 208, 48 }, { 208, 204 } } } }),
   }
@@ -1819,7 +1924,9 @@ local function mossdeepGym()
   for _, c in ipairs({ { 5, 7 }, { 8, 7 }, { 8, 8 }, { 3, 21 }, { 7, 19 }, { 9, 19 } }) do
     out[#out + 1] = piece(("box_%d_%d"):format(c[1], c[2]), cellsRects({ c }), 8, { leave = fl, solid = true })
   end
-  out[#out + 1] = piece("sofa", cellsRects({ { 22, 7 }, { 23, 7 }, { 24, 7 }, { 25, 7 }, { 22, 8 }, { 25, 8 } }), 12, { leave = fl })
+  -- (Tate and Liza stand on it: the deck table lifts them onto its top)
+  out[#out + 1] = piece("sofa", cellsRects({ { 22, 7 }, { 23, 7 }, { 24, 7 }, { 25, 7 }, { 22, 8 }, { 25, 8 } }), 12,
+    { leave = fl, stand = true })
   return out
 end
 
@@ -2053,17 +2160,27 @@ local function frontierDomeLobby()
   }
 end
 
+-- (the dividers and counters are solid, their sides their own grey: projected, a divider's side was
+-- its drawn column slanting down it)
 local function frontierFactoryLobby()
+  -- between its orange stripes
+  local function divider(name, r)
+    return piece(name, { r }, 10, { solid = true, side = { r[1] + 5, 80, r[1] + 11, 96 } })
+  end
+  -- its front's grey
+  local function counter(name, r)
+    return piece(name, { r }, 10, { solid = true, side = { r[1] + 6, 121, r[1] + 14, 126 } })
+  end
   return {
-    piece("divider_2", { { 32, 72, 48, 100 } }, 10),
+    divider("divider_2", { 32, 72, 48, 100 }),
     piece("terminal_2", { { 32, 100, 48, 128 } }, 18),
-    piece("counter_3", { { 48, 108, 64, 128 } }, 10),
-    piece("counter_5", { { 80, 108, 112, 128 } }, 10),
-    piece("divider_7", { { 112, 72, 128, 128 } }, 10),
-    piece("divider_11", { { 176, 72, 192, 128 } }, 10),
-    piece("counter_12", { { 192, 108, 224, 128 } }, 10),
-    piece("counter_15", { { 240, 108, 256, 128 } }, 10),
-    piece("divider_16", { { 256, 72, 272, 100 } }, 10),
+    counter("counter_3", { 48, 108, 64, 128 }),
+    counter("counter_5", { 80, 108, 112, 128 }),
+    divider("divider_7", { 112, 72, 128, 128 }),
+    divider("divider_11", { 176, 72, 192, 128 }),
+    counter("counter_12", { 192, 108, 224, 128 }),
+    counter("counter_15", { 240, 108, 256, 128 }),
+    divider("divider_16", { 256, 72, 272, 100 }),
     piece("terminal_16", { { 256, 100, 272, 128 } }, 18),
     piece("bin_15", { { 240, 166, 256, 192 } }, 16),
     piece("bin_17", { { 272, 166, 288, 192 } }, 16),
@@ -2077,7 +2194,10 @@ local function frontierPalaceLobby()
   for _, s in ipairs({ { "w", 0 }, { "e", 224 } }) do
     local side, dx = s[1], s[2]
     out[#out + 1] = piece("terminal_" .. side, { { 32 + dx, 108, 48 + dx, 136 } }, 28, { card = true, leave = PALACE_FLOOR })
-    out[#out + 1] = piece(("table_%s1"):format(side), { { 32 + dx, 80, 56 + dx, 118 } }, 6, { leave = PALACE_FLOOR })
+    -- round the terminal's head (rows 108-117) before it: in its rectangle, the head lay on the
+    -- table's top and front too
+    out[#out + 1] = piece(("table_%s1"):format(side), { { 32 + dx, 80, 56 + dx, 108 }, { 48 + dx, 108, 56 + dx, 118 } }, 6,
+      { leave = PALACE_FLOOR })
     out[#out + 1] = piece(("table_%s2"):format(side), { { 56 + dx, 96, 80 + dx, 118 } }, 6, { leave = PALACE_FLOOR })
     out[#out + 1] = piece(("table_%s3"):format(side), { { 96 + dx, 96, 120 + dx, 118 } }, 6, { leave = PALACE_FLOOR })
     out[#out + 1] = piece(("table_%s4"):format(side), { { 120 + dx, 80, 144 + dx, 118 } }, 6, { leave = PALACE_FLOOR })
@@ -2087,12 +2207,22 @@ end
 
 local PIKE_CURTAIN = { "c50000", "ff0000", "7b3100", "523131", "ff9462" }
 local PIKE_FLOOR = { "7b6a31", "a48b31", "cdac31" }
+-- the other Pike rooms' pink floor, round their silver and gold pillars
+local PIKE_ROOM_FLOOR = { "e6737b", "b45241", "ff9ca4" }
+-- (a pillar is turned: its column, the wide cap on it and the ball sunk in the cap round, fitted to
+-- its drawing, the room behind it - the curtain, the floor - not its own; its plan round, few sides,
+-- as there are fifty in the wild room)
+local PIKE_PILLAR_TURN = { 10, 5 }
 
 local function frontierPikeLobby()
   local out = { piece("terminal", { { 128, 44, 144, 72 } }, 28, { card = true, leave = cat(PIKE_CURTAIN, PIKE_FLOOR) }) }
   for _, c in ipairs({ { 3, 4 }, { 7, 4 }, { 4, 5 }, { 6, 5 }, { 1, 7 }, { 9, 7 }, { 0, 8 }, { 3, 8 }, { 7, 8 }, { 10, 8 },
                        { 1, 10 }, { 9, 10 }, { 3, 12 }, { 7, 12 } }) do
-    out[#out + 1] = piece(("pillar_%d_%d"):format(c[1], c[2]), { { c[1] * 16, c[2] * 16 - 15, c[1] * 16 + 16, c[2] * 16 + 16 } }, 21)
+    -- the lobby's floor less its golds, which the caps are drawn in too; the two behind the desk a
+    -- little shallower, their feet clear of its top's corners
+    local shallow = c[2] == 5 and (c[1] == 4 or c[1] == 6)
+    out[#out + 1] = piece(("pillar_%d_%d"):format(c[1], c[2]), { { c[1] * 16, c[2] * 16 - 15, c[1] * 16 + 16, c[2] * 16 + 16 } }, 21,
+      { leave = cat(PIKE_CURTAIN, { PIKE_FLOOR[2] }), round = "lathe", squash = shallow and 0.8 or 1.0, turn = PIKE_PILLAR_TURN })
   end
   return out
 end
@@ -2110,6 +2240,10 @@ end
 
 local function frontierPyramidLobby()
   return {
+    -- the terminal by the stairs, its own: its head before the terrace's dark face, which the Pike's
+    -- terminal, found again, did not match - its head stayed drawn on the floor
+    piece("terminal", { { 80, 188, 96, 216 } }, 28, { card = true, leave = { "313183", "5a527b", "8b7b7b", "b49c7b" },
+      alone = true }),
     piece("pillar_w", { { 32, 0, 48, 104 } }, 80),
     piece("pillar_e", { { 192, 0, 208, 104 } }, 80),
     piece("brazier_w", { { 64, 72, 80, 96 } }, 20),
@@ -2148,6 +2282,9 @@ add("dept_store_elevator", "LAYOUT_LILYCOVE_CITY_DEPARTMENT_STORE_ELEVATOR", { 0
 add("dept_store_rooftop", "LAYOUT_LILYCOVE_CITY_DEPARTMENT_STORE_ROOFTOP", { 0x24a }, deptStoreRooftop())
 add("museum_1f", "LAYOUT_LILYCOVE_CITY_LILYCOVE_MUSEUM_1F", { 0x202 }, ownShell(museum1f()))
 add("museum_2f", "LAYOUT_LILYCOVE_CITY_LILYCOVE_MUSEUM_2F", { 0x268 }, ownShell(museum2f()))
+-- the stands with the contest paintings hung (MUSEUM_2F_PAINTINGS_DRAW)
+add("museum_2f_paintings", "LAYOUT_LILYCOVE_CITY_LILYCOVE_MUSEUM_2F", { 0x268 }, ownShell(museum2fPaintings()),
+  { draw = MUSEUM_2F_PAINTINGS_DRAW })
 add("trainer_fan_club", "LAYOUT_LILYCOVE_CITY_POKEMON_TRAINER_FAN_CLUB", { 0x223 }, ownShell(trainerFanClub()))
 add("lanettes_house", "LAYOUT_ROUTE114_LANETTES_HOUSE", { 0x202 }, ownShell(lanettesHouse()))
 add("day_care", "LAYOUT_ROUTE117_POKEMON_DAY_CARE", { 0x201 }, ownShell(dayCare()))
@@ -2162,7 +2299,9 @@ add("slateport_fan_club", "LAYOUT_SLATEPORT_CITY_POKEMON_FAN_CLUB", { 0x201 }, o
 add("harbor", "LAYOUT_HARBOR", { 0x202 }, ownShell(harbor()))
 add("shipyard_1f", "LAYOUT_SLATEPORT_CITY_STERNS_SHIPYARD_1F", { 0x229 }, ownShell(shipyard1f()))
 add("shipyard_2f", "LAYOUT_SLATEPORT_CITY_STERNS_SHIPYARD_2F", { 0x202 }, ownShell(shipyard2f()), { pit = SHIPYARD_PIT })
-add("herb_shop", "LAYOUT_LAVARIDGE_TOWN_HERB_SHOP", { 0x268 }, ownShell(herbShop()))
+-- (its register's rectangle its `pit`: the Store's register, found again there, is not stood over
+-- its own - a found piece stands wherever it is drawn again, a room's own piece or not)
+add("herb_shop", "LAYOUT_LAVARIDGE_TOWN_HERB_SHOP", { 0x268 }, ownShell(herbShop()), { pit = { { 82, 25, 95, 39 } } })
 add("cycling_gate_room", "LAYOUT_ROUTE110_SEASIDE_CYCLING_ROAD_ENTRANCE", { 0x268 }, ownShell(cyclingGate()))
 add("safari_rest_house", "LAYOUT_SAFARI_ZONE_REST_HOUSE", { 0x223 }, ownShell(safariRestHouse()))
 add("institute_1f", "LAYOUT_ROUTE119_WEATHER_INSTITUTE_1F", { 0x252 }, ownShell(institute1f()))
@@ -2178,10 +2317,17 @@ add("mystery_events_house_1f", "LAYOUT_SOOTOPOLIS_CITY_MYSTERY_EVENTS_HOUSE_1F",
 add("mystery_events_house_1f_open", "LAYOUT_SOOTOPOLIS_CITY_MYSTERY_EVENTS_HOUSE_1F_STAIRS_UNBLOCKED", { 0x235 },
   ownShell(roomShell(176, 128)))
 add("mystery_events_house_b1f", "LAYOUT_SOOTOPOLIS_CITY_MYSTERY_EVENTS_HOUSE_B1F", { 0x235 }, ownShell(roomShell(192, 144, 31)))
-add("sidneys_room", "LAYOUT_EVER_GRANDE_CITY_SIDNEYS_ROOM", { 0x22c }, ownShell(eliteFourRoom({ "c59462", "cda473" })))
-add("phoebes_room", "LAYOUT_EVER_GRANDE_CITY_PHOEBES_ROOM", { 0x25c }, ownShell(eliteFourRoom({ "a47bac", "b48bbd" })))
-add("glacias_room", "LAYOUT_EVER_GRANDE_CITY_GLACIAS_ROOM", { 0x28c }, ownShell(eliteFourRoom({ "bdc5ff", "cdd5ff" })))
-add("drakes_room", "LAYOUT_EVER_GRANDE_CITY_DRAKES_ROOM", { 0x2bc }, ownShell(eliteFourRoom({ "e67341", "ff7341" })))
+-- each with the entry door shut behind the player (E4_DOOR_DRAW), and with the member beaten: the
+-- lights off, the door on open (E4_ADVANCE_DRAW)
+for _, r in ipairs({ { "sidneys_room", "SIDNEYS", 0x22c, { "c59462", "cda473" } },
+                     { "phoebes_room", "PHOEBES", 0x25c, { "a47bac", "b48bbd" } },
+                     { "glacias_room", "GLACIAS", 0x28c, { "bdc5ff", "cdd5ff" } },
+                     { "drakes_room", "DRAKES", 0x2bc, { "e67341", "ff7341" } } }) do
+  local layout = "LAYOUT_EVER_GRANDE_CITY_" .. r[2] .. "_ROOM"
+  add(r[1], layout, { r[3] }, ownShell(eliteFourRoom(r[4], r[3])))
+  add(r[1] .. "_closed", layout, { r[3] }, ownShell({ e4EntranceDoor() }), { draw = E4_DOOR_DRAW })
+  add(r[1] .. "_advance", layout, { r[3] }, ownShell({ e4BackWall(E4_LAMP_OFF) }), { draw = E4_ADVANCE_DRAW })
+end
 add("league_1f", "LAYOUT_EVER_GRANDE_CITY_POKEMON_LEAGUE_1F", { 0x240 }, ownShell(league1f()), { open = LEAGUE_1F_OPEN })
 -- the four halls between the Elite Four's rooms
 add("league_hall", "LAYOUT_EVER_GRANDE_CITY_SHORT_HALL", { 0x2d1 }, ownShell(leagueHall(208)))
@@ -2287,7 +2433,10 @@ add("frontier_lounge2", "LAYOUT_BATTLE_FRONTIER_LOUNGE2", { 0x3c8 }, ownShell(ro
   { open = frontCorners(144, 160) })
 -- the Battle Frontier's lobbies
 for _, k in ipairs({ "arena", "dome", "factory", "palace", "pike", "pyramid", "tower" }) do
-  add("frontier_" .. k .. "_lobby", FRONTIER_LOBBIES[k][1], { FRONTIER_LOBBIES[k][5] }, ownShell(frontierLobby(k)))
+  -- (the pyramid's terminal's rectangle its `pit`: the Pike's terminal, found again there, is not
+  -- stood over its own)
+  add("frontier_" .. k .. "_lobby", FRONTIER_LOBBIES[k][1], { FRONTIER_LOBBIES[k][5] }, ownShell(frontierLobby(k)),
+    k == "pyramid" and { pit = { { 80, 188, 96, 216 } } } or nil)
 end
 add("treasure_house", "LAYOUT_ROUTE124_DIVING_TREASURE_HUNTERS_HOUSE", { 0x223 }, ownShell(roomShell(160, 144)))
 -- the coloured stages: the same room, its stairs and emblem in the contest's colour (drawn flat);
@@ -2324,15 +2473,29 @@ end
 
 -- ── the Battle Frontier's battle rooms and corridors ─────────────────────────────
 
+--- A Battle Pike pillar on cell (x, y): its cap from 15 px above the cell, 21 px tall, turned as the
+--- lobby's, on the rooms' pink floor.
 local function pikePillar(x, y)
-  return piece(("pillar_%d_%d"):format(x, y), { { x * 16, y * 16 - 15, x * 16 + 16, y * 16 + 16 } }, 21)
+  return piece(("pillar_%d_%d"):format(x, y), { { x * 16, y * 16 - 15, x * 16 + 16, y * 16 + 16 } }, 21,
+    { leave = cat(PIKE_CURTAIN, PIKE_ROOM_FLOOR), round = "lathe", squash = 1.0, turn = PIKE_PILLAR_TURN })
+end
+
+-- the Battle Tower battle room's floor, round its lamps
+local TOWER_BATTLE_FLOOR = { "a4834a", "d5b46a", "ffffac" }
+
+--- A lamp in a corner of the Tower's battle room: a drum under a gold dome, 16 px tall, turned. Its
+--- outline steps in round the dome, so the back wall drawn either side of it, in the drum's own
+--- greys, is not taken for its own; the floor round its foot is left.
+local function towerLamp(x, y)
+  local x0, y0 = x * 16, y * 16
+  return piece(("lamp_%d_%d"):format(x, y), { { x0 + 4, y0 - 8, x0 + 12, y0 - 2 }, { x0 + 2, y0 - 2, x0 + 14, y0 },
+    { x0, y0, x0 + 16, y0 + 16 } }, 16, { leave = TOWER_BATTLE_FLOOR, round = "lathe", squash = 1.0, turn = { 12, 4 } })
 end
 
 local function towerBattleRoom()
+  -- the four lamps in its corners
   local out = {}
-  for _, c in ipairs({ { 0, 2 }, { 9, 2 }, { 0, 8 }, { 9, 8 } }) do
-    out[#out + 1] = piece(("lamp_%d_%d"):format(c[1], c[2]), { { c[1] * 16, c[2] * 16 - 8, c[1] * 16 + 16, c[2] * 16 + 16 } }, 16)
-  end
+  for _, c in ipairs({ { 0, 2 }, { 9, 2 }, { 0, 8 }, { 9, 8 } }) do out[#out + 1] = towerLamp(c[1], c[2]) end
   return cat(out, roomShell(160, 144, 32))
 end
 
@@ -2376,10 +2539,62 @@ local function pikeWildMonsRoom()
   return out
 end
 
+-- The Battle Factory's pre-battle room: the pipes, the shutters and the doorways painted on its back
+-- wall; the consoles in the west alcove and the desk in the east one standing before it (the desk's
+-- top stops at the wall, what is on it drawn above that left on the wall); a desk and consoles each
+-- side below them, the files on the west desk; the Poke Ball racks, upright shelves of one to three
+-- rows, and the two white tables. The cartridge blocks none of it (the attendant walks the player up
+-- the middle), and the bins are found again.
+local function factoryPreBattleRoom()
+  local out = {}
+  for _, r in ipairs({ { { 48, 160, 80, 200 }, "w1" }, { { 80, 160, 112, 184 }, "w2" },
+                       { { 144, 128, 176, 184 }, "e1" }, { { 176, 144, 208, 200 }, "e2" } }) do
+    out[#out + 1] = piece("rack_" .. r[2], { r[1] }, r[1][4] - r[1][2] - 1)
+  end
+  return cat(out, {
+    piece("table_w", { { 1, 161, 31, 192 } }, 9),
+    piece("table_e", { { 241, 161, 271, 192 } }, 9),
+    piece("files_w", { { 23, 112, 38, 127 } }, 14, { base = 9 }),
+    piece("desk_w", { { 0, 112, 39, 144 } }, 9),
+    piece("consoles_w", { { 39, 112, 72, 143 } }, 25),
+    piece("consoles_e", { { 224, 112, 256, 144 } }, 26, { solid = true, side = { 228, 127, 252, 128 } }),
+    piece("console_e", { { 256, 112, 272, 143 } }, 25),
+    piece("consoles_alcove_w", { { 16, 72, 64, 104 } }, 26, { solid = true, side = { 18, 78, 30, 79 } }),
+    piece("desk_alcove_e", { { 208, 72, 248, 104 } }, 9, { against = 96 }),
+  }, roomShell(272, 224, 96))
+end
+
+--- The Factory's battle room: its back wall 40 px, its corners cut on the slant - the wall's foot
+--- runs from (16, 41) down to the side at row 57, its trim along it - each a prism on that corner
+--- (`plan`), its slanted face the drawing, the floor below it in its cells left. (As a room shell on
+--- row 64, the back wall stood a stretch of floor forward of its foot.)
+local function factoryBattleRoom()
+  local side = { 64, 0, 80, 40 }
+  local floor = { "d5d5c5", "acac8b", "ffffff" }
+  return {
+    piece("wall", { { 16, 0, 192, 40 } }, 40, { fill = 16, foot = 40, side = side }),
+    piece("wall_corner_w", { { 0, 0, 16, 57 } }, 40, { plan = { { 0, 40 }, { 16, 40 }, { 16, 41 }, { 0, 57 } },
+      side = side, leave = floor }),
+    piece("wall_corner_e", { { 192, 0, 208, 57 } }, 40, { plan = { { 192, 40 }, { 208, 40 }, { 208, 57 }, { 192, 41 } },
+      side = side, leave = floor }),
+    piece("side_w", {}, 40, { side = side, walls = { { { 0, 192 }, { 0, 57 } } } }),
+    piece("side_e", {}, 40, { side = side, walls = { { { 208, 57 }, { 208, 192 } } } }),
+  }
+end
+
+-- the corridor's tatami and its stripes, seen round its plants' leaves
+local ARENA_TATAMI = { "d5b46a", "decd83", "eee6a4" }
+
+-- (a potted plant stands in each corner: cards)
 local function arenaCorridor()
   local side = { 64, 0, 80, 48 }
   local shoji = { 112, 128, 128, 192 }
-  return {
+  local plants = {}
+  for _, c in ipairs({ { 0, 3 }, { 17, 3 }, { 0, 13 }, { 17, 13 } }) do
+    plants[#plants + 1] = piece(("plant_%d_%d"):format(c[1], c[2]), { { c[1] * 16, c[2] * 16, c[1] * 16 + 16, c[2] * 16 + 16 } }, 16,
+      { card = true, leave = ARENA_TATAMI })
+  end
+  return cat(plants, {
     piece("wall_w", { { 0, 0, 96, 48 } }, 48, { fill = 16, foot = 48, side = side }),
     piece("wall_e", { { 192, 0, 288, 48 } }, 48, { fill = 16, foot = 48, side = side }),
     piece("block", { { 48, 128, 240, 192 } }, 64, { fill = 16, foot = 192, side = shoji }),
@@ -2387,7 +2602,7 @@ local function arenaCorridor()
       walls = { { { 96, 48 }, { 96, 80 } }, { { 48, 80 }, { 48, 192 } }, { { 192, 80 }, { 192, 48 } }, { { 240, 192 }, { 240, 80 } } } }),
     piece("side_w", {}, 48, { side = side, walls = { { { 0, 224 }, { 0, 48 } } } }),
     piece("side_e", {}, 48, { side = side, walls = { { { 288, 48 }, { 288, 224 } } } }),
-  }
+  })
 end
 
 local FRONTIER_ROOMS = {
@@ -2403,8 +2618,8 @@ local FRONTIER_ROOMS = {
   { "frontier_palace_corridor", "LAYOUT_BATTLE_FRONTIER_BATTLE_PALACE_CORRIDOR", 0x201, function() return roomShell(272, 224, 64) end },
   { "frontier_palace_battle_room", "LAYOUT_BATTLE_FRONTIER_BATTLE_PALACE_BATTLE_ROOM", 0x206, function() return roomShell(240, 160, 48) end },
   { "frontier_factory_pre_battle_room", "LAYOUT_BATTLE_FRONTIER_BATTLE_FACTORY_PRE_BATTLE_ROOM", 0x202,
-    function() return roomShell(272, 224, 96) end },
-  { "frontier_factory_battle_room", "LAYOUT_BATTLE_FRONTIER_BATTLE_FACTORY_BATTLE_ROOM", 0x2f1, function() return roomShell(208, 192, 64) end },
+    factoryPreBattleRoom },
+  { "frontier_factory_battle_room", "LAYOUT_BATTLE_FRONTIER_BATTLE_FACTORY_BATTLE_ROOM", 0x2f1, factoryBattleRoom },
   { "frontier_pike_corridor", "LAYOUT_BATTLE_FRONTIER_BATTLE_PIKE_CORRIDOR", 0x2c1,
     function() return cat({ pikePillar(3, 4), pikePillar(9, 4) }, roomShell(224, 128, 64)) end },
   { "frontier_pike_three_path_room", "LAYOUT_BATTLE_FRONTIER_BATTLE_PIKE_THREE_PATH_ROOM", 0x2c1,
@@ -2591,12 +2806,36 @@ local function trickHouseShell(drawn)
   return out
 end
 
+-- the puzzle rooms' tatami, its lines and its shade, round the partitions
+local TRICK_FLOOR = { "c5ffac", "a4cd6a", "83ac4a", "8b8b8b", "6a8b31" }
+-- the rooms whose partitions' tops, drawn `height` rows north of their cells, are their own (the
+-- cream ones)
+local TRICK_TOPS_ABOVE = { [1] = true, [3] = true }
+
 local function trickHousePuzzle(n)
   local p = TRICK_PUZZLES[n]
   local rows = rowsOf(p[2])
   local drawn = {}
   for _, c in ipairs(cellsOf(rows, "o", 2)) do drawn[c[1] * 4096 + c[2]] = true end
-  return cat(rectPieces("partition", runsOf(cellsOf(rows, "#", 2)), p[1]), trickHouseShell(drawn))
+  local cells, height = cellsOf(rows, "#", 2), p[1]
+  local shell = trickHouseShell(drawn)
+  if not TRICK_TOPS_ABOVE[n] then return cat(rectPieces("partition", runsOf(cells), height), shell) end
+  -- A partition stands on its cells, its top `height` rows above them as the GBA draws it: its
+  -- rectangle starts that much higher, the tatami there left (`leave`), where the cell above it is
+  -- floor. Under another partition its top is that one's front.
+  local own = {}
+  for _, c in ipairs(cells) do own[c[1] * 4096 + c[2]] = true end
+  local out = {}
+  for _, r in ipairs(runRects(runsOf(cells))) do
+    local x0, y0, x1, y1 = r[1], r[2], r[3], r[4]
+    local above = true
+    for x = x0, x1 - 1, 16 do
+      if own[(x / 16) * 4096 + y0 / 16 - 1] then above = false end
+    end
+    out[#out + 1] = piece(("partition_%d_%d"):format(x0 / 16, y0 / 16), { { x0, above and y0 - height or y0, x1, y1 } },
+      above and height or math.min(height, y1 - y0 - 4), { leave = above and TRICK_FLOOR or nil })
+  end
+  return cat(out, shell)
 end
 
 local TRICK_JAR_FLOOR = { "c59439", "d5a44a", "e6c562", "ffe67b", "fff6bd", "6a8b31", "83ac4a", "a4cd6a", "c5ffac" }
@@ -2637,8 +2876,10 @@ local function trickHouseCorridor()
   local side = { 64, 0, 80, 32 }
   return {
     piece("wall", { { 48, 0, 240, 32 } }, 32, { fill = 16, foot = 32, side = side }),
-    piece("wall_mid", { { 0, 96, 48, 128 } }, 32, { fill = 16, foot = 128, side = side }),
-    piece("wall_low", { { 48, 320, 96, 352 } }, 32, { fill = 16, foot = 352, side = side }),
+    -- the lower two run back to the dark behind them (`back`): a slab a cell deep, they left floor
+    -- laid behind them under the dark
+    piece("wall_mid", { { 0, 96, 48, 128 } }, 32, { fill = 16, foot = 128, side = side, back = 96, solid = true }),
+    piece("wall_low", { { 48, 320, 96, 352 } }, 32, { fill = 16, foot = 352, side = side, back = 320, solid = true }),
   }
 end
 
@@ -2651,15 +2892,36 @@ add("trick_house_corridor", "LAYOUT_ROUTE110_TRICK_HOUSE_CORRIDOR", { 0x229 }, o
 
 -- ── the link rooms, and the truck ──────────────────────────────────────────────
 
--- a link room: its back wall (x0 to x1, on `foot`) and its side walls along x0 and x1 to z1
+-- a link room: its back wall (x0 to x1, on `foot`) and its side walls along x0 and x1 to z1. Where
+-- a rim runs down a side, the wall is the rim whole: a block the wall's height, its top the rim as
+-- drawn (`flat`), its inner face the wall - a wall on the rim's inner edge alone left the rim at the
+-- floor's level behind it, the floor seeming to run on past the wall.
 local function linkRoom(w, h, foot, x0, x1, z1, top)
   top = top or 0
   local side = { x0 + 16, top, x0 + 32, foot }
   return {
-    piece("wall", { { x0 ~= 0 and x0 - 16 or 0, top, x1 < w and x1 + 16 or w, foot } }, foot - top,
-      { fill = 16, foot = foot, side = side }),
-    piece("side_w", {}, foot - top, { side = side, walls = { { { x0, z1 }, { x0, foot } } } }),
-    piece("side_e", {}, foot - top, { side = side, walls = { { { x1, foot }, { x1, z1 } } } }),
+    piece("wall", { { x0 - 16, top, x1 + 16, foot } }, foot - top, { fill = 16, foot = foot, side = side }),
+    piece("side_w", { { x0 - 16, foot, x0, z1 } }, foot - top,
+      { side = side, flat = true, walls = { { { x0, z1 }, { x0, foot } } } }),
+    piece("side_e", { { x1, foot, x1 + 16, z1 } }, foot - top,
+      { side = side, flat = true, walls = { { { x1, foot }, { x1, z1 } } } }),
+  }
+end
+
+-- The Union Room's floor runs to the map's edges, and its walls stand there. The back wall turns its
+-- corners on the slant, its foot dropping a pixel every two to the map's edge (row 32 at x 15, row
+-- 39.5 at x 0): each corner a prism (`plan`).
+local function unionRoom()
+  local side = { 80, 0, 96, 32 }
+  local floor = { "9ceea4", "c5ffcd" }
+  return {
+    piece("wall", { { 15, 0, 225, 32 } }, 32, { fill = 16, foot = 32, side = side }),
+    piece("wall_corner_w", { { 0, 0, 15, 40 } }, 32, { plan = { { 0, 32 }, { 15, 32 }, { 0, 39.5 } }, side = side,
+      leave = floor }),
+    piece("wall_corner_e", { { 225, 0, 240, 40 } }, 32, { plan = { { 225, 32 }, { 240, 32 }, { 240, 39.5 } }, side = side,
+      leave = floor }),
+    piece("side_w", {}, 32, { side = side, walls = { { { 0, 176 }, { 0, 39.5 } } } }),
+    piece("side_e", {}, 32, { side = side, walls = { { { 240, 39.5 }, { 240, 176 } } } }),
   }
 end
 
@@ -2669,7 +2931,8 @@ local function recordCorner()
     piece("seat_sw", { { 112, 85, 128, 111 } }, 14),
     piece("seat_ne", { { 192, 53, 208, 79 } }, 14),
     piece("seat_se", { { 192, 85, 208, 111 } }, 14),
-    piece("table", { { 128, 67, 192, 112 } }, 12),
+    -- round the receptionist, who stands in its middle (10,5): her cell left to the map
+    piece("table", { { 128, 67, 192, 112 } }, 12, { skip = { { 10, 5 } } }),
   }, linkRoom(320, 160, 32, 64, 256, 144))
 end
 
@@ -2689,7 +2952,7 @@ for _, r in ipairs({
   { "trade_center", "LAYOUT_TRADE_CENTER", 0x208,
     function() return cat({ piece("machine", { { 82, 68, 110, 104 } }, 16) }, linkRoom(192, 144, 48, 16, 176, 128)) end },
   { "record_corner", "LAYOUT_RECORD_CORNER", 0x2c4, recordCorner },
-  { "union_room", "LAYOUT_UNION_ROOM", 0x213, function() return linkRoom(240, 192, 32, 0, 240, 176) end },
+  { "union_room", "LAYOUT_UNION_ROOM", 0x213, unionRoom },
   { "inside_of_truck", "LAYOUT_INSIDE_OF_TRUCK", 0x20a, insideOfTruck },
 }) do add(r[1], r[2], { r[3] }, ownShell(r[4]())) end
 
@@ -2704,13 +2967,15 @@ local function ssTidalCorridor()
   }
 end
 
--- rectPieces over runsOf(cells), each piece with its own options besides (extra[name])
+-- rectPieces over runsOf(cells), each piece with its own options besides (extra[name]), its
+-- `height` too
 local function kwPieces(prefix, cells, height, extra)
   local out = {}
   for _, r in ipairs(runRects(runsOf(cells))) do
     local x0, y0, x1, y1 = r[1], r[2], r[3], r[4]
     local name = ("%s_%d_%d"):format(prefix, x0 / 16, y0 / 16)
-    out[#out + 1] = piece(name, { { x0, y0, x1, y1 } }, math.min(height, y1 - y0 - 4), extra[name])
+    local kw = extra[name]
+    out[#out + 1] = piece(name, { { x0, y0, x1, y1 } }, kw and kw.height or math.min(height, y1 - y0 - 4), kw)
   end
   return out
 end
@@ -2732,23 +2997,80 @@ local SS_TIDAL_CARGO = cellRuns({ { 2, 2, 3 }, { 3, 2, 3 }, { 6, 2, 3 }, { 7, 2,
   { 6, 11, 12 }, { 8, 11, 11 }, { 9, 11, 11 }, { 11, 11, 11 }, { 12, 11, 11 }, { 15, 10, 12 }, { 16, 10, 12 } })
 
 local SS_TIDAL_CABIN_X = { 1, 10, 19, 28 }
+-- the beds, their sides dressed with a plain patch of their blanket: 6 px tall, their footboard and
+-- legs their front; and the bins on the carpet, the carpet round them left
 local SS_TIDAL_BLANKET = { n0_1_2 = { 29, 41 }, n0_6_2 = { 102, 41 }, n1_10_2 = { 173, 41 }, n1_15_2 = { 246, 41 },
                            n2_19_2 = { 317, 41 }, n3_33_2 = { 534, 41 }, s0_1_11 = { 29, 185 }, s0_6_11 = { 102, 185 },
-                           s2_24_11 = { 390, 185 } }
-local SS_TIDAL_FURNITURE_KW = { furniture_n1_10_5 = { leave = { "de7b52", "bd5a41", "bd7341", "dea462" } } }
+                           s1_15_11 = { 246, 185 }, s2_24_11 = { 390, 185 }, s3_28_11 = { 461, 185 } }
+local SS_TIDAL_CARPET = { "de7b52", "bd5a41", "bd7341", "dea462" }
+local SS_TIDAL_FURNITURE_KW = {}
 for k, xy in pairs(SS_TIDAL_BLANKET) do
-  SS_TIDAL_FURNITURE_KW["furniture_" .. k] = { solid = true, side = { xy[1], xy[2], xy[1] + 6, xy[2] + 6 } }
+  SS_TIDAL_FURNITURE_KW["furniture_" .. k] = { solid = true, side = { xy[1], xy[2], xy[1] + 6, xy[2] + 6 }, height = 6 }
+end
+for _, k in ipairs({ "n0_7_7", "n1_10_5", "s1_16_13", "n2_23_7", "s3_28_13" }) do
+  SS_TIDAL_FURNITURE_KW["furniture_" .. k] = { leave = SS_TIDAL_CARPET }
 end
 local SS_TIDAL_FURNITURE = {
   n0 = "1,2 2,2 6,2 7,2 1,3 2,3 6,3 7,3 5,6 6,6 5,7 6,7 7,7",
   s0 = "1,11 2,11 6,11 7,11 1,12 2,12 6,12 7,12",
   n1 = "10,2 11,2 15,2 16,2 10,3 11,3 15,3 16,3 10,5 13,5 14,5 13,6 14,6",
-  s1 = "15,11 16,11 11,12 12,12 15,12 16,12 11,13 12,13 16,13",
-  n2 = "19,2 20,2 19,3 20,3 22,5 23,5 22,6 23,6 23,7",
+  s1 = "15,11 16,11 11,12 12,12 15,12 16,12 11,13 12,13",
+  n2 = "19,2 20,2 19,3 20,3 22,5 23,5 22,6 23,6",
   s2 = "19,11 20,11 24,11 25,11 19,12 20,12 24,12 25,12",
   n3 = "28,2 29,2 33,2 34,2 28,3 29,3 33,3 34,3 28,4 33,6 34,6 33,7 34,7",
-  s3 = "28,11 29,11 28,12 29,12 31,12 32,12 33,12 34,12 28,13 31,13 32,13 33,13 34,13",
+  s3 = "28,11 29,11 28,12 29,12 31,12 32,12 33,12 34,12 31,13 32,13 33,13 34,13",
 }
+-- the bins against a bed or a table: pieces of their own (in the rectangles of their cells, half of
+-- the bed stood as tall as the bin)
+local SS_TIDAL_BINS = { s1 = "16,13", n2 = "23,7", s3 = "28,13" }
+
+-- A cabin wall's white top, drawn outside the cabin beside it, where the wall is the ship's side; and
+-- halfway across the dark between two cabins
+local CABIN_RIM, CABIN_HALF = 6, 16
+
+--- A cabin's side walls (the Tidal's and the Abandoned Ship's), from its back wall (`top` to `foot`)
+--- to `endZ`: blocks the wall's height, reaching out from the cabin (`reach`, west and east) over what
+--- is drawn beside it - at the ship's sides its white rim; between two cabins half the dark between
+--- them, the two blocks one partition. Open where a passage runs through a side (`gaps`,
+--- { { side, z0, z1 } }): the stretch before it is a block, the one after it a wall on the cabin's
+--- edge (a block there hid the passage from the camera).
+local function cabinSides(name, x0, x1, top, foot, endZ, side, gaps, reach)
+  reach = reach or { CABIN_RIM, CABIN_RIM }
+  local h = foot - top
+  local out = {}
+  for _, sxr in ipairs({ { "w", x0, reach[1] }, { "e", x1, reach[2] } }) do
+    local s, x, r = sxr[1], sxr[2], sxr[3]
+    local r0, r1 = x, x + r
+    if s == "w" then r0, r1 = x - r, x end
+    local cuts = {}
+    for _, g in ipairs(gaps or {}) do
+      if g[1] == s then cuts[#cuts + 1] = { g[2], g[3] } end
+    end
+    table.sort(cuts, function(a, b) return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2]) end)
+    local runs, z = {}, foot
+    for _, c in ipairs(cuts) do
+      runs[#runs + 1] = { z, c[1] }
+      z = c[2]
+    end
+    runs[#runs + 1] = { z, endZ }
+    for i, ab in ipairs(runs) do
+      local a, b = ab[1], ab[2]
+      local n = ("side_%s_%s%s"):format(name, s, #runs > 1 and ("_" .. (i - 1)) or "")
+      if a == foot then
+        out[#out + 1] = piece(n, { { r0, top, r1, b } }, h, { solid = true, side = side })
+      else
+        out[#out + 1] = piece(n, {}, h, { side = side, walls = { s == "w" and { { x, b }, { x, a } } or { { x, a }, { x, b } } } })
+      end
+    end
+  end
+  return out
+end
+
+-- the `reach` of the i-th (from 0) of n cabins side by side: half the dark towards a neighbour, the
+-- rim at the ship's sides
+local function cabinReach(i, n)
+  return { i == 0 and CABIN_RIM or CABIN_HALF, i == n - 1 and CABIN_RIM or CABIN_HALF }
+end
 
 local function ssTidalRooms()
   local out = {}
@@ -2757,14 +3079,14 @@ local function ssTidalRooms()
     for _, rw in ipairs({ { "n", 0, 32, 128 }, { "s", 144, 176, 272 } }) do
       local row, top, foot, endZ = rw[1], rw[2], rw[3], rw[4]
       local name = row .. (i - 1)
-      local cells = {}
-      for a, b in SS_TIDAL_FURNITURE[name]:gmatch("(%d+),(%d+)") do cells[#cells + 1] = { tonumber(a), tonumber(b) } end
       local side = { x0, top, x0 + 16, foot }
-      out = cat(out, kwPieces("furniture_" .. name, cells, 12, SS_TIDAL_FURNITURE_KW), {
-        piece("wall_" .. name, { { x0, top, x1, foot } }, 32, { fill = 16, foot = foot, side = side }),
-        piece(("side_%s_w"):format(name), {}, 32, { side = side, walls = { { { x0, endZ }, { x0, foot } } } }),
-        piece(("side_%s_e"):format(name), {}, 32, { side = side, walls = { { { x1, foot }, { x1, endZ } } } }),
-      })
+      for _, group in ipairs({ SS_TIDAL_FURNITURE[name], SS_TIDAL_BINS[name] or "" }) do
+        local cells = {}
+        for a, b in group:gmatch("(%d+),(%d+)") do cells[#cells + 1] = { tonumber(a), tonumber(b) } end
+        out = cat(out, kwPieces("furniture_" .. name, cells, 12, SS_TIDAL_FURNITURE_KW))
+      end
+      out = cat(out, { piece("wall_" .. name, { { x0, top, x1, foot } }, 32, { fill = 16, foot = foot, side = side }) },
+        cabinSides(name, x0, x1, top, foot, endZ, side, nil, cabinReach(i - 1, #SS_TIDAL_CABIN_X)))
     end
   end
   return out
@@ -2912,8 +3234,9 @@ end
 -- ── the Abandoned Ship ──────────────────────────────────────────────────────────
 
 -- a cabin `cells` wide from x0: its back wall from `top` on `foot` (round a passage broken through
--- it: gap), and its side walls from it to `endZ`, open where a passage runs through them
-local function shipCabin(name, x0, top, foot, endZ, gap, sideGaps, cells)
+-- it: gap), and its side walls from it to `endZ` (cabinSides, `reach`), open where a passage runs
+-- through them
+local function shipCabin(name, x0, top, foot, endZ, gap, sideGaps, cells, reach)
   cells = cells or 7
   local x1 = x0 + 16 * cells
   local side = { x0, top, x0 + 16, foot }
@@ -2923,26 +3246,7 @@ local function shipCabin(name, x0, top, foot, endZ, gap, sideGaps, cells)
     out[#out + 1] = piece("wall_" .. name .. (gap and ("_" .. (i - 1)) or ""), { { ab[1], top, ab[2], foot } }, 32,
       { fill = 16, foot = foot, side = side })
   end
-  for _, sx in ipairs({ { "w", x0 }, { "e", x1 } }) do
-    local s, x = sx[1], sx[2]
-    local cuts = {}
-    for _, g in ipairs(sideGaps or {}) do
-      if g[1] == s then cuts[#cuts + 1] = { g[2], g[3] } end
-    end
-    table.sort(cuts, function(a, b) return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2]) end)
-    local runs, z = {}, foot
-    for _, c in ipairs(cuts) do
-      runs[#runs + 1] = { z, c[1] }
-      z = c[2]
-    end
-    runs[#runs + 1] = { z, endZ }
-    for i, ab in ipairs(runs) do
-      local a, b = ab[1], ab[2]
-      out[#out + 1] = piece(("side_%s_%s%s"):format(name, s, #runs > 1 and ("_" .. (i - 1)) or ""), {}, 32,
-        { side = side, walls = { s == "w" and { { x, b }, { x, a } } or { { x, a }, { x, b } } } })
-    end
-  end
-  return out
+  return cat(out, cabinSides(name, x0, x1, top, foot, endZ, side, sideGaps, reach))
 end
 
 local function shipCorridors1f()
@@ -2959,12 +3263,30 @@ local function shipCorridors1f()
   }
 end
 
+-- The doors whose bottoms the ship's scripts change, locked and unlocked
+-- (METATILE_InsideShip_IntactDoor_Bottom_*): both shut, told apart by their lights. A door's column of
+-- its block stands whole in each state (`when`), the other state's read off the room drawn so (the
+-- `_unlocked`/`_locked` rooms) - left drawn, its bottom lay on the floor under its upper half.
+local SHIP_DOOR_LOCKED, SHIP_DOOR_UNLOCKED = 0x233, 0x22B
+
+-- the column of a block of cabins down to the floor through the door at `door` { x, y }, standing
+-- while that door's bottom is `state`
+local function shipDoorColumn(name, rect, door, state, face)
+  return piece(name .. (state == SHIP_DOOR_LOCKED and "_locked" or "_unlocked"), { rect }, 26,
+    { solid = true, side = face, when = { door[1], door[2], state } })
+end
+
+-- the north-east block's door (11,4)
+local function shipCorridorsB1fDoor(state)
+  return shipDoorColumn("block_ne_door", { 176, 0, 192, 79 }, { 11, 4 }, state, { 160, 54, 176, 78 })
+end
+
 local function shipCorridorsB1f()
   local side = { 0, 0, 16, 32 }
   return {
     piece("block_nw", { { 32, 0, 128, 79 } }, 26, { solid = true, side = { 32, 54, 48, 78 } }),
     piece("block_ne_w", { { 160, 0, 176, 79 } }, 26, { solid = true, side = { 160, 54, 176, 78 } }),
-    piece("block_ne_lintel", { { 176, 0, 192, 64 } }, 26, { solid = true, foot = 79, side = { 160, 54, 176, 78 } }),
+    shipCorridorsB1fDoor(SHIP_DOOR_UNLOCKED),
     piece("block_ne_e", { { 192, 0, 208, 79 } }, 26, { solid = true, side = { 160, 54, 176, 78 } }),
     piece("block_s", { { 64, 121, 208, 160 } }, 26, { solid = true, side = { 64, 121, 80, 147 } }),
     piece("wall_w", { { 0, 0, 32, 32 } }, 32, { fill = 16, foot = 32, side = side }),
@@ -2972,14 +3294,30 @@ local function shipCorridorsB1f()
   }
 end
 
+local SHIP_HIDDEN_FACE = { 32, 117, 48, 142 }
+
+-- the doors (3,8) and (6,8), their columns whole (the west one a row short at its top, under the
+-- indent at (3,3))
+local function shipHiddenDoors(state)
+  local out = {}
+  for _, c in ipairs({ { 3, 64 }, { 6, 57 } }) do
+    out[#out + 1] = shipDoorColumn("block_" .. c[1], { c[1] * 16, c[2], c[1] * 16 + 16, 143 }, { c[1], 8 }, state,
+      SHIP_HIDDEN_FACE)
+  end
+  return out
+end
+
+-- the hidden floor's corridor round its block of cabins; its script changes the doors' bottoms at
+-- (3,8) and (6,8) (their columns standing in each state: shipDoorColumn) and the indents at (3,3)
+-- and (9,3), whose cells are in no piece, the columns under them a row shorter
 local function shipHiddenCorridors()
   local side = { 16, 0, 32, 32 }
-  local face = { 32, 117, 48, 142 }
   local out = {}
-  for _, r in ipairs({ { 32, 57, 48, 143 }, { 48, 64, 64, 128 }, { 64, 57, 96, 143 }, { 96, 57, 112, 128 },
-                       { 112, 57, 144, 143 }, { 144, 64, 160, 143 }, { 160, 57, 176, 143 } }) do
-    out[#out + 1] = piece("block_" .. (r[1] / 16), { r }, 26, { solid = true, side = face, foot = r[4] < 143 and 143 or nil })
+  for _, r in ipairs({ { 32, 57, 48, 143 }, { 64, 57, 96, 143 }, { 112, 57, 144, 143 }, { 144, 64, 160, 143 },
+                       { 160, 57, 176, 143 } }) do
+    out[#out + 1] = piece("block_" .. (r[1] / 16), { r }, 26, { solid = true, side = SHIP_HIDDEN_FACE })
   end
+  out = cat(out, shipHiddenDoors(SHIP_DOOR_LOCKED))
   out[#out + 1] = piece("wall", { { 0, 0, 208, 32 } }, 32, { fill = 16, foot = 32, side = side })
   return out
 end
@@ -2991,8 +3329,8 @@ local function shipHiddenRooms()
   end
   for i, xn in ipairs({ { 16, 12 }, { 240, 13 }, { 480, 13 } }) do
     local gapsN = i == 2 and { { "e", 48, 64 } } or i == 3 and { { "w", 48, 64 } } or {}
-    out = cat(out, shipCabin("n" .. (i - 1), xn[1], 0, 32, 112, nil, gapsN, xn[2]),
-      shipCabin("s" .. (i - 1), xn[1], 128, 160, 240, nil, nil, xn[2]))
+    out = cat(out, shipCabin("n" .. (i - 1), xn[1], 0, 32, 112, nil, gapsN, xn[2], cabinReach(i - 1, 3)),
+      shipCabin("s" .. (i - 1), xn[1], 128, 160, 240, nil, nil, xn[2], cabinReach(i - 1, 3)))
   end
   return out
 end
@@ -3019,9 +3357,10 @@ end
 for _, r in ipairs({
   { "abandoned_ship_corridors_1f", "LAYOUT_ABANDONED_SHIP_CORRIDORS_1F", 0x203, shipCorridors1f },
   { "abandoned_ship_rooms_1f", "LAYOUT_ABANDONED_SHIP_ROOMS_1F", 0x238, function()
-      return cat(shipCabin("n0", 16, 0, 32, 128), shipCabin("n1", 160, 0, 32, 128),
-        shipCabin("s0", 16, 144, 176, 272, nil, { { "e", 208, 224 } }),
-        shipCabin("s1", 160, 144, 176, 272, { 208, 224 }, { { "w", 208, 224 } }))
+      local w, e = cabinReach(0, 2), cabinReach(1, 2)
+      return cat(shipCabin("n0", 16, 0, 32, 128, nil, nil, nil, w), shipCabin("n1", 160, 0, 32, 128, nil, nil, nil, e),
+        shipCabin("s0", 16, 144, 176, 272, nil, { { "e", 208, 224 } }, nil, w),
+        shipCabin("s1", 160, 144, 176, 272, { 208, 224 }, { { "w", 208, 224 } }, nil, e))
     end },
   { "abandoned_ship_rooms2_1f", "LAYOUT_ABANDONED_SHIP_ROOMS2_1F", 0x238, function()
       return cat(shipCabin("n0", 16, 0, 32, 128), shipCabin("s0", 16, 144, 176, 272, { 64, 80 }))
@@ -3029,11 +3368,14 @@ for _, r in ipairs({
   { "abandoned_ship_corridors_b1f", "LAYOUT_ABANDONED_SHIP_CORRIDORS_B1F", 0x202, shipCorridorsB1f },
   { "abandoned_ship_rooms_b1f", "LAYOUT_ABANDONED_SHIP_ROOMS_B1F", 0x238, function()
       local out = {}
-      for i, x0 in ipairs({ 16, 160, 304 }) do out = cat(out, shipCabin("c" .. (i - 1), x0, 0, 32, 128)) end
+      for i, x0 in ipairs({ 16, 160, 304 }) do
+        out = cat(out, shipCabin("c" .. (i - 1), x0, 0, 32, 128, nil, nil, nil, cabinReach(i - 1, 3)))
+      end
       return out
     end },
   { "abandoned_ship_rooms2_b1f", "LAYOUT_ABANDONED_SHIP_ROOMS2_B1F", 0x238, function()
-      return cat(shipCabin("w", 16, 0, 32, 128, nil, { { "e", 64, 80 } }), shipCabin("e", 160, 0, 32, 128, nil, { { "w", 64, 80 } }))
+      return cat(shipCabin("w", 16, 0, 32, 128, nil, { { "e", 64, 80 } }, nil, cabinReach(0, 2)),
+        shipCabin("e", 160, 0, 32, 128, nil, { { "w", 64, 80 } }, nil, cabinReach(1, 2)))
     end },
   { "abandoned_ship_room_b1f", "LAYOUT_ABANDONED_SHIP_ROOM_B1F", 0x238, function() return shipCabin("c", 16, 0, 32, 128) end },
   { "abandoned_ship_hidden_floor_corridors", "LAYOUT_ABANDONED_SHIP_HIDDEN_FLOOR_CORRIDORS", 0x202, shipHiddenCorridors },
@@ -3050,75 +3392,90 @@ for _, r in ipairs({
       return { piece("wall", { { 0, 0, 336, 32 } }, 32, { fill = 16, foot = 32, side = { 16, 0, 32, 32 } }) }
     end },
 }) do add(r[1], r[2], { r[3] }, ownShell(r[4]())) end
+-- the scripted doors' other state, read off the room drawn so
+add("abandoned_ship_hidden_floor_corridors_unlocked", "LAYOUT_ABANDONED_SHIP_HIDDEN_FLOOR_CORRIDORS", { 0x202 },
+  ownShell(shipHiddenDoors(SHIP_DOOR_UNLOCKED)), { draw = { { 3, 8, SHIP_DOOR_UNLOCKED }, { 6, 8, SHIP_DOOR_UNLOCKED } } })
+add("abandoned_ship_corridors_b1f_locked", "LAYOUT_ABANDONED_SHIP_CORRIDORS_B1F", { 0x202 },
+  ownShell({ shipCorridorsB1fDoor(SHIP_DOOR_LOCKED) }), { draw = { { 11, 4, SHIP_DOOR_LOCKED } } })
 
 -- ── the Aqua Hideout ────────────────────────────────────────────────────────────
 
 local AQUA_TANKS = { ["1F"] = { { 2, 16 }, { 24, 19 }, { 2, 23 }, { 24, 24 } }, B2F = { { 17, 7 }, { 21, 8 }, { 25, 8 }, { 28, 8 } } }
 local AQUA_FLOOR = { "acb494", "839473", "dedec5", "6a7b41", "8bb4ac", "a4cdbd", "9c8b94", "628b83", "739c8b" }
 local AQUA_SEE = cat(AQUA_FLOOR, { "526ad5", "29418b", "39529c", "6a83d5", "acc5e6", "8ba4de" })
--- `#` partition, `-` a long railing, `[` and `]` the west and east side railings
+local AQUA_FACE, AQUA_RAIL, AQUA_KERB = 27, 15, 5
+-- `#` partition, `-` a long railing, `[` and `]` the west and east side railings, `:` beyond the room
+-- (the dark round it, a back wall drawn over no collision): no floor.
+--
+-- A partition's face is 27 px, from the light line at its top edge to its foot; its top is white, as
+-- deep as its cells (`back`), laid back there with its own white rows. Where the cell north of it is
+-- floor, its top's front rows begin 4 px into that cell, as Dewford's blocks. The railings stand 15
+-- px, the harbor's and the shipyard's height. A side railing is drawn as its top line alone: one plane
+-- of bars down its middle (`flank`), the bars of a cell in the middle of the floor's first long
+-- railing, with a solid kerb under it; all of them the floor's own (`modelled`), not the harbor's
+-- found again.
 local AQUA_MAPS = {
   ["1F"] = [[
-.....######################.
-.....#################.####.
-.#####....................#.
-.#####....................#.
-.#........................#.
-.#......------------......#.
-.#......[..........]......#.
-.#......[..........]......#.
-.#......------------......#.
-.#........................#.
-.#........................#.
-.#...--------..--------...#.
-.#...[................]...#.
-.#...[................]...#.
-.#...[................]...#.
-.#...[................]...#.
-.#...-................-...#.
-.#........................#.
-.#........................#.
-.#...-................-...#.
-.#...[................]...#.
-.#...[................]...#.
-.#...[................]...#.
-.#...[................]...#.
-.#...-................-...#.
-.#........................#.
-.#........................#.
-.#........................#.
-.#........................#.
-............................
+:::::######################:
+:::::#################.####:
+:#####....................#:
+:#####....................#:
+:#........................#:
+:#......------------......#:
+:#......[..........]......#:
+:#......[..........]......#:
+:#......------------......#:
+:#........................#:
+:#........................#:
+:#...--------..--------...#:
+:#...[................]...#:
+:#...[................]...#:
+:#...[................]...#:
+:#...[................]...#:
+:#...-................-...#:
+:#........................#:
+:#........................#:
+:#...-................-...#:
+:#...[................]...#:
+:#...[................]...#:
+:#...[................]...#:
+:#...[................]...#:
+:#...-................-...#:
+:#........................#:
+:#........................#:
+:#........................#:
+:#........................#:
+:..........................:
 ]],
   B1F = [[
-.......###########################......###########
-.......#####.#####.##########.####......###########
-########......#..........#.......#......#.........#
-###.####......#..........#.......#......#.........#
-#.............#..........#.......#......#.........#
-#.............#..........#.......#......#.........#
-#.............####################......#---------#
-#.............####################......#[.......]#
-#.............#..........#.......#......#---------#
-#.............#..........#.......#......#.........#
-#.............#..........#.......#......#---------#
-#.............#..........#.......#......#[.......]#
-##########################.......#......#---------#
-##########################.......#......#.........#
-#........................#########......#---------#
-#........................#########......#[.......]#
-#---------------.................#......#---------#
-#[.............].................#......#.........#
-#[.............].................#......#.........#
-#---------------.................#......###########
-#................................#......###########
-#................................#.................
-##################################.................
-##################################.................
+:::::::###########################::::::###########
+:::::::#####.#####.##########.####::::::###########
+########......#..........#.......#::::::#.........#
+###.####......#..........#.......#::::::#.........#
+#.............#..........#.......#::::::#.........#
+#.............#..........#.......#::::::#.........#
+#.............####################::::::#---------#
+#.............####################::::::#[.......]#
+#.............#..........#.......#::::::#---------#
+#.............#..........#.......#::::::#.........#
+#.............#..........#.......#::::::#---------#
+#.............#..........#.......#::::::#[.......]#
+##########################.......#::::::#---------#
+##########################.......#::::::#.........#
+#........................#########::::::#---------#
+#........................#########::::::#[.......]#
+#---------------.................#::::::#---------#
+#[.............].................#::::::#.........#
+#[.............].................#::::::#.........#
+#---------------.................#::::::###########
+#................................#::::::###########
+#................................#:::::::::::::::::
+##################################:::::::::::::::::
+##################################:::::::::::::::::
 ]],
   B2F = [[
-......########################...#
-......######.#####.###############
+::::::########################:::#
+::::::######.#####.###############
 #######.......#..................#
 ###.###.......#..................#
 #.....#.......#..................#
@@ -3146,21 +3503,41 @@ local AQUA_MAPS = {
 
 local function aquaHideout(floor)
   local rows = rowsOf(AQUA_MAPS[floor])
-  local out = rectPieces("partition", runsOf(cellsOf(rows, "#", 0)), 23, { leave = AQUA_FLOOR })
-  local longs = runRects(runsOf(cellsOf(rows, "-", 0)))
-  local x0, y0 = longs[1][1], longs[1][2]
-  local bars = { x0 + 2, y0, x0 + 14, y0 + 8 }
-  for _, r in ipairs(longs) do
-    out[#out + 1] = piece(("edge_rail_%d_%d"):format(r[1] / 16, r[2] / 16), { r }, 12, { through = true, leave = AQUA_SEE })
+  -- 4 px into the cell north, where that is floor (its top's lip)
+  local function lip(x0, y0, x1)
+    if y0 == 0 then return 0 end
+    local above = rows[y0 / 16]:sub(x0 / 16 + 1, x1 / 16)
+    return above:match("^%.+$") and 4 or 0
   end
+  local out = {}
+  for _, r in ipairs(runRects(runsOf(cellsOf(rows, "#", 0)))) do
+    local x0, y0, x1, y1 = r[1], r[2], r[3], r[4]
+    out[#out + 1] = piece(("partition_%d_%d"):format(x0 / 16, y0 / 16), { { x0, y0 - lip(x0, y0, x1), x1, y1 } },
+      math.min(AQUA_FACE, y1 - y0 - 4), { back = y0, leave = AQUA_FLOOR })
+  end
+  local longs = runRects(runsOf(cellsOf(rows, "-", 0)))
+  -- a side railing's side: the bars of the floor's first long railing, a cell in from its corner
+  -- post, and its kerb, the rows under the bars
+  local x0, y0 = longs[1][1], longs[1][2]
+  local bars = { x0 + 16, y0 + 3, x0 + 32, y0 + 10 }
+  local kerb = { x0 + 16, y0 + 11, x0 + 32, y0 + 16 }
+  for _, r in ipairs(longs) do
+    out[#out + 1] = piece(("edge_rail_%d_%d"):format(r[1] / 16, r[2] / 16), { r }, AQUA_RAIL,
+      { through = true, leave = AQUA_SEE })
+  end
+  -- the side railings, west and east (mirrored): only their top line is drawn, between the long
+  -- railings north and south, one frame with them: back to the front of the one north (`back`),
+  -- standing a railing's height south of its drawn end (`foot`). The strip's middle four columns are
+  -- the rail, the two either side its kerb (the pieces claim front first)
   for _, cd in ipairs({ { "[", 0 }, { "]", 8 } }) do
     local ch, dx = cd[1], cd[2]
     for _, r in ipairs(runRects(runsOf(cellsOf(rows, ch, 0)))) do
       local a, b, d = r[1], r[2], r[4]
-      if ch == "]" or d - b == 16 then
-        out[#out + 1] = piece(("edge_rail_%s_%d_%d"):format(ch == "[" and "w" or "e", a / 16, b / 16),
-          { { a + dx, b, a + dx + 8, d } }, 12, { through = true, leave = AQUA_SEE, side = bars })
-      end
+      local name = ("%s_%d_%d"):format(ch == "[" and "w" or "e", a / 16, b / 16)
+      out[#out + 1] = piece("edge_rail_" .. name, { { a + dx + 2, b, a + dx + 6, d } }, AQUA_RAIL,
+        { through = true, leave = AQUA_SEE, side = bars, flank = true, back = b, foot = d + AQUA_RAIL })
+      out[#out + 1] = piece("edge_kerb_" .. name, { { a + dx, b, a + dx + 8, d } }, AQUA_KERB,
+        { leave = AQUA_SEE, side = kerb, back = b, foot = d + AQUA_RAIL })
     end
   end
   for _, c in ipairs(AQUA_TANKS[floor] or {}) do
@@ -3170,8 +3547,19 @@ local function aquaHideout(floor)
   return out
 end
 
+-- the side railings' cells, in the room's pixels: the room's `modelled`
+local function aquaSideRails(floor)
+  local rows = rowsOf(AQUA_MAPS[floor])
+  local out = {}
+  for _, ch in ipairs({ "[", "]" }) do
+    for _, r in ipairs(runRects(runsOf(cellsOf(rows, ch, 0)))) do out[#out + 1] = r end
+  end
+  return out
+end
+
 for _, f in ipairs({ "1F", "B1F", "B2F" }) do
-  add("aqua_hideout_" .. f:lower(), "LAYOUT_AQUA_HIDEOUT_" .. f, { 0x228 }, ownShell(aquaHideout(f)))
+  add("aqua_hideout_" .. f:lower(), "LAYOUT_AQUA_HIDEOUT_" .. f, { 0x228 }, ownShell(aquaHideout(f)),
+    { modelled = aquaSideRails(f) })
 end
 
 -- ── the Magma Hideout: its machines, each modelled in the room that has fewest of it ──

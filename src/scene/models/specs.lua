@@ -499,13 +499,50 @@ return function(K)
     return { base, roof_lo, upper_storey, roof_hi }
   end
 
+  -- Lilycove's Cove Lily Motel (96 x 80): Littleroot's house thatched and 16 wider, built the same
+  -- way - a hipped lower roof over the whole width, the upper storey (x 17-80) standing on it where
+  -- the pent drawn in front of it ends, its own hipped roof:
+  --     rows  0- 9  upper ridge cap           rows 16-25 lower ridge cap (wings)
+  --     rows  9-16  upper ridge front         rows 25-31 lower ridge front
+  --     rows 16-35  upper thatch              rows 46-50 lower thatch (pent)
+  --     rows 35-40  upper eave                rows 50-56 lower eave
+  --     rows 40-46  upper storey's windows    rows 56-80 ground floor
   local function lilycove_motel()
-    return two_storey_house(96, 80,
-      { cap = { 16, 25 }, teeth = { 25, 31 }, slope = { 31, 50 }, course = { 32, 40 }, fascia = { 50, 56 },
-        wrap = { 18, 58 }, fascia_wrap = { 18, 58 }, ridge_wrap = { 2, 10 } },
-      { cap = { 0, 9 }, teeth = { 9, 16 }, slope = { 16, 35 }, course = { 16, 24 }, fascia = { 35, 40 },
-        wrap = { 18, 58 }, fascia_wrap = { 18, 58 }, ridge_wrap = { 22, 62 } },
-      { 17, 80 }, { 40, 46 }, 4, { 56, 80 }, { 3, 6 }, { 30, 38 })
+    local front_z, back_z = 80, 16    -- the four collision rows, as Littleroot's
+    local overhang = 2
+    local thatch = { 18, 58 }         -- clean courses away from the verges
+    -- (the lower roof: the four rows drawn in front of the upper storey, then courses of the upper
+    -- roof's clean thatch, as Littleroot's lower roof repeats its upper courses)
+    local lower = HipRoof("roof_lo", 0, 96, front_z + overhang, back_z - overhang, front_z + overhang - 56, {
+      fascia = Strip({ 50, 56 }, { wrap = thatch }),
+      slope = Strip({ 46, 50 }, { rep = { 16, 24 }, wrap = thatch }),
+      teeth = { 25, 31 }, cap = { 16, 25 }, pitch = PITCH, run = 7,
+      ridge_u = { 0, 96 }, end_tile = Tile(2, 25, 10, 31), ridgeWrap = { 2, 10 } })
+    -- the upper storey stands on the pent roof where its fourth row ends
+    local z_wall, y_base = K.slopePoint(lower, 4)
+    local zf_hi = z_wall + overhang
+    local y0_hi = zf_hi - 40          -- the upper eave's foot is drawn on row 40
+    local zb_hi = (lower.zf + lower.zb) - zf_hi
+    local upper = HipRoof("roof_hi", 17, 80, zf_hi, zb_hi, y0_hi, {
+      fascia = Strip({ 35, 40 }, { wrap = thatch }),
+      slope = Strip({ 31, 35 }, { rep = { 16, 24 }, wrap = thatch }),
+      teeth = { 9, 16 }, cap = { 0, 9 }, pitch = PITCH, run = 6,
+      ridge_u = { 17, 80 }, end_tile = Tile(22, 9, 30, 16), ridgeWrap = { 22, 62 } })
+    local storey_back = zb_hi + overhang
+    local band = Tile(30, 40, 38, 46, { top = y0_hi })
+    local storey = Prism("storey", 19, 78,
+      { { z_wall, y_base - 2 }, { z_wall, y0_hi }, { storey_back, y0_hi }, { storey_back, y_base - 2 } },
+      { edges = { [0] = Proj(40, 46), [2] = band }, skip = { 1, 3 },
+        caps = { Band(-64, 200, band, z_wall, { front = band, back = band, z1 = storey_back }) } })
+    local wall_top = lower.y0
+    local brick = Tile(56, 56, 64, 80, { top = wall_top - 2 })
+    local corner = Tile(3, 56, 9, 80, { top = wall_top - 2 })
+    local base = Prism("ground_floor", 2, 94,
+      { { front_z, 0 }, { front_z, wall_top }, { back_z, wall_top }, { back_z, 0 } },
+      { edges = { [0] = Proj(56, 80), [2] = brick }, skip = { 1, 3 },
+        caps = { Band(0, wall_top - 2, brick, front_z, { front = corner, back = corner, z1 = back_z }),
+                 Band(wall_top - 2, wall_top + 1, Tile(56, 56, 64, 57, { top = wall_top }), front_z) } })
+    return { base, lower, storey, upper }
   end
 
   local function pink_house(width, x0)
@@ -986,6 +1023,188 @@ return function(K)
     { 18, 6 }, { 20, 4 }, { 22, 4 }, { 24, 2.5 }, { 26, 1 }, { 27, 0 } }
   local BEACON_Z = 25
 
+  -- the round bush of Slateport and Ever Grande (the same drawing in both tilesets): a smooth dome
+  -- under it, its outline without the grass dots drawn round it (they would stand up as part of it)
+  local ROUND_BUSH_KEEP = { { 6, 1, 10, 2 }, { 4, 2, 12, 3 }, { 3, 3, 13, 4 }, { 2, 4, 14, 6 }, { 1, 6, 14, 10 },
+                            { 2, 10, 14, 12 }, { 3, 12, 13, 14 }, { 5, 14, 11, 15 } }
+  -- the round bush's dome, its cell's corner at (x, z)
+  local function round_bush(name, x, z)
+    return { ProjDome(name or "bush", (x or 0) + 7.5, (z or 0) + 8.6, 7.6, 7.0, 8.0) }
+  end
+
+  -- Lilycove's museum (160 x 96, cells 7..16 x 1..6): a long block 44 high (its flat roof drawn rows
+  -- 16-52), its middle (x 40-120) a storey higher, and its entrance standing 14 out over the stairs
+  -- (z 96-110) at the lower roof's height:
+  --     x 56-62, 98-104  the canopy's edges, a beam each from the facade to a pillar: their tops
+  --                      drawn rows 52-66, their fronts the lamps rows 66-72; under each at its
+  --                      front a pillar 5 x 5, all round the drawing's front inside its outline
+  --                      (x 57-63, rows 72-90, then its light row held on down to its foot on the
+  --                      stairs' rail)
+  --     x 62-98          the canopy between them: its top with the grille rows 52-66, its front
+  --                      rows 66-72, 6 thick
+  -- Under the canopy the facade is the doorway's dark (rows 73-79): projected it was the canopy's
+  -- grille again, hidden in the drawing.
+  local MUSEUM_PILLARS = { { 56, 62 }, { 98, 104 } }
+  local function lilycove_museum(art)
+    local parts, tex = K.flat(function() return {
+      K.PlanPrism("museum", { { 0, 52 }, { 160, 52 }, { 160, 96 }, { 0, 96 } }, 0, 44, { 2, 10, 96 }),
+      K.PlanPrism("museum_hall", { { 40, 60 }, { 120, 60 }, { 120, 94 }, { 40, 94 } }, 0, 68, { 42, 50, 94 }) } end)(art)
+    local band = Tile(70, 66, 78, 72, { top = 44 })     -- the canopy's front band, plain
+    local top, front = Proj(52, 66), Proj(66, 72)
+    for i, xs in ipairs(MUSEUM_PILLARS) do
+      local x0, x1 = xs[1], xs[2]
+      parts[#parts + 1] = Prism("museum_beam_" .. (i - 1), x0, x1, { { 110, 38 }, { 110, 44 }, { 96, 44 }, { 96, 38 } },
+        { edges = { [0] = front, [1] = top }, skip = { 2, 3 }, caps = { Band(38, 45, band, 110) } })
+      -- every face of it the drawing's front, inside its outline and its blue shading column (rows
+      -- 72-87 under the beam, 15 high so they never repeat; row 87 is its dark foot line), then the
+      -- plain light of the doorway's 8 x 8 (x 64-72 rows 87-95) held on down to its foot on the
+      -- stairs' rail, 3 under the door
+      local cols = i == 1 and { 57, 62 } or { 97, 102 }
+      for k, it in ipairs({ { 23, 38, { 72, 87 } }, { -3, 23, { 88, 90 } } }) do
+        local y0, y1, rows = it[1], it[2], it[3]
+        local face = k == 1 and Tile(cols[1], rows[1], cols[2], rows[2], { top = y1 }) or Tile(64, 87, 72, 95, { top = y1 })
+        parts[#parts + 1] = Prism(("museum_pillar_%d_%d"):format(i - 1, k - 1), x0, x1,
+          { { 110, y0 }, { 110, y1 }, { 105, y1 }, { 105, y0 } },
+          { edges = { [0] = face, [2] = face }, skip = { 1, 3 }, caps = { Band(y0, y1, face, 110) } })
+      end
+    end
+    -- the stairs' rails (cells 10 and 13 of rows 7-8, x 56-64 and 96-104): the relief draws their
+    -- tops; their sides on the steps, edge on to the GBA camera, were its edge column drawn down. There
+    -- each has a wall a hair proud of it, plain light, under its top (the relief's rail as the console
+    -- draws it, leant, down the scroll to the ground and on north into the facade) and with no top of
+    -- its own. Their outer sides are the rock's slope, up to their edge
+    local white = Tile(64, 87, 72, 95)
+    local rail = { { 124, -16.5 }, { 124, -16.25 }, { 121.5, -10.25 }, { 111, -4.25 }, { 97, 3.75 }, { 90, 7.75 },
+                   { 90, -16.5 } }
+    local all = {}
+    for k = 0, #rail - 1 do all[#all + 1] = k end
+    for i, it in ipairs({ { 64, 64.25, false }, { 95.75, 96, true } }) do
+      parts[#parts + 1] = Prism("museum_rail_" .. (i - 1), it[1], it[2], rail,
+        { skip = all, west = it[3], east = not it[3], caps = { Band(-17, 5, white, 124) } })
+    end
+    parts[#parts + 1] = Prism("museum_canopy", 62, 98, { { 110, 38 }, { 110, 44 }, { 96, 44 }, { 96, 38 } },
+      { edges = { [0] = front, [1] = top }, skip = { 2, 3 }, west = false, east = false })
+    parts[#parts + 1] = Prism("museum_doorway", 62, 98, { { 96.5, 24 }, { 96.5, 38 }, { 96, 38 }, { 96, 24 } },
+      { edges = { [0] = Tile(64, 73, 96, 79, { top = 38 }) }, skip = { 1, 2, 3 }, west = false, east = false })
+    return parts, tex
+  end
+
+  -- Ever Grande's gates over the paths up to the League (art W x 80, W 112 or 80): two stone pillars
+  -- at the ends, and on them the orange lintel, a slab 10 thick (34-44) on z 44-80 the whole width:
+  -- its slatted top the drawing's rows 0-36, its back corners cut where the drawing slants (rows 0-8),
+  -- its front the dark band rows 36-46. The three slots between its slats (rows 10-11, 18-19, 26-27,
+  -- x 25 - W-25) are open: the drawing shows the ground through them. Under it the path runs on: the
+  -- cells the lintel's drawing covered take the path's own metatiles of the row past the pillars.
+  -- Each pillar (front z 79, its foot row 79, 14 deep) is one column x 0-16 (the east one W-16 - W),
+  -- 34 high under the lintel. Its three stone blocks are drawn a pixel wider or narrower than one
+  -- another, with notches at the joints: stepped blocks left ledges a pixel wide whose tops read the
+  -- grass beside them, so the column is the widest block's, and every pixel of grass inside it takes
+  -- the stone beside it (from the middle out). Row 79, the foot's, is the grass under it: it takes
+  -- row 78.
+  local GATE_FRONT, GATE_PILLAR, GATE_TOP, GATE_DEPTH = 80, 34, 44, 14
+  local GATE_FOOT = 79
+  local GATE_SLOTS = { 10, 11, 18, 19, 26, 27 }
+
+  -- the drawing with the lintel's slots cleared (holes in its top) and the pillars' columns filled
+  -- with their stone
+  local function gate_art(art)
+    local W = art.w
+    local px = {}
+    for i = 1, #art.px do px[i] = art.px[i] end
+    local out = { w = W, h = art.h, px = px }
+    local function key(u, v)
+      local o = (v * W + u) * 4
+      return math.floor(px[o + 1] * 255 + 0.5) * 16777216 + math.floor(px[o + 2] * 255 + 0.5) * 65536
+        + math.floor(px[o + 3] * 255 + 0.5) * 256 + math.floor(px[o + 4] * 255 + 0.5)
+    end
+    local function copyPx(u, v, su, sv)
+      local d, s = (v * W + u) * 4, (sv * W + su) * 4
+      for c = 1, 4 do px[d + c] = px[s + c] end
+    end
+    for _, v in ipairs(GATE_SLOTS) do
+      for u = 25, W - 26 do
+        local o = (v * W + u) * 4
+        px[o + 1], px[o + 2], px[o + 3], px[o + 4] = 0, 0, 0, 0
+      end
+    end
+    for _, u0 in ipairs({ 0, W - 16 }) do
+      local mid = u0 + 8
+      -- the stone's colours: those of the column's middle (its edges carry shaded grass the ground
+      -- test leaves opaque)
+      local stone = {}
+      for u = u0 + 4, u0 + 11 do
+        for v = 48, GATE_FOOT - 1 do
+          if px[(v * W + u) * 4 + 4] >= 0.5 then stone[key(u, v)] = true end
+        end
+      end
+      for v = GATE_PILLAR + 12, GATE_FOOT - 1 do
+        for u = mid, u0 + 15 do
+          if not stone[key(u, v)] then copyPx(u, v, u - 1, v) end
+        end
+        for u = mid - 1, u0, -1 do
+          if not stone[key(u, v)] then copyPx(u, v, u + 1, v) end
+        end
+      end
+      for u = u0, u0 + 15 do copyPx(u, GATE_FOOT, u, GATE_FOOT - 1) end
+    end
+    -- the lintel's front, its rows 36-46: its ends are drawn a pixel or two in at the bottom (grass
+    -- there), filled likewise from the middle out
+    local band = {}
+    for u = 24, W - 25 do
+      for v = 36, 45 do band[key(u, v)] = true end
+    end
+    local half = math.floor(W / 2)
+    for v = 36, 45 do
+      for u = half, W - 1 do
+        if not band[key(u, v)] then copyPx(u, v, u - 1, v) end
+      end
+      for u = half - 1, 0, -1 do
+        if not band[key(u, v)] then copyPx(u, v, u + 1, v) end
+      end
+    end
+    return out
+  end
+
+  local function ever_grande_gate(art)
+    local W = art.w
+    local back = GATE_TOP          -- z 44: the top lifted 44 is drawn on row 0
+    local lintel = { { 15, back }, { W - 15, back }, { W - 8, back + 7 }, { W, back + 8 }, { W, GATE_FRONT },
+                     { 0, GATE_FRONT }, { 0, back + 8 }, { 8, back + 7 } }
+    -- its ends and back the front's band round them
+    local parts = { K.PlanPrism("lintel", lintel, GATE_PILLAR, GATE_TOP, { 40, 48, GATE_FRONT - 1 }) }
+    local z0 = GATE_FOOT - GATE_DEPTH
+    for _, u0 in ipairs({ 0, W - 16 }) do
+      parts[#parts + 1] = K.PlanPrism("pillar", { { u0, z0 }, { u0 + 16, z0 }, { u0 + 16, GATE_FOOT }, { u0, GATE_FOOT } },
+        0, GATE_PILLAR, { u0 + 4, u0 + 12, GATE_FOOT })
+    end
+    return parts
+  end
+
+  -- the spec of the gate at cell (x, y), w cells wide, the path under it in its columns `path` (west
+  -- to east: 0x23C, 0x23D, 0x23E)
+  local function ever_grande_gate_spec(name, x, y, w, path)
+    local ground, owned = {}, {}
+    local mts = { 0x23C, 0x23D, 0x23E }
+    for j = 0, 2 do
+      for i = 0, w - 1 do
+        local mt = GRASS
+        for k, pi in ipairs(path) do if pi == i then mt = mts[k] end end
+        ground[#ground + 1] = { i, j, mt }
+        owned[i .. "," .. j] = true
+      end
+    end
+    for _, j in ipairs({ 3, 4 }) do
+      for _, i in ipairs({ 0, w - 1 }) do
+        ground[#ground + 1] = { i, j, GRASS }
+        owned[i .. "," .. j] = true
+      end
+    end
+    return { name = name, layout = "LAYOUT_EVER_GRANDE_CITY", rect = { x, y, w, 5 },
+             ground = { GRASS, 0x23C, 0x23D, 0x23E }, ground_px = true, owned = owned, cell_ground = ground,
+             parts_art = function(art) return K.flat(function() return ever_grande_gate(art) end)(gate_art(art)) end }
+  end
+
+
   local function cells(list)
     local o = {}
     for _, c in ipairs(list) do o[c[1] .. "," .. c[2]] = true end
@@ -1116,19 +1335,9 @@ return function(K)
       ground = { GRASS }, ground_px = true,
       parts = function() return { Awning("awning", 8, 72, { top_v = 1, valance_v = 24, post_v = 32, foot_v = 47,
         back = 0, lift = 12, rep = { 3, 11 }, posts = { { 8, 14 }, { 66, 72 } }, shaft = { 34, 43 }, foot = { 43, 47 } }) } end },
-    -- (WoobleView's own entry: Ever Grande's gateway on the path up to the League, an orange
-    -- slatted roof on two stone legs, walked under - an awning in all but cloth: its top drawn
-    -- over rows 0-37, its dark valance 38-47, the legs below to their feet at row 80, the roof
-    -- 42 px deep at its own height, nothing lifted)
-    { name = "ever_grande_gate", layout = "LAYOUT_EVER_GRANDE_CITY", rect = { 15, 11, 7, 5 },
-      owned = cells({ { 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 }, { 6, 0 },
-                      { 0, 1 }, { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 1 }, { 5, 1 }, { 6, 1 },
-                      { 0, 2 }, { 1, 2 }, { 2, 2 }, { 3, 2 }, { 4, 2 }, { 5, 2 }, { 6, 2 },
-                      { 0, 3 }, { 6, 3 }, { 0, 4 }, { 6, 4 } }),
-      -- (the path shows between the roof's slats: ground, pixel by pixel)
-      ground = { GRASS, 0x23D, 0x23C, 0x23E }, ground_px = true,
-      parts = function() return { Awning("gate", 0, 112, { top_v = 0, valance_v = 38, post_v = 48, foot_v = 80,
-        back = 42, lift = 0, rep = { 2, 38 }, posts = { { 1, 15 }, { 97, 111 } }, shaft = { 50, 76 }, foot = { 76, 80 } }) } end },
+    -- the gates over the paths up to the League: see ever_grande_gate
+    ever_grande_gate_spec("ever_grande_gate", 15, 11, 7, { 2, 3, 4 }),
+    ever_grande_gate_spec("ever_grande_gate_small", 24, 19, 5, { 1, 2, 3 }),
     { name = "fan_club", layout = "LAYOUT_SLATEPORT_CITY", rect = { 2, 22, 5, 6 }, ground = { GRASS, 0x209, 0x218, 0x219 },
       patch_cells = gridCells({ 0, 1, 2, 3, 4 }, { 5 }),
       clip_art = true,
@@ -1141,9 +1350,7 @@ return function(K)
     { name = "slateport_bush", layout = "LAYOUT_SLATEPORT_CITY", rect = { 7, 10, 1, 1 }, ground = { GRASS }, ground_px = true,
       ground_fixed = true, patch_own = true,
       clip_art = true,
-      keep = { { 6, 1, 10, 2 }, { 4, 2, 12, 3 }, { 3, 3, 13, 4 }, { 2, 4, 14, 6 }, { 1, 6, 14, 10 },
-               { 2, 10, 14, 12 }, { 3, 12, 13, 14 }, { 5, 14, 11, 15 } },
-      parts = function() return { ProjDome("bush", 7.5, 8.6, 7.6, 7.0, 8.0) } end },
+      keep = ROUND_BUSH_KEEP, parts = round_bush },
     { name = "slateport_bollard", layout = "LAYOUT_SLATEPORT_CITY", rect = { 33, 34, 1, 1 }, ground = { 0x202 }, ground_px = true,
       ground_fixed = true,
       clip_art = true,
@@ -1337,17 +1544,18 @@ return function(K)
     { name = "department_store", layout = "LAYOUT_LILYCOVE_CITY", rect = { 23, 0, 9, 7 }, ground = { GRASS, 0x233, 0x22B },
       parts_art = flat(function() return { PlanPrism("store", { { 0, 48 }, { 144, 48 }, { 144, 112 }, { 0, 112 } }, 0, 112,
         { 2, 10, 112 }, { top = Tile(4, 4, 20, 20) }) } end) },
+    -- (and over its door a canopy on two pillars, lilycove_museum)
     { name = "lilycove_museum", layout = "LAYOUT_LILYCOVE_CITY", rect = { 7, 1, 10, 6 }, ground = { GRASS, 0x002, 0x208, 0x207, 0x004 },
-      parts_art = flat(function() return {
-        PlanPrism("museum", { { 0, 52 }, { 160, 52 }, { 160, 96 }, { 0, 96 } }, 0, 44, { 2, 10, 96 }),
-        PlanPrism("museum_hall", { { 40, 60 }, { 120, 60 }, { 120, 94 }, { 40, 94 } }, 0, 68, { 42, 50, 94 }) } end) },
+      parts_art = lilycove_museum },
     { name = "lilycove_contest_hall", layout = "LAYOUT_LILYCOVE_CITY", rect = { 20, 18, 7, 7 },
       ground = { GRASS, 0x233, 0x22B, 0x23B }, ground_px = true,
       parts_art = flat(function() return { PlanPrism("hall", { { 8, 38 }, { 104, 38 }, { 112, 46 }, { 112, 104 }, { 104, 112 },
         { 8, 112 }, { 0, 104 }, { 0, 46 } }, 0, 30, { 16, 40, 112 }) } end) },
+    -- Lilycove's harbour (112 x 96): a white block 34 high (its facade rows 62-96) under a flat
+    -- corrugated roof - the red eave rows 54-62 its parapet's front, the top drawn rows 0-54 (the
+    -- scalloped back edge rows 0-8, a course of rows 8-24 repeated to the real depth)
     { name = "lilycove_harbor", layout = "LAYOUT_LILYCOVE_CITY", rect = { 9, 27, 7, 6 }, ground = { GRASS, 0x233, 0x22B, 0x23B },
-      parts_art = flat(function() return { SectionPrism("harbor", { { 96, 0 }, { 96, 34 }, { 98, 36 }, { 98, 44 }, { 56, 55 },
-        { 14, 44 }, { 14, 36 }, { 16, 34 }, { 16, 0 } }, 0, 112, { 2, 10, 96 }) } end) },
+      parts = function() return flat_block(112, 96, { { 8, 54 }, { 8, 24 }, { 0, 8 } }, { 54, 62 }, 62) end },
     { name = "battle_factory", layout = "LAYOUT_BATTLE_FRONTIER_OUTSIDE_WEST", rect = { 4, 30, 15, 9 },
       ground_fixed = { LAYOUT_BATTLE_FRONTIER_OUTSIDE_WEST = 0x05E },
       ground = { 0x189, 0x170, 0x172, 0x19A, 0x198, 0x180, 0x181, 0x05E }, ground_px = true,
@@ -1429,6 +1637,6 @@ return function(K)
   for _, sp in ipairs(artSpecs) do specs[#specs + 1] = sp end
   -- for the specs of round things (src/scene/models/solid_specs.lua)
   specs.helpers = { flat_block = flat_block, ProjLathe = ProjLathe, ProjDome = ProjDome, GRASS = GRASS,
-    gridCells = gridCells }
+    gridCells = gridCells, ROUND_BUSH_KEEP = ROUND_BUSH_KEEP, round_bush = round_bush }
   return specs
 end

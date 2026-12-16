@@ -1612,9 +1612,12 @@ end
 
 --- Stand the known furniture in `layout` (place_reused); -> the room pixels it draws, the cells
 --- it covers ({ [y * w + x] = true }). `ground` nil: a room nobody modelled. `pit`: the room's
---- rectangles that draw the floor below it, where nothing of the room below is stood.
-function I.placeReused(reg, io, layout, ground, pit, tick)
+--- rectangles that draw the floor below it, where nothing of the room below is stood. `modelled`:
+--- rectangles the room's own pieces model, though another room's are drawn alike there (a railing
+--- on another floor): what that room has would bring its own floor with it.
+function I.placeReused(reg, io, layout, ground, pit, tick, modelled)
   pit = pit or {}
+  modelled = modelled or {}
   if tick then stepTick, stepCount = tick, 0 end
   local pixels, cells = {}, {}
   local painted = {}
@@ -1626,6 +1629,9 @@ function I.placeReused(reg, io, layout, ground, pit, tick)
     for k in pairs(pts) do
       local u, v = k % W, floor(k / W)
       for _, r in ipairs(pit) do
+        if r[1] <= u and u < r[3] and r[2] <= v and v < r[4] then inPit = true; break end
+      end
+      for _, r in ipairs(modelled) do
         if r[1] <= u and u < r[3] and r[2] <= v and v < r[4] then inPit = true; break end
       end
       if inPit then break end
@@ -2024,7 +2030,7 @@ function I.room(spec, io, reg, tick)
   end
 
   -- the furniture an earlier room has modelled, standing here as it is
-  local reused, reusedCells = I.placeReused(reg, io, layout, room.ground[1], room.pit)
+  local reused, reusedCells = I.placeReused(reg, io, layout, room.ground[1], room.pit, nil, room.modelled)
   for i in pairs(reused) do owner[i] = -1 end
   tick("room4")
   local supports = findSupports(pieces, grids, W, H)
@@ -2612,7 +2618,9 @@ function I.room(spec, io, reg, tick)
           else
             local relief = K.Relief(pc.name, toArt(obj), pc.height, side, {
               foot = foot, solid = solid, back = back, top_tile = topTile, proj_back = not shell,
-              against = pc.against ~= nil, see_through = pc.through == true, notch = notchOf() })
+              against = pc.against ~= nil, see_through = pc.through == true, notch = notchOf(),
+              -- (`flank`: a railing down a column, its sides one plane of bars down its middle)
+              flank_tile = pc.flank and side or nil, flank_min = 1 })
             parts = { truthy(pc.base) and K.Lifted(relief, pc.base) or relief }
           end
         end
@@ -2669,6 +2677,16 @@ function I.room(spec, io, reg, tick)
         model.placed_patches = floorUnder(layout, pc, g0, places, w, h)
       end
       if pc.when then model.when = { pc.when[1] - x0, pc.when[2] - y0, pc.when[3] } end
+      -- (`stand`: its cells and its top, the deck table's rows wherever it stands)
+      if pc.stand then
+        local cells = {}
+        for cy = y0, y0 + h - 1 do
+          for cx = x0, x0 + w - 1 do
+            if inside(pc.shape, cx * 16 + 8, cy * 16 + 8) then cells[#cells + 1] = { cx - x0, cy - y0 } end
+          end
+        end
+        model.stand = { cells, floor((pc.base or 0) + pc.height) }
+      end
       if pc.found then model.found = true end
       if room.draw then model.layoutArt = layout end
       out[#out + 1] = model

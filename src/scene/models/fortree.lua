@@ -31,6 +31,7 @@ return function(K, specs)
   local DECK = 28     -- px: the decks and bridges over the forest floor
   local SLAB = 3      -- px: a deck's front edge
   local PLANK = 2     -- px: a bridge plank's front, drawn under its top
+  local CLIMB = 2     -- px: how far in front of a ladder's face its climber hangs
   local WALL = 25     -- px: the hut's walls over the deck
   local EAVE = 21     -- px: the roof's foot over the deck, behind the walls' top
 
@@ -214,10 +215,24 @@ return function(K, specs)
     return parts
   end
 
-  --- One cell of a bridge (Fortree's 0x256 over the wood, 0x24E over the path): its planks, lifted.
+  --- The row a bridge cell's planks start on: their outline's first row over a plank's middle (1
+  --- raised, 2 trodden down).
+  local function plankTop(art)
+    local r = plankRuns(art, 7)[1]
+    local u = math.floor((r[1] + r[2]) / 2)
+    for v = 0, art.h - 1 do
+      if rgbAt(art, u, v) == ROPE then return v end
+    end
+    return 1
+  end
+
+  --- One cell of a bridge (Fortree's 0x256 over the wood, 0x24E over the path, or the same trodden
+  --- down, 0x257 and 0x24F): its planks, lifted. A trodden plank is drawn a row lower: the same
+  --- plank, a pixel lower (its footprint where the raised one's is, at 45 degrees).
   local function bridgeCell(art)
+    local top = plankTop(art)
     local parts = {}
-    for i, p in ipairs(bridgePlanks(art, 1)) do parts[i] = K.Lifted(p, DECK) end
+    for i, p in ipairs(bridgePlanks(art, top)) do parts[i] = K.Lifted(p, DECK + 1 - top) end
     return parts
   end
 
@@ -325,14 +340,22 @@ return function(K, specs)
       ground_fixed = true,
       parts_art = flatArt(bridgeCell) },
   }
+  -- the same planks trodden down (field_tasks.c swaps the metatile under the player's step), a
+  -- pixel lower, wherever a cell holds one: the raised one's cell drawn with it (`swap`)
+  for _, b in ipairs({ { list[#list - 1], 0x256, 0x257 }, { list[#list], 0x24E, 0x24F } }) do
+    local sp = b[1]
+    list[#list + 1] = { name = sp.name .. "_lowered", layout = L, rect = sp.rect, ground = sp.ground,
+                        ground_fixed = true, swap = { [b[2]] = b[3] }, parts_art = sp.parts_art }
+  end
   for _, sp in ipairs(list) do specs[#specs + 1] = sp end
 
   -- The deck table (voxel_fortree.deck_table), for an overworld that lifts its walkers (the battle
   -- scene has none): the cells walked up on a deck or a bridge (lifted DECK; where the path passes
   -- under, only at elevation 4) and the ladders (lifted as the player climbs: the foot stays where
   -- it is drawn, DECK rows south of the deck's front - a 45-degree ramp, top to bottom of each
-  -- cell). decks(io) -> { { x, y, top, bottom, gate } }, io = { w, h, metatile(x, y),
-  -- elevation(x, y) }.
+  -- cell). The climber rides the ramp CLIMB px over it: lifted and moved south alike, so drawn where
+  -- the ramp puts it, but in front of the ladder's face, never behind its top rungs.
+  -- decks(io) -> { { x, y, top, bottom, gate } }, io = { w, h, metatile(x, y), elevation(x, y) }.
   local DECK_TILES = { [0x233] = true, [0x237] = true, [0x23B] = true, [0x23C] = true, [0x23D] = true,
                        [0x23E] = true, [0x23F] = true, [0x256] = true, [0x24E] = true, [0x235] = true }
   local LADDER_TOP, LADDER_FOOT = 0x245, 0x24D
@@ -345,9 +368,9 @@ return function(K, specs)
         if DECK_TILES[m] then
           out[#out + 1] = { x, y, DECK, DECK, io.elevation(x, y) == 15 and 4 or 0 }
         elseif m == LADDER_TOP then
-          out[#out + 1] = { x, y, DECK, DECK - 16, 0 }
+          out[#out + 1] = { x, y, DECK + CLIMB, DECK - 16 + CLIMB, 0 }
         elseif m == LADDER_FOOT then
-          out[#out + 1] = { x, y, DECK - 16, 0, 0 }
+          out[#out + 1] = { x, y, DECK - 16 + CLIMB, CLIMB, 0 }
         end
       end
     end

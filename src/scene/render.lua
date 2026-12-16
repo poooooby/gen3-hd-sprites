@@ -797,13 +797,22 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light)
     local md = pl.model
     -- (lifted as the cell it stands on: src/scene/relief.lua)
     local pdy = pl.dy or 0
+    -- (hung between two cells, a cable car's cable: the first's lift at its x0 pixels, the
+    -- second's at x1, and between them both by how far along it is - voxel_building.c's spans)
+    local span, bx = md.span, pl.cx - ox
+    local spanDy = span and (pl.dyB or pdy) - pdy or 0
     if md.image then
       local l = list("models", md.image)
       -- (lit: each triangle's drawn shade gives way to the sun's facing of its outside, no cast
       -- shadow; voxel_lighting.c ModelTri)
       local tri = {}
       buildings.Buildings.emit(pl, ox, oz, function(v)
-        v[2], v[3] = v[2] + pdy, v[3] + pdy
+        local d = pdy
+        if span and spanDy ~= 0 then
+          local f = ((v[1] - bx) * 16 - span[5]) / (span[6] - span[5])
+          d = d + spanDy * (f < 0 and 0 or f > 1 and 1 or f)
+        end
+        v[2], v[3] = v[2] + d, v[3] + d
         if LT then
           tri[#tri + 1] = v
           if #tri == 3 then
