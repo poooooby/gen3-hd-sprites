@@ -625,15 +625,125 @@ end
 --- player's tiles into the atlas. D: src/scene/trees_game.lua's table; pick(x, y) -> the entry
 --- an atlas texel is read from (0: none, the shipped art's own); readerOf(sec) -> read(mid,
 --- layer, x, y) -> r, g, b, a (0..1; nil where the tileset has none) for a secondary tileset's
---- pair, or nil (not found); set(x, y, r, g, b) writes a texel. A piece whose pixels do not sum
---- to its checksum (another game's tiles, a hack's) is left as shipped and listed in
---- Trees.missing: its trees are not stood up (Trees.part). Returns the pieces read.
-function Trees.gameArt(D, pick, readerOf, set)
+--- pair, or nil (not found); set(x, y, r, g, b, a) writes a texel. A piece whose pixels do not
+--- sum to its checksum (a hack's tiles) is left as shipped and listed in Trees.missing: its trees
+--- are not stood up (Trees.part). With opts.whole (Ruby's and Sapphire's: the same trees on the
+--- same metatiles, drawn a little apart) such a piece is read whole instead, as Kanto's trees
+--- are: each texel the game's own at its place, and the upper layer's outline the game's - its
+--- clear pixels clear, and where the port's art is clear (opts.alpha(x, y), the shipped texel's
+--- alpha) the upper layer of a block the piece reads drawn whole. A metatile the game lacks draws
+--- nothing on the upper layer; on the lower, the piece's ground on its lattice is read from the
+--- metatile supplying most of it (none such: the piece is left out). Returns the pieces read,
+--- and of them those read whole.
+function Trees.gameArt(D, pick, readerOf, set, opts)
   local floor = math.floor
   local function c5(v) return floor(floor(v * 255 + 0.5) / 8) end
   local readers = {}
-  local missing, n = {}, 0
-  local xs, ys, cs = {}, {}, {}
+  local function readerFor(E)
+    local read = readers[E[1]]
+    if read == nil then
+      read = readerOf(E[1]) or false
+      readers[E[1]] = read
+    end
+    return read
+  end
+  local whole = opts and opts.whole and opts.alpha
+  -- (a recolouring, read whole, of a colour it does not list: the nearest it lists)
+  local function recolour(name, c)
+    local T = D.recolour and D.recolour[name]
+    if not T then return nil end
+    if T[c] or not whole then return T[c] end
+    local r, g, b = floor(c / 1024), floor(c / 32) % 32, c % 32
+    local best, bd
+    for key in pairs(T) do
+      local d = (floor(key / 1024) - r) ^ 2 + (floor(key / 32) % 32 - g) ^ 2 + (key % 32 - b) ^ 2
+      if not bd or d < bd or (d == bd and key < best) then best, bd = key, d end
+    end
+    return best and T[best]
+  end
+  local xs, ys, cs, as = {}, {}, {}, {}
+  -- a piece read whole into xs.. (k texels); nil where a tile it reads is not the game's
+  local function readWhole(x0, y0, w, h)
+    local k = 0
+    -- (the upper layers' blocks it reads: [entry] = { [block] = true })
+    local blocks, uppers = {}, {}
+    local function take(x, y, E, r, g, b, a)
+      k = k + 1
+      xs[k], ys[k] = x, y
+      if (a or 1) <= 0.5 then cs[k], as[k] = 0, 0; return true end
+      local c = c5(r) * 1024 + c5(g) * 32 + c5(b)
+      if E[6] then c = recolour(E[6], c) end
+      if not c then return false end
+      cs[k], as[k] = c, 1
+      return true
+    end
+    -- (a lower layer's texel whose metatile the game lacks: the piece's ground on its lattice -
+    -- the packer's ground is one metatile tiled across the piece - read from the metatile that
+    -- supplies most of it: [lattice] = { [entry] = texels })
+    local supply, lacking = {}, {}
+    local function blockOf(_, _, E)
+      return E[4] % 16 * 16 + E[5] % 16
+    end
+    for y = y0, y0 + h - 1 do
+      for x = x0, x0 + w - 1 do
+        local e = pick(x, y)
+        local E = e > 0 and D.entries[e]
+        if E then
+          local read = readerFor(E)
+          local r, g, b, a
+          if read then r, g, b, a = read(E[2], E[3], (x - E[4]) % 16, (y - E[5]) % 16) end
+          if E[3] == 1 then
+            local B = blocks[e]
+            if not B then B = {}; blocks[e] = B; uppers[#uppers + 1] = e end
+            B[floor((x - E[4]) / 16) * 4096 + floor((y - E[5]) / 16)] = true
+            -- (the upper layer of a metatile it lacks: nothing drawn there)
+            if not r then r, g, b, a = 0, 0, 0, 0 end
+          elseif r then
+            local key = blockOf(x, y, E)
+            local S = supply[key]
+            if not S then S = {}; supply[key] = S end
+            S[e] = (S[e] or 0) + 1
+          end
+          if r then
+            if not take(x, y, E, r, g, b, a) then return nil end
+          else
+            lacking[#lacking + 1] = { x, y, E }
+          end
+        end
+      end
+    end
+    for _, t in ipairs(lacking) do
+      local x, y, E = t[1], t[2], t[3]
+      local S, best, most = supply[blockOf(x, y, E)], nil, 0
+      for e, count in pairs(S or {}) do
+        if count > most or (count == most and e < best) then best, most = e, count end
+      end
+      local F = best and D.entries[best]
+      if not F then return nil end
+      local r, g, b, a = readerFor(F)(F[2], 0, (x - F[4]) % 16, (y - F[5]) % 16)
+      if not (r and take(x, y, F, r, g, b, a)) then return nil end
+    end
+    for y = y0, y0 + h - 1 do
+      for x = x0, x0 + w - 1 do
+        if pick(x, y) == 0 and whole(x, y) <= 0.5 then
+          for _, e in ipairs(uppers) do
+            local E = D.entries[e]
+            if blocks[e][floor((x - E[4]) / 16) * 4096 + floor((y - E[5]) / 16)] then
+              local read = readerFor(E)
+              local r, g, b, a
+              if read then r, g, b, a = read(E[2], 1, (x - E[4]) % 16, (y - E[5]) % 16) end
+              if r and (a or 1) > 0.5 then
+                if not take(x, y, E, r, g, b, a) then return nil end
+                break
+              end
+            end
+          end
+        end
+      end
+    end
+    return k
+  end
+  local missing, n, nWhole = {}, 0, 0
   for _, p in ipairs(D.pieces) do
     local x0, y0, w, h = p[1], p[2], p[3], p[4]
     local sum, k, ok = 0, 0, true
@@ -642,11 +752,7 @@ function Trees.gameArt(D, pick, readerOf, set)
         local e = pick(x, y)
         if e > 0 then
           local E = D.entries[e]
-          local read = E and readers[E[1]]
-          if E and read == nil then
-            read = readerOf(E[1]) or false
-            readers[E[1]] = read
-          end
+          local read = E and readerFor(E)
           local r, g, b, a
           if read then r, g, b, a = read(E[2], E[3], (x - E[4]) % 16, (y - E[5]) % 16) end
           if not r or (a or 1) <= 0.5 then ok = false; break end
@@ -657,23 +763,28 @@ function Trees.gameArt(D, pick, readerOf, set)
             if not c then ok = false; break end
           end
           k = k + 1
-          xs[k], ys[k], cs[k] = x, y, c
+          xs[k], ys[k], cs[k], as[k] = x, y, c, 1
         end
       end
       if not ok then break end
     end
-    if ok and sum == p[5] then
+    ok = ok and sum == p[5]
+    if not ok and whole then
+      k = readWhole(x0, y0, w, h)
+      if k then ok, nWhole = true, nWhole + 1 end
+    end
+    if ok then
       n = n + 1
       for i = 1, k do
         local c = cs[i]
-        set(xs[i], ys[i], floor(c / 1024) / 31, floor(c / 32) % 32 / 31, c % 32 / 31)
+        set(xs[i], ys[i], floor(c / 1024) / 31, floor(c / 32) % 32 / 31, c % 32 / 31, as[i])
       end
     else
       missing[#missing + 1] = { x0, y0, w, h }
     end
   end
   Trees.missing = missing
-  return n
+  return n, nWhole
 end
 
 -- ── tall grass's tufts (voxel_tree.c kTufts, voxel_atlas.c TuftClear) ──

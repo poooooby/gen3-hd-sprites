@@ -27,7 +27,8 @@ With **Scene Cache** on, built towns and rooms are kept so battles load straight
 - **Trees and grass:** Trees stand in 3D with their leaves and trunks taken from your own
   game's art, so they always match it: the woods, Mossdeep's and Birth Island's great round
   trees, the ashen trees round Mt. Chimney and the shrubs secret bases hide in. Tall grass, ash
-  grass too, rises in low tufts over the ground it grows on. A tree that a ROM hack draws
+  grass too, rises in low tufts over the ground it grows on. Ruby and Sapphire's trees stand in
+  their own drawing, a little different from Emerald's. A tree that a ROM hack draws
   differently stays flat.
 - **Caves:** Hoenn's caves have their own 3D ground, from Granite Cave to Victory Road: ledges
   and slopes, bridges with the ground running on underneath, and loose rocks standing on the

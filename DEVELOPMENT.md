@@ -1145,6 +1145,17 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   `Trees.gameArt` a reader per tileset (the pair of the layout `trees_game.lua` names, through
   `pixelSource`); a piece whose read pixels miss its checksum is left as shipped and listed in
   `Trees.missing`, and `Trees.part` gives none for a part whose ground or crown overlaps it.
+  Ruby and Sapphire (`opts.whole`) draw the same trees on the same metatiles a little apart
+  (smoother crowns, outlines a few pixels off: of the 121 metatile layers read, 26 match
+  Emerald's), so a piece missing its checksum there is read whole instead: each texel the
+  game's own at its place; an upper layer's clear pixel clear; where the port's art is clear
+  (the shipped texel's alpha) the upper layer of a block the piece reads, drawn whole. A
+  metatile the game lacks draws nothing on the upper layer, and on the lower the piece's
+  ground on that lattice is read from the metatile supplying most of it (the packer's ground
+  is one metatile tiled across the piece: Ruby lacks Dewford's 2A7, 8 texels of the small
+  trunk's ground, and Lavaridge's 3B8). A recoloured texel takes the nearest colour its
+  recolouring lists. Ruby reads 34 of 35 pieces so (30 whole; Birth Island's crown absent).
+  Emerald never reads whole: a hack's tiles still leave a piece out.
   `hd.stats.sceneTreeArt` says how many pieces (and tufts) were read (`scene_battle.lua` logs
   it; `sceneTrees` ends with the tuft cells). Rerun
   the packer when the art or its places change. Cells a tree or a crown covers

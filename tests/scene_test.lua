@@ -524,6 +524,51 @@ do
       and T.part("petalburg", 0x1D4) == 0, "...a tree standing with it is none; the others stand")
     n = T.gameArt(D, pick, function() return nil end, function() end)
     check(n == 0 and #T.missing == 1, "...a tileset not found: left out")
+    -- read whole (Ruby's, Sapphire's): another drawing of the same metatile is taken as it is - its
+    -- colours, the nearest a recolouring lists, its upper layer's clear pixels clear and its
+    -- leaves where the port's art is clear, in a block the piece reads
+    local function rubyReader(sec)
+      if sec ~= "petalburg" then return nil end
+      return function(mid, layer, x, y)
+        if mid ~= 0x00E or layer ~= 1 then return nil end
+        if x == 0 and y == 1 then return 0, 0, 0, 0 end
+        if x <= 1 then return 0, 0, 0.5, 1 end
+        return 0, 0, 0, 0
+      end
+    end
+    local W = {}
+    local function alpha(x, y) return 0 end
+    local nw
+    n, nw = T.gameArt(D, pick, rubyReader, function(x, y, r, g, b, a) W[y * 1000 + x] = { r, g, b, a } end,
+      { whole = true, alpha = alpha })
+    check(n == 1 and nw == 1 and #T.missing == 0, "...read whole (Ruby's): the piece read")
+    local p0, p1, p2 = W[32032], W[32033], W[33032]
+    check(p0 and near(p0[3], 16 / 31) and p0[4] == 1 and p1 and p1[4] == 1 and p2 and p2[4] == 0,
+      "...its colours, its leaves past the port's outline, its clear pixels clear")
+    check(T.part("petalburg", 0x0C6) == T.SMALL, "...the trees standing with it stand")
+    n = T.gameArt(D, pick, function() return nil end, function() end, { whole = true, alpha = alpha })
+    check(n == 1 and #T.missing == 0, "...read whole, an upper layer's metatile the game lacks: nothing drawn")
+    -- (a lower layer's: its block's ground read from the metatile the rest of the block is; none
+    -- such, the piece left out)
+    local G = { layouts = D.layouts, recolour = {}, pieces = { { 32, 48, 16, 16, 1 } },
+                entries = { { "petalburg", 0x001, 0, 0, 0 }, { "petalburg", 0x2A7, 0, 0, 0 } } }
+    local function gpick(x, y) return (x == 47 and y == 63) and 2 or 1 end
+    local function greader(has)
+      return function()
+        return function(mid, layer, x, y)
+          if layer ~= 0 or not has[mid] then return nil end
+          return 0, 1, 0, 1
+        end
+      end
+    end
+    W = {}
+    n, nw = T.gameArt(G, gpick, greader({ [0x001] = true }), function(x, y, r, g, b, a) W[y * 1000 + x] = { r, g, b, a } end,
+      { whole = true, alpha = alpha })
+    check(n == 1 and nw == 1 and W[63047] and W[63047][2] == 1 and W[63047][4] == 1,
+      "...a lower layer's metatile the game lacks: its block's ground")
+    gpick = function() return 2 end
+    n = T.gameArt(G, gpick, greader({}), function() end, { whole = true, alpha = alpha })
+    check(n == 0 and #T.missing == 1, "...none to read it from: left out")
   end
 
   -- tall grass's tufts (Trees.tuftArt, voxel_atlas.c TuftClear): the tile read whole, its ground

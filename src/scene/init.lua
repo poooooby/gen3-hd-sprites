@@ -592,8 +592,18 @@ return function(deps)
             return src.under(mid, x, y)
           end
         end
-        local okA, n = pcall(Tr.gameArt, D, pick, readerOf, function(x, y, r, g, b) data:setPixel(x, y, r, g, b, 1) end)
+        -- (Ruby's and Sapphire's: the same trees on the same metatiles, drawn a little apart - a
+        -- piece not Emerald's is read whole off their own tiles, as Kanto's trees are)
+        local whole = (game == "ruby" or game == "sapphire") and {
+          whole = true, alpha = function(x, y) return select(4, data:getPixel(x, y)) end,
+        } or nil
+        local okA, n, nWhole = pcall(Tr.gameArt, D, pick, readerOf, function(x, y, r, g, b, a)
+          data:setPixel(x, y, r, g, b, a or 1)
+        end, whole)
         hd.stats.sceneTreeArt = okA and ("%d of %d pieces"):format(n, #D.pieces) or tostring(n)
+        if okA and (nWhole or 0) > 0 then
+          hd.stats.sceneTreeArt = hd.stats.sceneTreeArt .. (" (%d whole)"):format(nWhole)
+        end
         -- (and tall grass's tufts, the tiles whole, their ground clear: Trees.tuftArt)
         Tr.tufts = nil
         if okA and Tr.tuftArt then
