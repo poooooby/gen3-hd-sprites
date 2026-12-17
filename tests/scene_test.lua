@@ -293,6 +293,15 @@ do
   for i = fx - 1, fx + 1 do g9.rows[fy][i].treeFoot = nil end
   check(select(1, Stage.tier(Camera, g9, open.tx, open.tz, 0, offs(open), {}, SPRITES)) ~= 1,
     "...as a crown row (no foot) they stand nothing in the view")
+  -- Granite Cave: a terrace two levels up the row just south of the player's Pokemon, its top
+  -- drawn as far south as it is high. Its near edge, by the camera's line to the feet, hides them
+  local g7b = flat(40, 40)
+  for i = 0, 39 do g7b.rows[pf[2] + 1][i].liftT, g7b.rows[pf[2] + 1][i].dy = 2, 2 end
+  g = g7b
+  check(select(1, Stage.tier(Camera, g7b, open.tx, open.tz, 0, offs(open), {}, SPRITES, FEET)) == 1,
+    "a terrace two levels up just south of the player's Pokemon: its lip hides the feet")
+  local lip = Stage.search(Camera, g7b, opts)
+  check(onFair(lip) and lip.moved > 0, "...the stage moves off it (" .. tostring(lip.moved) .. " tiles)")
   local g8 = flat(40, 40)
   for i = 0, 39 do g8.rows[pf[2] + 1][i].model, g8.rows[pf[2] + 1][i].top = true, 0.3 end
   check(select(1, Stage.tier(Camera, g8, open.tx, open.tz, 0, offs(open), {}, SPRITES)) == 3,
@@ -359,6 +368,46 @@ do
   local g12m = Stage.search(Camera, g12, opts)
   check(g12m.tier == 3 and g12m.lack == 0 and g12m.moved > 0,
     "...the stage moves the battle off the wall (" .. tostring(g12m.moved) .. " tiles)")
+  -- nowhere fair (Dewford's gym: a maze of blocks, every view crossing one): a target that hides
+  -- a side whole is the last taken, though nearer. A wall stood just in front of the foe, as a
+  -- crown's card, which the cards in front (occlusion) leave out and the lines of sight do not
+  local g13 = flat(40, 40)
+  local wz = ef[2] + 1
+  g13.rows[wz][ef[1]].treeCards = { { ef[1] - 2, ef[1] + 3, wz, 0, wz, 3 } }
+  local openPose = Camera.pose(open.tx, open.tz, nil, nil, 0)
+  check(Stage.hidden(Camera, g13, openPose, SPRITES.enemy, open.feet.enemy[1], open.feet.enemy[2]),
+    "(the wall hides the foe where the battle starts)")
+  local tier0 = Stage.tier
+  Stage.tier = function() return 1, "view" end
+  local g13m = Stage.search(Camera, g13, opts)
+  Stage.tier = tier0
+  local mPose = Camera.pose(g13m.tx, g13m.tz, nil, nil, 0)
+  check(Stage.hiddenShare(Camera, g13, openPose, SPRITES.enemy, FEET.enemy, open.feet.enemy[1], open.feet.enemy[2]) == 1,
+    "(...from its feet up: all of it)")
+  check(g13m.moved > 0
+    and Stage.hiddenShare(Camera, g13, mPose, SPRITES.enemy, FEET.enemy, g13m.feet.enemy[1], g13m.feet.enemy[2]) == 0
+    and Stage.hiddenShare(Camera, g13, mPose, SPRITES.player, FEET.player, g13m.feet.player[1], g13m.feet.player[2]) == 0,
+    "nowhere fair: the stage moves to where both sides show (" .. tostring(g13m.moved) .. " tiles)")
+  -- a wall half the foe's rect high, in front of it: the rect's middle seen over it (not hidden,
+  -- as the Battle Camera counts it), the half from its feet up not - a small Pokemon drawn there
+  local g14 = flat(40, 40)
+  local e14 = Camera.pose(open.tx, open.tz, nil, nil, 0)
+  local fz14 = open.feet.enemy[2]
+  -- (the wall two rows south of the foe, its top found just under the line to the rect's middle)
+  local zc14 = math.floor(fz14) + 2
+  g14.rows[zc14][ef[1]].treeCards = { { ef[1] - 2, ef[1] + 3, zc14, 0, zc14, 0.1 } }
+  local lo14, hi14 = 0, 3
+  for _ = 1, 30 do
+    local mid = (lo14 + hi14) / 2
+    g14.rows[zc14][ef[1]].treeCards[1][6] = mid
+    g14.stageLift = nil
+    if Stage.hidden(Camera, g14, e14, SPRITES.enemy, open.feet.enemy[1], fz14) then hi14 = mid else lo14 = mid end
+  end
+  g14.rows[zc14][ef[1]].treeCards[1][6] = lo14 - 0.02
+  g14.stageLift = nil
+  local sh14 = Stage.hiddenShare(Camera, g14, e14, SPRITES.enemy, FEET.enemy, open.feet.enemy[1], fz14)
+  check(not Stage.hidden(Camera, g14, e14, SPRITES.enemy, open.feet.enemy[1], fz14) and sh14 >= 0.375 and sh14 < 1,
+    "a wall up to the foe's middle: not hidden by its middle, hidden from its feet up (" .. sh14 .. ")")
 end
 
 -- the world's scale where each side's feet stand (hd.lua's worldSize): canvas px per tile, F over

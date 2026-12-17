@@ -1081,7 +1081,11 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
     no card, so no tree crown or wall in front reaches up to a side's feet (it would seem to stand
     on top of it: Route 111 by the Winstrates' door). A card is
     what the occlusion score stands (`cardOf`): a model, sign or border as tall as it stands, an
-    upright run's card, a tree, or ground a level up at its front, lifted with its cell. Hoenn's
+    upright run's card, a tree, or ground a level up at its top's north edge, lifted with its
+    cell (a sight line comes down from the south and meets that edge lowest: Emerald 3DS's
+    StageLack puts what stands south of the player's Pokemon at its north face too). At its south
+    edge, a terrace a row south of the player's Pokemon stood under the camera, off the screen,
+    while its lip hid the legs of a Pokemon 3D Sizing drew small (Granite Cave 1F). Hoenn's
     trees are their crown cards as `render.lua` stands them (`c.treeCards`, from `Trees.emit`):
     leant back 50 degrees, so a small tree's crown leans over the row north of its trunk and the
     ray meets the slant. Kanto's stand at their foot row (`c.treeFoot`: built off its drawing, a
@@ -1089,6 +1093,14 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
     standing, and no rise, on the line between the two feet either.
   - **2:** seen, something between them. **1:** feet fair, the view blocked. **0:** the feet
     are not fair.
+
+  Below tier 2, a target also pays `W.hidden` (-300) for each side's share hidden from its feet
+  up (`Stage.hiddenShare`: `Stage.HIDE_STEPS` (8) rays from its feet to its rect's top, the share
+  under the first one clear), more than every framing fault together, so where nothing is fair
+  the target that shows the most of both wins. From the feet: the rects are the cart's 64 px,
+  and 3D Sizing draws a small Pokemon a fraction of that on its feet, so a ray to the rect's
+  middle can clear a wall that hides it whole. The cards in front (`occlusion`) undercount a
+  block two cells deep: in Dewford's gym the foe stood wholly hidden at a third covered.
 
   The best score of the highest tier wins. With nothing fair within `REACH`, rings out to
   `Stage.FAR` (12) take the nearest ring with a fair target whose view, to `Stage.VIEW` tiles,

@@ -63,12 +63,20 @@ local W = {
   distance = -0.5,
   -- (a tile of the open floor the shot asks for, Stage.lack)
   lack = -8,
+  -- (where no target is fair: the share of a side's sprite hidden from its feet up, per side
+  -- (Stage.hiddenShare) - a whole one costs more than every framing fault together, so the
+  -- spot that shows the most of both Pokemon, however framed, wins. The cards in front
+  -- (occlude) only sum what stands at each cell's southern edge: a block two cells deep,
+  -- Dewford's gym's, hid the foe whole while it counted a third of it)
+  hidden = -300,
 }
 Stage.WEIGHTS = W
 -- (tiles: how far a foot's ground may lie off the target's, and ground between the two may rise)
 Stage.LEVEL = 0.25
 -- (tiles: the step along the line between the feet)
 Stage.STEP = 0.2
+-- (how many lines of sight, from a sprite's feet up to its top, Stage.hiddenShare steps by)
+Stage.HIDE_STEPS = 8
 -- (the open floor, Emerald 3DS's: how many rows past a side's feet are looked over; how far up
 -- a sprite, as a share of it from its top to its feet, the foot of what rises behind it must be
 -- drawn; and the most tiles a target is counted short)
@@ -148,7 +156,7 @@ end
 -- or a border as tall as it stands; a card of an upright run; a tree at its foot row (a tree built
 -- off its drawing stands there, its crown over its trunk: Kanto's; Hoenn's lean, c.treeCards);
 -- rock stood taller than the ground `footT`, at its depths, and other ground a level up at its
--- front
+-- top's near edge
 local function cardOf(c, footT)
   local dy = c.dy or 0
   local top = c.top or 0
@@ -164,8 +172,12 @@ local function cardOf(c, footT)
   elseif c.s and lt > footT + 0.5 then
     return footT, lt, c.cy + 1 + (c.depthT or lt)
   elseif lt > footT + 0.5 then
-    -- (ground a level or more up: its front, as far south as it is high)
-    return footT, lt, c.cy + 1 + (c.dy or lt)
+    -- (ground a level or more up: its top's north edge, as far south as it is high. A line of
+    -- sight comes down from the south, so it meets that edge lowest: what clears it clears all
+    -- of that ground - Emerald 3DS's StageLack, "its north face is at z". At the top's south
+    -- edge, a terrace a cell south of the player's Pokemon stood under the camera, off the
+    -- screen, while its lip hid the Pokemon's legs: Granite Cave's)
+    return footT, lt, c.cy + (c.dy or lt)
   end
 end
 
@@ -261,6 +273,24 @@ local function seen(Camera, grid, pose, r, x, z, f)
   return rayClear(Camera, grid, pose, f[1], f[2], depth, ty)
 end
 Stage.seen = seen
+
+--- How much of a side's sprite (canvas rect r, its feet at canvas point f, standing at foot
+--- (x, z)) the camera at `pose` cannot see from its feet up, 0..1: the share of its height under
+--- the first of Stage.HIDE_STEPS lines of sight, from the feet to its top, that nothing stands
+--- across; 0 with its feet seen, 1 with none seen. From the feet: 3D Sizing draws a small
+--- Pokemon a fraction of its rect's height, standing on its feet - the rect's middle can be
+--- clear over a wall that hides it whole
+function Stage.hiddenShare(Camera, grid, pose, r, f, x, z)
+  local ty = pose.ty or 0
+  local _, _, depth = Camera.view(pose, x, ty, z + ty)
+  if not depth or depth <= Camera.NEAR then return 1 end
+  local h = f[2] - r[2]
+  for i = 0, Stage.HIDE_STEPS do
+    local k = i / Stage.HIDE_STEPS
+    if rayClear(Camera, grid, pose, f[1], f[2] - k * h, depth, ty) then return k end
+  end
+  return 1
+end
 
 --- (the Battle Camera, src/scene/orbit.lua) Whether most of a side's sprite (canvas rect r, its
 --- feet standing at (x, z)) is hidden from the camera at `pose`: something stands across both the
@@ -573,6 +603,10 @@ function Stage.search(Camera, grid, opts)
       s = s + W.sight * sightBlocked(Camera, grid, pose)
       local short = needs and Stage.lack(grid, tx, tz, off, needs) or 0
       local rank = s + wideVoid + W.lack * short
+      if opts.sprites and tier < 2 then
+        rank = rank + W.hidden * (Stage.hiddenShare(Camera, grid, pose, opts.sprites.player, opts.feet.player, tx + px, tz + pz)
+          + Stage.hiddenShare(Camera, grid, pose, opts.sprites.enemy, opts.feet.enemy, tx + ex, tz + ez))
+      end
       if not best or tier > best.tier or (tier == best.tier and rank > best.rank) then
         best = { tx = tx, tz = tz, ty = groundT, score = s, rank = rank, tier = tier, why = why,
                  moved = sqrt(dx * dx + dz * dz), lack = short,

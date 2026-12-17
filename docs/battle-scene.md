@@ -21,6 +21,8 @@ With **Scene Cache** on, built towns and rooms are kept so battles load straight
 - **Where you stand:** Each battle is set on the nearest spot where both Pokémon stand on level,
   open ground, with nothing between them and nothing blocking the view. Where it can, it also
   leaves room around them, so neither Pokémon stands pressed against a wall or a tree line.
+  Where no spot is wholly clear, as in Dewford's maze of a gym, it picks the one that shows the
+  most of both Pokémon.
 - **Towns and rooms:** Hoenn's and Kanto's towns, gyms, Pokémon Centers, Marts and many other
   buildings and rooms stand in 3D, rebuilt from the game's own art, along with the cable car up
   Mt. Chimney and the Acro Bike's rails. Places without a 3D model are drawn flat.
