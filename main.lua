@@ -380,6 +380,34 @@ return function(mod)
     if ok and v ~= nil then return v end
     return default
   end
+  -- SuperVoxel69 (mod id supervoxel69) draws the overworld as a 3D voxel world: while its voxels
+  -- are on (its render pipeline switched on and running on this device: the engine's
+  -- Pipelines.eligible) Field HD steps aside, its flat full-resolution sprites having no place in
+  -- that world. Asked by the field's pass as it begins (hd.fieldAside, src/hd.lua): its quality
+  -- hotkey and its options switch it as you play, and while it builds its world it holds the
+  -- frame's update, so no update hook would see it.
+  local VOXELS = "supervoxel69"
+  local Pipelines
+  local function voxelsOn()
+    if Pipelines == nil then
+      local okP, P = pcall(require, "src.render.Pipelines")
+      Pipelines = okP and type(P) == "table" and type(P.eligible) == "function" and type(P.get) == "function"
+        and P or false
+    end
+    if not (Pipelines and Pipelines.get(VOXELS)) then return false end
+    local ok, on = pcall(Pipelines.eligible, VOXELS)
+    return ok and on == true
+  end
+  local voxelsAside = false
+  function hd.fieldAside()
+    local aside = voxelsOn()
+    if aside ~= voxelsAside then
+      voxelsAside = aside
+      mod.log:info("Field HD %s: SuperVoxel69's voxels are %s", aside and "steps aside" or "is back",
+        aside and "on" or "off")
+    end
+    return aside
+  end
   local function applyOptions()
     hd.enabled.battle = option("battle_hd", true) ~= false
     hd.enabled.field = option("field_hd", true) ~= false

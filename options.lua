@@ -107,7 +107,7 @@ return {
     label = "Field HD",
     type = "toggle",
     default = true,
-    description = "Draw overworld Pokemon that a mod has tagged (wild Pokemon, your follower) at your screen's full resolution. Turn off on a slow device: it adds a few full-screen layers to each frame.",
+    description = "Draw overworld Pokemon that a mod has tagged (wild Pokemon, your follower) at your screen's full resolution. Turn off on a slow device: it adds a few full-screen layers to each frame. Paused by itself while SuperVoxel69's voxels are on.",
   },
   {
     key = "dex_hd",

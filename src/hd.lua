@@ -2346,6 +2346,11 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       self.stats.aside = pass
       return false
     end
+    -- the field another mod draws in 3D (SuperVoxel69's voxels: main.lua)
+    if pass == "field" and self.fieldAside and self.fieldAside() then
+      self.stats.aside = pass
+      return false
+    end
     -- (a pooled table, and its lists: pooledPass; `serial` tells passes apart)
     local c = pooledPass(pass)
     local kept = c.kept or {}
@@ -2695,6 +2700,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     if self.direct or self.cur or self.down() then return false end
     if not (self.installed and self.enabled[pass]) then return false end
     if self.aside and self.aside(pass) then return false end
+    if pass == "field" and self.fieldAside and self.fieldAside() then return false end
     self.direct = pass
     return true
   end

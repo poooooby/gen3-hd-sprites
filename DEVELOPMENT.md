@@ -113,6 +113,22 @@ Tests: `hd_test` (no pass on a screen OmniUI draws, the field's goes on, the hol
 OmniUI not running; a battle under OmniUI's UI drawn, its other screens still stepped aside, a
 themed stage or no export stepped aside, the Fill Screen hold and its release).
 
+## SuperVoxel69 (`main.lua` `hd.fieldAside`)
+
+SuperVoxel69 (mod id `supervoxel69`) draws the overworld as a 3D voxel world through the
+engine's render pipelines (a pipeline of that id, `required`: never OFF while the mod is on).
+While it draws (`require("src.render.Pipelines").eligible("supervoxel69")`: registered, its
+level above 0, not broken, its `available` gate yes) Field HD steps aside: `hd.fieldAside()`,
+asked as the field's pass begins (`beginPass` and `beginDirect`, beside OmniUI's `aside`;
+`stats.aside` notes it): its composite would lay flat copies of the tagged sprites over the 3D
+picture. `exports.enabled("field")` still says on: Vivid Worlds keys its own sizing of its 3D
+cards off it (`HdField.scaleOfPath` under `HdField.cards`: Species Sizes while WoobleView's Field
+HD is on), and Vivid Worlds: OG bakes its cards at its own size either way. Asked there, not in
+a `core.update` wrap: its quality hotkey and its options switch it as you play, and while it
+builds its world its own wrap holds the frame's update, so no wrap after it runs. Logged when
+it changes. Battles, the 3D battle scene and the dex are unaffected. Tests: `hd_test` (the
+field stepped aside, the battle not, the exports still on; back when its voxels are off).
+
 ## Generations
 
 `Engine.wrapDex` looks at the dex and summary screens every frame, for a module that replaced its

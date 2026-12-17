@@ -3112,6 +3112,34 @@ do
   package.loaded["mods.omni_ui.core.ModernOverlay"] = loaded
 end
 
+-- SuperVoxel69's voxels on (main.lua's hd.fieldAside): the field's pass steps aside, nothing
+-- else does; the exports still say the field is on (Vivid Worlds sizes its Pokemon's 3D cards
+-- itself while they do); its voxels off, the field is back
+do
+  local G = fakeGraphics()
+  local hd = HD.new(G)
+  hd.install()
+  local base = canvas("ui", 240, 160)
+  local voxels = true
+  hd.fieldAside = function() return voxels end
+  local mod = {}
+  assert(loadfile("src/api.lua"))()(mod, hd, { active = true })
+  G.setCanvas(base)
+  check(hd.beginPass("field", base) == false and hd.stats.aside == "field",
+    "SuperVoxel69's voxels on: no field pass")
+  check(hd.beginDirect("field") == false, "...nor a direct one")
+  check(mod.exports.enabled("field") == true and mod.exports.enabled("battle") == true,
+    "...the exports still say the field is on (a sprite mod's own 3D sizing keys off it)")
+  check(hd.beginPass("battle", base) == true, "...the battle goes on")
+  hd.endPass()
+  hd.endFrame()
+  voxels = false
+  check(hd.beginPass("field", base) == true and mod.exports.enabled("field") == true,
+    "its voxels off: the field is back")
+  hd.endPass()
+  hd.endFrame()
+end
+
 -- a battle whose picture OmniUI leaves to the game (its themedStage export false, Gen 3): WoobleView
 -- draws it under OmniUI's UI (Omni.over), the other screens it draws still stepped aside
 do

@@ -123,6 +123,9 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
   Pokémon included, kept inside the game's frame where OmniUI lays them out. On the other screens
   OmniUI redraws, Red to Crystal's battles included, WoobleView steps aside and lets it show them
   its way. Everywhere else, WoobleView works as usual.
+- [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69): while its 3D voxel overworld is
+  on, Field HD pauses so the overworld is drawn its way, and comes back when you turn it off.
+  Battles, 3D battles included, and the Pokédex stay sharp.
 
 ## 📌 Good to Know
 
