@@ -477,11 +477,21 @@ return function(mod)
     end)
   end
   -- the Battle Camera's mouse: a right-button drag over a 3D battle turns its view, the wheel zooms
-  -- it (src/scene/orbit.lua)
+  -- it; and a finger's: a drag turns it, a pinch zooms it, clear of the on-screen controls
+  -- (src/scene/orbit.lua)
   if Engine.Scene and Engine.Scene.Orbit and mod.hooks and mod.hooks.wrap then
     local Orbit = Engine.Scene.Orbit
+    Orbit.nearControls = Engine.nearTouchControls
     mod.hooks:wrap("input.pointer", function(next, g, ev)
-      local okO, ours = pcall(Orbit.pointer, ev, love.timer and love.timer.getTime() or 0)
+      local now = love.timer and love.timer.getTime() or 0
+      -- (a finger's press is never the camera's: whatever else wants it has it first, the
+      -- camera following the finger only when nothing took it)
+      if type(ev) == "table" and ev.source == "touch" and ev.phase == "pressed" then
+        local taken = next(g, ev)
+        pcall(Orbit.pointer, ev, now, taken)
+        return taken
+      end
+      local okO, ours = pcall(Orbit.pointer, ev, now)
       if okO and ours then return true end
       return next(g, ev)
     end)

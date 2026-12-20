@@ -1107,9 +1107,26 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   middle can clear a wall that hides it whole. The cards in front (`occlusion`) undercount a
   block two cells deep: in Dewford's gym the foe stood wholly hidden at a third covered.
 
+  A double battle (`opts.spots`, `Scene.DOUBLE_SPOTS`: the game's four pic centres, 32/80 and
+  90/88 the player's, 200/40 and 152/32 the foes', each with its side's feet and 64 px rect
+  moved with it; where they rest, the spread at 1 as `fit.doublesOwnSize` keeps it) checks the
+  four where they stand: each foot fair, each seen, nothing between any player spot and any foe
+  spot, their ground and cards in front at half a side's weight, and each spot's hidden share.
+  The singles' feet still set the target (the player's own cell) and the open floor's count.
+  Checked at the singles' feet alone, Dewford's gym hid the outer two behind its walls, a foe
+  whole (`Stage.spots` casts the four's offsets once a search). Its rings take any
+  target that ranks better, not only a fair one, no lower a tier than the best and its view
+  inside the window (`inWindow`): the four ask for more open floor than a narrow room has near,
+  so the gym has no fair target, and the nearest that shows them whole lies up to 19 tiles off.
+
   The best score of the highest tier wins. With nothing fair within `REACH`, rings out to
-  `Stage.FAR` (12) take the nearest ring with a fair target whose view, to `Stage.VIEW` tiles,
-  stays inside the window of cells (`inWindow`, with a margin for Fill Screen). A best score
+  `Stage.FAR` (18) take the nearest ring with a fair target whose view, to `Stage.VIEW` tiles,
+  stays inside the window of cells (`inWindow`, with a margin for Fill Screen). Dewford's
+  gym's north half has no fair target within 12 (its portrait battles stood behind ledges and
+  walls); its fair ones lie 14 to 19 tiles south, so the rings go to 18 and the window reads
+  `Scene.SOUTH` = 26 rows south of the player (18 left the top row's out of it). The 8 more rows
+  cost 5-18% of a build outdoors (Route 104: about 600 -> 650-700 ms in portrait), next to
+  nothing in a room (about 100 ms in the gym). A best score
   under `Stage.FLOOR` keeps the wallpaper, unless the stage is fair. `stats().sceneStage` gives
   the tier, why and how far it moved. The search takes about a millisecond.
   Indoors (a room or a cave: `opts.void`), where the camera pulled back for a big PokÃ©mon would
@@ -1778,6 +1795,26 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   `input.gamepad` stays unwrapped and a CONTROLS binding of `rightstick_*` still works; and a
   right-mouse drag through `input.pointer` (main.lua; `Orbit.pointer`, claimed only within
   0.25 s of a frame that let the camera turn, `Orbit.liveAt`; a right double-click recentres).
+  **Touch:** a finger's events (`source == "touch"`; the engine gives an on-screen control's to
+  the pad, never to mods) go to `Orbit.touch`. A press is never claimed: main.lua hands it down
+  the chain first and follows it only if nothing took it (`taken`), the camera live and the
+  press clear of the controls by `TOUCH_BUFFER` (0.07 of the window's shorter side) through
+  `Orbit.nearControls` = `Engine.nearTouchControls` (src/engine.lua: `TouchControls:hitTest` at
+  the point and on two rings round it, so a skin's controls too; in portrait with the engine's
+  own buttons, also from that margin above their deck's top down, `Engine.usableRows`). Past
+  `TOUCH_SLOP` (0.02) it is a drag, its whole travel taken, its moves and release claimed:
+  `TOUCH_TURN` (90°) per shorter side, yaw and pitch as the mouse's, Camera Invert alike. Two
+  followed fingers pinch: the spread's log ratio counted as wheel notches. A tap is never
+  claimed; two within `DOUBLE_CLICK` and `TAP_REACH` recentre.
+  **On screen:** `inside` keeps the boxes within `Orbit.columns` when set (src/gen3.lua, each
+  frame: `fit.viewL..viewR` less `fit.margin`, at `fit.z` about the focus - an upright screen
+  filled shows about 52-188 of the 240 at 1.75), else `VIEW`'s 0-240, a box out of them at rest
+  allowed as far as it stood. And the turn never reaches Battle Fit's zoom: `fitStep` fits the
+  singles' widths with `wideStep(true)` (the giants' step alone), the drawn step easing out by
+  `look.still` as ever. Fitted to the unstepped widths, an upright screen's fill (`grow`) and
+  zoom fed each other: a smaller zoom narrowed the art's span, which let the scene grow, which
+  narrowed the columns, the zoom 1.75 -> 0.79 at the first turn and 0.40 by the fourth, held
+  there after a recentre, so zooming in drew the battlers smaller.
   **Zoom:** the mouse wheel (`input.wheel`, `Orbit.wheel`: claimed over a live 3D battle, so the
   window's own zoom, the chain's last step, does not run) and the left stick's up and down
   (`ZOOM_RATE`, counted as wheel notches) set `look.zoom` (`ZOOM_MIN..ZOOM_MAX` times the

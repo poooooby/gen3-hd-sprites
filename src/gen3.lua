@@ -303,6 +303,17 @@ function Gen3.wrapFit(Engine, hd)
         end
       end
       Orbit.look(s).double = double
+      -- (the canvas columns the screen shows: Battle Fit's edges, at its zoom about its focus -
+      -- the camera keeps every battler inside them)
+      local fit = hd.fit
+      local z, fx = tonumber(fit.z) or 1, fit.focus and fit.focus[1] or 120
+      if z > 1e-3 and tonumber(fit.viewL) and tonumber(fit.viewR) then
+        local C = Orbit.columns or {}
+        C[1], C[2] = fx + (fit.viewL + (fit.margin or 0) - fx) / z, fx + (fit.viewR - (fit.margin or 0) - fx) / z
+        Orbit.columns = C
+      else
+        Orbit.columns = nil
+      end
       -- (a Pokemon drawn giant, exports.giant - Galar Rising's Dynamax: given room in the world)
       local G = hd.giants
       if type(G) == "table" and hd.giantLive then

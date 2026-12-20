@@ -3273,6 +3273,14 @@ do
     "... a double battle: the nearest of its side's spots (the side's own for its shadow)")
   -- (what of the world stands in front of a battler drawn over it: only with the world's depth)
   check(hd.occBegin(5, 0, 0, 100, 100) == false, "occlusion: none without the world's depth (drawn as ever)")
+  -- (the wide step eases out as the Battle Camera turns; the zoom's fit takes it as at rest)
+  local ws0 = hd.worldScene
+  hd.worldScene = { look = { still = 0.25 } }
+  local sE, sP = hd.wideStep()
+  local rE, rP = hd.wideStep(true)
+  check(sE == 0.25 and sP == 0.25 and rE == 1 and rP == 1,
+    "wide step: eased out as the view turns; the zoom's fit takes it as at rest (an upright screen's fill and zoom would feed each other)")
+  hd.worldScene = ws0
   hd.worldScene = nil
   check(hd.occBegin(5, 0, 0, 100, 100) == false, "... nor without a 3D world")
 end
@@ -3310,6 +3318,38 @@ do
   Engine.wrapDex(host)
   check(other.draw ~= plain and other.draw() == "second", "... a screen's draw replaced by its module is wrapped again")
   package.loaded["test.dex_screen"] = nil
+  love = love0
+end
+
+-- the Battle Camera's margin round the on-screen touch controls (Engine.nearTouchControls): on a
+-- control, within the margin of one, or in portrait on the deck below their top
+do
+  local Engine = dofile("src/engine.lua")
+  local love0, TC0 = love, package.loaded["src.core.TouchControls"]
+  love = { graphics = { getDimensions = function() return 540, 1200 end } }
+  local shown, skin = true, nil
+  -- (a button of radius 40 at (440, 1000); the deck's top: the layout's highest zone)
+  local TC = {
+    visible = function() return shown end,
+    skin = function() return skin end,
+    hitTest = function(_, x, y) return ((x - 440) ^ 2 + (y - 1000) ^ 2 <= 40 * 40) and "a" or nil end,
+    layout = function() return { a = { cx = 440, cy = 1000, w = 80 }, hotbar = { cx = 500, cy = 40, w = 30 } } end,
+  }
+  package.loaded["src.core.TouchControls"] = TC
+  check(Engine.nearTouchControls(440, 1000, 30) == true, "touch margin: on a control")
+  love.graphics.getDimensions = function() return 1200, 540 end
+  check(Engine.nearTouchControls(440, 945, 30) == true, "... within the margin of one (landscape)")
+  check(Engine.nearTouchControls(440, 900, 30) == false, "... past it, free")
+  check(Engine.nearTouchControls(100, 1000, 30) == false, "... beside the controls in landscape, free")
+  love.graphics.getDimensions = function() return 540, 1200 end
+  check(Engine.nearTouchControls(100, 1000, 30) == true and Engine.nearTouchControls(100, 935, 30) == true,
+    "... in portrait the deck below the controls' top, and the margin above it")
+  check(Engine.nearTouchControls(100, 900, 30) == false, "... above that, free")
+  skin = {}
+  check(Engine.nearTouchControls(100, 1000, 30) == false, "... a touch skin: only its controls and their margin")
+  shown = false
+  check(Engine.nearTouchControls(440, 1000, 30) == false, "... no controls shown: none")
+  package.loaded["src.core.TouchControls"] = TC0
   love = love0
 end
 

@@ -107,6 +107,42 @@ function Engine.usableRows(vy, vh, vw)
   return top, bottom
 end
 
+--- Whether a window point (x, y) lies on or within `margin` window px of an on-screen touch
+--- control - the engine's own buttons or a touch skin's (TouchControls:hitTest, tried at the
+--- point and on two rings round it) - or, in portrait with the engine's own buttons, anywhere
+--- from `margin` above the top of their deck down (where the thumbs rest between them). False
+--- when none are shown. (The Battle Camera starts no drag there: src/scene/orbit.lua)
+function Engine.nearTouchControls(x, y, margin)
+  local okT, TC = pcall(require, "src.core.TouchControls")
+  if not (okT and type(TC) == "table" and TC.visible and TC.hitTest) then return false end
+  local okV, shown = pcall(TC.visible, TC)
+  if not (okV and shown) then return false end
+  local function hit(px, py)
+    local ok, what = pcall(TC.hitTest, TC, px, py)
+    return ok and what ~= nil
+  end
+  if hit(x, y) then return true end
+  margin = math.max(0, tonumber(margin) or 0)
+  for ring = 1, 2 do
+    local r = margin * ring / 2
+    for k = 0, 7 do
+      local a = k * math.pi / 4
+      if r > 0 and hit(x + r * math.cos(a), y + r * math.sin(a)) then return true end
+    end
+  end
+  local okS, skin = false, nil
+  if TC.skin then okS, skin = pcall(TC.skin, TC) end
+  local G = love and love.graphics
+  if not (okS and skin) and G and G.getDimensions then
+    local w, h = G.getDimensions()
+    if h > w then
+      local _, bottom = Engine.usableRows(0, h, w)
+      if bottom and y >= bottom - margin then return true end
+    end
+  end
+  return false
+end
+
 --- The game's generation (1, 2 or 3), from the engine's GameVersion.
 function Engine.generation()
   local ok, GameVersion = pcall(require, "src.core.GameVersion")

@@ -1,1 +1,1 @@
-relief=v2 firered=15,leafgreen=15,ruby=2,sapphire=2 models=v8 inputs=9b9404fc
+relief=v2 firered=15,leafgreen=15,ruby=2,sapphire=2 models=v8 inputs=d56096f4

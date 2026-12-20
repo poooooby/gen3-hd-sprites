@@ -1302,10 +1302,11 @@ function HD.new(G, opts)
   --- ground, the camera pulled back for its whole width), and none, easing out over the first
   --- degrees, while the Battle Camera's view is turned (look.still, src/scene/orbit.lua: the step
   --- is the battle canvas's, not the world's, and would slide it off its spot)
-  function self.wideStep()
+  --- (`rest`: as the view at rest has it, the giants' alone: the zoom's fit)
+  function self.wideStep(rest)
     local s = self.worldScene
     local L = type(s) == "table" and s.look
-    local still = (L and tonumber(L.still)) or 1
+    local still = (not rest and L and tonumber(L.still)) or 1
     local e = giantLive(self.giants[1]) and 0 or still
     local p = giantLive(self.giants[0]) and 0 or still
     return e, p
@@ -3557,10 +3558,12 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       end
       -- (singles: a side's outer edge, the player's left, the foe's right, is left to the wide
       -- step outward, which keeps most of it on the screen: the camera pulled back for a wide
-      -- one's whole width only to have it stepped half off again. A side with no step - a giant,
-      -- or the Battle Camera's view turned: wideStep - has its whole width fitted)
+      -- one's whole width only to have it stepped half off again. A giant, with no step, has its
+      -- whole width fitted. The Battle Camera's view turned eases the step out too, but the zoom
+      -- stays as it rests - the camera keeps them in view itself: fitted to the unstepped
+      -- widths, an upright screen's fill and zoom fed each other, each turn further out)
       if sized and not fit.double and tonumber(fit.wideLine) then
-        local sE, sP = self.wideStep()
+        local sE, sP = self.wideStep(true)
         zt = math.max(fit.zMin, math.min(zt, across(eL, sE >= 1 and math.min(eR, fx) or eR),
           across(sP >= 1 and math.max(pL, fx) or pL, pR)))
       else

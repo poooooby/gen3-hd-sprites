@@ -6,8 +6,10 @@
 -- about the upright through the middle of the two sides' anchors (yaw, YAW_MAX either way) and
 -- tilts it (pitch, PITCH_MIN..PITCH_MAX below the horizon) with the right stick or a right-mouse
 -- drag, and zooms it in and out with the mouse wheel or the left stick's up and down (main.lua
--- takes the left stick's up and down off the game's menus meanwhile: the D-pad works them); it stays where it is left (R3, or a right
--- double-click, brings it back; each battle starts at rest). Each frame every anchor is projected through the turned pose: its canvas point and
+-- takes the left stick's up and down off the game's menus meanwhile: the D-pad works them); on a
+-- touch screen one finger's drag turns it and two fingers' pinch zooms it, a touch near the
+-- on-screen controls starting neither (Orbit.touch); it stays where it is left (R3, a right
+-- double-click or a double tap brings it back; each battle starts at rest). Each frame every anchor is projected through the turned pose: its canvas point and
 -- how much nearer it stands than at rest (r). The battlers are drawn about that point at r times
 -- their size (src/hd.lua's composite), their shadows under it, the move animations aimed there
 -- (src/gen3.lua shiftCoords). At rest every one of those is exactly what it was without it.
@@ -40,6 +42,10 @@ Orbit.DOLLY_MAX = 2.2                      -- the farthest it pulls back, times 
 Orbit.DOLLY_EASE = 5                       -- how fast it pulls back and in (1/s)
 Orbit.OVERLAP = 0.35                       -- the share of a battler's box a nearer one may cover
 Orbit.VIEW = { 0, 0, 240, 112 }            -- the canvas over the text box both sides stay inside
+-- (set each frame by src/gen3.lua: the canvas columns the screen shows, left and right, Battle
+-- Fit's zoom and fill taken in - an upright screen shows fewer than the canvas's 240, a wide
+-- one more; nil: VIEW's)
+Orbit.columns = nil
 Orbit.DOUBLE_CLICK = 0.35                  -- seconds between a right double-click's presses
 Orbit.ZOOM_MIN, Orbit.ZOOM_MAX = 0.6, 2    -- the wheel's reach: times the distance that keeps them in view
 Orbit.ZOOM_STEP = 0.9                      -- each notch of the wheel in (out: its inverse)
@@ -52,6 +58,17 @@ Orbit.STILL_TURN, Orbit.STILL_ZOOM = rad(8), 0.15
 Orbit.GIANT_SPREAD = 1.2                   -- tiles a giant stands further from the other side
 Orbit.GIANT_EASE = 3                       -- how fast it steps there and back (1/s)
 Orbit.SNAP = 1e-4                          -- radians (and dolly) close enough to rest to be at it
+-- a finger (touch screens): one finger's drag turns the view, two fingers' pinch zooms it, a
+-- double tap recentres. TOUCH_TURN: radians for a drag across the window's shorter side;
+-- TOUCH_SLOP: how far a finger moves (a share of that side) before it is a drag, not a tap - a
+-- tap is never the camera's; TOUCH_BUFFER: the margin kept round the on-screen controls (a
+-- share of that side), where a touch starts nothing (Orbit.nearControls); TAP_REACH: how near
+-- a double tap's two taps land
+Orbit.TOUCH_TURN = rad(90)
+Orbit.TOUCH_SLOP, Orbit.TOUCH_BUFFER, Orbit.TAP_REACH = 0.02, 0.07, 0.06
+-- set by main.lua: whether a window point lies on or within `margin` window px of an on-screen
+-- control (src/engine.lua Engine.nearTouchControls); nil: none shown
+Orbit.nearControls = nil
 
 -- set by the scene (src/scene/init.lua): the camera, the stage's ray checks, the canvas's feet
 -- points and sprite boxes
@@ -92,6 +109,10 @@ Orbit.readPad = readPad
 -- the wheel's notches
 local mouse = { dx = 0, dy = 0, drag = false, last = -1, recentre = false, wheel = 0 }
 Orbit._mouse = mouse
+-- the fingers on the screen the camera follows (id: { x, y, x0, y0, drag }), how many, the
+-- pinch's last spread (nil: none), the turn (radians) since the last frame, and the last tap
+local touch = { fingers = {}, n = 0, spread = nil, yaw = 0, pitch = 0, tapT = -1, tapX = 0, tapY = 0 }
+Orbit._touch = touch
 -- the stick's R3 as it was last frame (its press recentres once)
 local r3Was = false
 
@@ -216,11 +237,13 @@ end
 -- text box), or no further out of it than the battler already stood at rest; with `share`, only
 -- that much of each box
 local function inside(L, share)
-  local V = Orbit.VIEW
+  local V, C = Orbit.VIEW, Orbit.columns
+  local l, r = V[1], V[3]
+  if C and C[1] and C[2] and C[1] < C[2] then l, r = C[1], C[2] end
   for _, f in pairs(L.feet) do
     if real(L, f) then
       local x0, y0, x1, y1 = restBox(f)
-      local a0, b0, a1, b1 = min(V[1], x0) - 0.5, min(V[2], y0) - 0.5, max(V[3], x1) + 0.5, max(V[4], y1) + 0.5
+      local a0, b0, a1, b1 = min(l, x0) - 0.5, min(V[2], y0) - 0.5, max(r, x1) + 0.5, max(V[4], y1) + 0.5
       local u0, v0, u1, v1 = testBox(f)
       if share then
         if covered(u0, v0, u1, v1, a0, b0, a1, b1) < share then return false end
@@ -324,8 +347,100 @@ Orbit.lastLive = nil
 --- A pointer event (the engine's input.pointer) at time now: a right-button drag turns the view,
 --- a right double-click recentres, while a 3D battle is shown with the camera on. True when it is
 --- ours (not handed on).
-function Orbit.pointer(ev, now)
-  if type(ev) ~= "table" or ev.source ~= "mouse" then return false end
+-- (the window's shorter side, window px: what a finger's travel is measured against)
+local function shortSide()
+  local G = love and love.graphics
+  local ok, w, h = false, nil, nil
+  if G and G.getDimensions then ok, w, h = pcall(G.getDimensions) end
+  if ok and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then return min(w, h) end
+  return 1000
+end
+
+-- (the two fingers of a pinch: their spread, window px; nil with fewer)
+local function spreadOf()
+  local a, b
+  for _, f in pairs(touch.fingers) do
+    if not a then a = f elseif not b then b = f end
+  end
+  if not (a and b) then return nil end
+  return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+end
+
+--- A finger (a touch event, source "touch") at time now. `taken`: a press something else
+--- already claimed (an on-screen control never reaches mods; another mod's button may). A press
+--- is never the camera's - a tap still reaches the game and other mods - but a finger pressed
+--- over a 3D battle with the camera on, clear of the on-screen controls by TOUCH_BUFFER, is
+--- followed: past TOUCH_SLOP its drag turns the view (and its moves are the camera's), two
+--- fingers' pinch zooms it, a double tap recentres. True when the event is the camera's.
+function Orbit.touch(ev, now, taken)
+  local live = Orbit.lastLive ~= nil and now ~= nil and now - Orbit.lastLive <= 0.25
+  local id, x, y = ev.id, tonumber(ev.x), tonumber(ev.y)
+  if id == nil or not (x and y) then return false end
+  local side = shortSide()
+  local f = touch.fingers[id]
+  if ev.phase == "pressed" then
+    if f or taken or not (live and Orbit.enabled) then return false end
+    local near = Orbit.nearControls
+    if near then
+      local ok, hit = pcall(near, x, y, Orbit.TOUCH_BUFFER * side)
+      if ok and hit then return false end
+    end
+    touch.fingers[id] = { x = x, y = y, x0 = x, y0 = y, drag = false }
+    touch.n = touch.n + 1
+    if touch.n >= 2 then
+      -- (a second finger: a pinch - neither is a tap any more)
+      for _, g in pairs(touch.fingers) do g.drag = true end
+      touch.spread = spreadOf()
+    end
+    return false
+  end
+  if not f then return false end
+  if ev.phase == "moved" then
+    local dx, dy = x - f.x, y - f.y
+    f.x, f.y = x, y
+    if touch.n >= 2 then
+      local d = spreadOf()
+      if live and d and touch.spread and d > 0 and touch.spread > 0 then
+        -- (spread: in, as the wheel turned up)
+        mouse.wheel = mouse.wheel + math.log(d / touch.spread) / math.log(1 / Orbit.ZOOM_STEP)
+      end
+      touch.spread = d
+      return true
+    end
+    if not f.drag and math.sqrt((x - f.x0) ^ 2 + (y - f.y0) ^ 2) > Orbit.TOUCH_SLOP * side then
+      -- (a drag from here on, taking its travel from where it was pressed)
+      f.drag = true
+      dx, dy = x - f.x0, y - f.y0
+    end
+    if f.drag and live then
+      touch.yaw = touch.yaw + dx / side * Orbit.TOUCH_TURN
+      touch.pitch = touch.pitch + dy / side * Orbit.TOUCH_TURN
+    end
+    return f.drag
+  end
+  if ev.phase == "released" or ev.phase == "cancelled" then
+    touch.fingers[id] = nil
+    touch.n = math.max(0, touch.n - 1)
+    if touch.n < 2 then touch.spread = nil end
+    if f.drag then return true end
+    if ev.phase == "released" and live then
+      -- (a tap: a second one soon after, near the first, recentres)
+      if now and now - touch.tapT <= Orbit.DOUBLE_CLICK
+        and math.sqrt((x - touch.tapX) ^ 2 + (y - touch.tapY) ^ 2) <= Orbit.TAP_REACH * side then
+        mouse.recentre, touch.tapT = true, -1
+      else
+        touch.tapT, touch.tapX, touch.tapY = now or -1, x, y
+      end
+    end
+    return false
+  end
+  return false
+end
+
+function Orbit.pointer(ev, now, taken)
+  if type(ev) ~= "table" then return false end
+  if ev.source == "touch" then return Orbit.touch(ev, now, taken) end
+  if ev.source ~= "mouse" then return false end
   local live = Orbit.lastLive ~= nil and now ~= nil and now - Orbit.lastLive <= 0.25
   if ev.phase == "pressed" and ev.button == 2 then
     if not live then return false end
@@ -392,9 +507,10 @@ local function input(dt)
   local x, y, down, ly = (Orbit.readPad or readPad)()
   local re = down and not r3Was
   r3Was = down
-  local dyaw = dead(x or 0) * Orbit.RATE * dt + mouse.dx * Orbit.MOUSE
+  local dyaw = dead(x or 0) * Orbit.RATE * dt + mouse.dx * Orbit.MOUSE + touch.yaw
   -- (pushed up, the view looks up: the camera lowers)
-  local dpitch = dead(y or 0) * Orbit.RATE * dt + mouse.dy * Orbit.MOUSE
+  local dpitch = dead(y or 0) * Orbit.RATE * dt + mouse.dy * Orbit.MOUSE + touch.pitch
+  touch.yaw, touch.pitch = 0, 0
   -- (the wheel's notches, up: in; and the left stick, up: in, as notches of the wheel)
   local notches = mouse.wheel - dead(ly or 0) * Orbit.ZOOM_RATE * dt / math.log(1 / Orbit.ZOOM_STEP)
   mouse.dx, mouse.dy, mouse.wheel = 0, 0, 0

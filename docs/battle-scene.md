@@ -19,10 +19,11 @@ With **Scene Cache** on, built towns and rooms are kept so battles load straight
 ## Where battles happen 🗺️
 
 - **Where you stand:** Each battle is set on the nearest spot where both Pokémon stand on level,
-  open ground, with nothing between them and nothing blocking the view. Where it can, it also
-  leaves room around them, so neither Pokémon stands pressed against a wall or a tree line.
-  Where no spot is wholly clear, as in Dewford's maze of a gym, it picks the one that shows the
-  most of both Pokémon.
+  open ground, with nothing between them and nothing blocking the view. In a double battle that
+  goes for all four Pokémon, each where it stands. Where it can, it also leaves room around them,
+  so neither Pokémon stands pressed against a wall or a tree line. In a maze of a room, such as
+  Dewford's gym, the open floor may be some way off, so the battle can be set a little further
+  from you there. Where no spot is wholly clear, it picks the one that shows the most of them.
 - **Towns and rooms:** Hoenn's and Kanto's towns, gyms, Pokémon Centers, Marts and many other
   buildings and rooms stand in 3D, rebuilt from the game's own art, along with the cable car up
   Mt. Chimney and the Acro Bike's rails. Places without a 3D model are drawn flat.
@@ -93,8 +94,12 @@ shadows under their feet.
 - **Mouse:** Drag with the right mouse button to turn and tilt, and roll the wheel to zoom;
   double-click the right button to bring the view back. Over a 3D battle the wheel zooms the
   camera, not the game window.
+- **Touch screen:** Drag one finger across the battle to turn and tilt, and pinch with two to
+  zoom; double-tap to bring the view back. A tap still works the game as ever, and a touch on or
+  close to the on-screen buttons, or on the strip they sit in, never moves the camera, so a thumb
+  that misses a button doesn't swing the view.
 - **Your way round:** If the camera turns the opposite way to what you expect, **Camera Invert**
-  swaps the stick's and the drag's left and right, up and down, or both.
+  swaps the stick's and the drags' left and right, up and down, or both.
 - **Always in view:** The camera pulls back as far as it needs to keep every Pokémon on screen,
   and zooms in only as far as keeps most of each one in view. It stops turning before one
   Pokémon would hide most of another, or before a tree, a wall or a building would hide most of

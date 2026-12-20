@@ -408,6 +408,38 @@ do
   local sh14 = Stage.hiddenShare(Camera, g14, e14, SPRITES.enemy, FEET.enemy, open.feet.enemy[1], fz14)
   check(not Stage.hidden(Camera, g14, e14, SPRITES.enemy, open.feet.enemy[1], fz14) and sh14 >= 0.375 and sh14 < 1,
     "a wall up to the foe's middle: not hidden by its middle, hidden from its feet up (" .. sh14 .. ")")
+  -- a double battle (Dewford's gym: the outer two behind walls the singles' views missed): its
+  -- four spots are checked where its Pokemon stand
+  local DS = {}
+  for _, d in ipairs({ { "player", 32, 80 }, { "enemy", 200, 40 }, { "player", 90, 88 }, { "enemy", 152, 32 } }) do
+    local side = d[1]
+    local du, dv = d[2] - (side == "player" and 72 or 176), d[3] - (side == "player" and 80 or 40)
+    local f, r = FEET[side], SPRITES[side]
+    DS[#DS + 1] = { side = side, foot = { f[1] + du, f[2] + dv }, rect = { r[1] + du, r[2] + dv, r[3] + du, r[4] + dv } }
+  end
+  local spots = Stage.spots(Camera, DS)
+  check(spots and #spots == 4 and spots[2].x > open.feet.enemy[1] - open.tx and spots[1].x < open.feet.player[1] - open.tx,
+    "(the doubles' outer spots stand outside the singles' feet)")
+  -- (a wall two tiles high just south of the outer player spot's feet, ending west of the
+  -- singles' player's lines of sight: a card, as a crown's, on the next row's cell)
+  local g15 = flat(40, 40)
+  local fx15, fz15 = open.tx + spots[1].x, open.tz + spots[1].z
+  local ox, oz = math.floor(fx15), math.floor(fz15)
+  check(ox < pf[1], "(the outer player spot stands a cell west of the singles' player)")
+  g15.rows[oz + 1][ox].treeCards = { { fx15 - 1, fx15 + 0.6, fz15 + 0.7, 0, fz15 + 0.7, 2 } }
+  local tierS = Stage.tier(Camera, g15, open.tx, open.tz, 0, offs(open), {}, SPRITES, FEET)
+  local tierD = Stage.tier(Camera, g15, open.tx, open.tz, 0, offs(open), {}, SPRITES, FEET, spots)
+  check(tierS == 3 and tierD == 1, "a block in front of the outer player spot: fair for singles (" .. tierS ..
+    "), its view blocked for a double battle (" .. tierD .. ")")
+  local dopts = { player = { cx = 20, cy = 20 }, feet = FEET, sprites = SPRITES, want = {}, spots = DS }
+  local d15 = Stage.search(Camera, g15, dopts)
+  local p15 = Camera.pose(d15.tx, d15.tz, nil, nil, 0)
+  local shown = true
+  for _, sp in ipairs(spots) do
+    if Stage.hiddenShare(Camera, g15, p15, sp.rect, sp.foot, d15.tx + sp.x, d15.tz + sp.z) > 0 then shown = false end
+  end
+  check(d15.tier == 3 and d15.moved > 0 and shown, "...the double battle's stage moves to where all four show (" ..
+    tostring(d15.moved) .. " tiles)")
 end
 
 -- the world's scale where each side's feet stand (hd.lua's worldSize): canvas px per tile, F over
@@ -2672,6 +2704,77 @@ do
   check(Orbit.pointer({ source = "mouse", phase = "pressed", button = 2 }, t + 60) == false,
     "no 3D battle shown: the right button is the game's")
   hold(s, 240)
+
+  -- a finger (touch screens): a drag turns it, a pinch zooms it, a double tap recentres; a tap
+  -- is never the camera's, and a touch by the on-screen controls starts nothing
+  do
+    local savedLove = love
+    love = { graphics = { getDimensions = function() return 540, 1200 end } }
+    local side = 540
+    local function T(phase, id, x, y, at, taken)
+      return Orbit.pointer({ source = "touch", phase = phase, id = id, x = x, y = y }, at or t, taken)
+    end
+    local nearHits = {}
+    Orbit.nearControls = function(x, y, margin)
+      nearHits[#nearHits + 1] = margin
+      return y >= 900
+    end
+    hold(s, 2)
+    check(T("pressed", "f1", 200, 300) == false, "touch: a finger's press over a 3D battle is never the camera's")
+    check(near(nearHits[#nearHits], Orbit.TOUCH_BUFFER * side, 1e-9),
+      "... the controls' margin asked for: a share of the window's shorter side")
+    check(T("moved", "f1", 203, 300) == false, "... a move within the slop is not (it may be a tap)")
+    check(T("moved", "f1", 260, 300) == true, "... past it, a drag: its moves are the camera's")
+    check(T("released", "f1", 260, 300) == true, "... and its release")
+    L = hold(s, 5)
+    check(near(L.yaw, 60 / side * Orbit.TOUCH_TURN, 1e-9),
+      ("... the drag turns the view (%.1f degrees for 60 px)"):format(math.deg(L.yaw)))
+    check(T("pressed", "f2", 250, 400, t) == false and T("released", "f2", 250, 400, t) == false,
+      "a tap is not the camera's")
+    check(T("pressed", "f2", 255, 404, t + 0.1) == false and T("released", "f2", 255, 404, t + 0.1) == false,
+      "... nor a second")
+    L = hold(s, 5)
+    check(L.yaw == 0, "... but a double tap recentres it")
+    -- by the on-screen controls (the stub: from y 900 down)
+    T("pressed", "f3", 200, 950)
+    check(T("moved", "f3", 400, 950) == false and T("released", "f3", 400, 950) == false,
+      "a finger pressed by the on-screen controls is not followed")
+    L = hold(s, 5)
+    check(L.yaw == 0, "... its drag turns nothing")
+    T("pressed", "f4", 200, 300, t, true)
+    check(T("moved", "f4", 400, 300) == false, "a press something else took is not followed")
+    T("released", "f4", 400, 300)
+    T("pressed", "f5", 200, 300, t + 60)
+    check(T("moved", "f5", 400, 300, t + 60) == false, "no 3D battle shown: a finger is the game's")
+    T("released", "f5", 400, 300, t + 60)
+    -- a pinch
+    hold(s, 2)
+    T("pressed", "a", 200, 300); T("pressed", "b", 300, 300)
+    check(T("moved", "b", 400, 300) == true, "a pinch's moves are the camera's")
+    T("released", "a", 200, 300); T("released", "b", 400, 300)
+    L = hold(s, 60)
+    check(L.zoom < 1, ("... spread apart, it zooms in (%.2f)"):format(L.zoom))
+    T("pressed", "a", 200, 300); T("pressed", "b", 400, 300)
+    for i = 1, 20 do T("moved", "b", 400 - i * 8, 300); hold(s, 1) end
+    T("released", "a", 200, 300); T("released", "b", 240, 300)
+    L = hold(s, 120)
+    check(L.zoom > 1, ("... pinched together, out (%.2f)"):format(L.zoom))
+    check(next(Orbit._touch.fingers) == nil and Orbit._touch.n == 0, "... and no finger left followed")
+    Orbit.nearControls = nil
+    love = savedLove
+    Orbit.recentre(s)
+    hold(s, 240)
+  end
+  -- the columns the screen shows (Orbit.columns: an upright screen's, fewer than the canvas's):
+  -- a turned view pulls back further to keep each battler inside them
+  do
+    local p0 = Orbit.look(s).p0
+    local m0 = Orbit.fit(s, Orbit.YAW_MAX, p0)
+    Orbit.columns = { 60, 180 }
+    local m1 = Orbit.fit(s, Orbit.YAW_MAX, p0)
+    Orbit.columns = nil
+    check(m1 > m0, ("the columns on screen: a turned view pulls back to keep them inside (%.2f, %.2f)"):format(m0, m1))
+  end
 
   -- a wall stands between the turned camera and the player's Pokemon: the turn stops before it
   local s2 = { to = Camera.pose(20.5, 30.5), progress = 1 }

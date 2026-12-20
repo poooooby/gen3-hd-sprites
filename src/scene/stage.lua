@@ -46,8 +46,9 @@ Stage.REACH_INDOOR = 6
 -- focus, canvas (120, 112)) would show it, each cell at `weight` of the plain view's
 Stage.WIDE = { z = 0.6, fx = 120, fy = 112, weight = 0.5 }
 -- (tiles: how far out the rings go when no target within REACH is fair, and how far from the
--- camera a ring's target must show only the window's cells)
-Stage.FAR = 12
+-- camera a ring's target must show only the window's cells; a maze of a room may have its open
+-- floor that far off: Dewford's gym's north half, 14 to 19 tiles - Scene.SOUTH keeps them read)
+Stage.FAR = 18
 Stage.VIEW = 30
 -- a best score below this: no stage fits (the battle keeps its wallpaper)
 Stage.FLOOR = -40
@@ -330,13 +331,40 @@ end
 --- checked as well when given): 3 both sides stand on fair ground, seen, nothing between them;
 --- 2 seen, something between them; 1 stand fair; 0 not. And why not (for the stats): "player",
 --- "enemy" (that side's feet), "view" (and the cell in the way) or "between".
-function Stage.tier(Camera, grid, tx, tz, groundT, off, want, sprites, feet)
+function Stage.tier(Camera, grid, tx, tz, groundT, off, want, sprites, feet, spots)
   want = want or {}
   feet = feet or {}
   local px, pz, ex, ez = off[1], off[2], off[3], off[4]
   local a = grid.at(floor(tx + px), floor(tz + pz))
-  if not footFair(a, want.player, groundT) then return 0, "player" end
   local b = grid.at(floor(tx + ex), floor(tz + ez))
+  if spots then
+    -- (a double battle: its four spots, Stage.spots, stand where the sides' singles feet only
+    -- set the middle)
+    for _, sp in ipairs(spots) do
+      if not footFair(grid.at(floor(tx + sp.x), floor(tz + sp.z)), want[sp.side], groundT) then return 0, sp.side end
+    end
+    if sprites then
+      local pose = Camera.pose(tx, tz + groundT, nil, nil, groundT)
+      for _, sp in ipairs(spots) do
+        local ok, c = seen(Camera, grid, pose, sp.rect, tx + sp.x, tz + sp.z, sp.foot)
+        if not ok then return 1, "view", c end
+      end
+    end
+    for _, p in ipairs(spots) do
+      if p.side == "player" then
+        for _, e in ipairs(spots) do
+          if e.side == "enemy" then
+            local ax, az, bx, bz = tx + p.x, tz + p.z, tx + e.x, tz + e.z
+            if not lineClear(grid, ax, az, bx, bz, groundT, grid.at(floor(ax), floor(az)), grid.at(floor(bx), floor(bz))) then
+              return 2, "between"
+            end
+          end
+        end
+      end
+    end
+    return 3
+  end
+  if not footFair(a, want.player, groundT) then return 0, "player" end
   if not footFair(b, want.enemy, groundT) then return 0, "enemy" end
   if sprites then
     local pose = Camera.pose(tx, tz + groundT, nil, nil, groundT)
@@ -505,6 +533,20 @@ function Stage.needs(Camera, feet, sprites)
   return { front = (ez - pz) / ey, back = back }
 end
 
+--- A double battle's spots (Stage.search's opts.spots: { side, foot = { u, v }, rect = { u0, v0,
+--- u1, v1 } } each, canvas) with where each foot stands off the target, x and z tiles, as the rest
+--- pose casts it; nil when one cannot be cast.
+function Stage.spots(Camera, list)
+  local rest = Camera.pose(0, 0)
+  local out = {}
+  for i, sp in ipairs(list) do
+    local x, z = Camera.ground(rest, sp.foot[1], sp.foot[2])
+    if not x then return nil end
+    out[i] = { side = sp.side, foot = sp.foot, rect = sp.rect, x = x, z = z }
+  end
+  return #out > 0 and out or nil
+end
+
 --- How many tiles of open floor target (tx, tz) is short of, its feet `off` = { px, pz, ex, ez }
 --- from it, `needs` the shot's (Stage.needs), as Emerald 3DS's StageLack counts them: the worst
 --- of what stands within Stage.LOOK rows south of the player's Pokemon's feet (across both sides'
@@ -552,6 +594,10 @@ end
 ---   feet = { player = { u, v }, enemy = { u, v } }       canvas points
 ---   sprites = { player = { u0, v0, u1, v1 }, enemy = {...} }   canvas rects
 ---   void = true                  the window has void cells (indoors): count them on screen
+---   spots = { { side, foot = { u, v }, rect = { u0, v0, u1, v1 } }, ... }   a double battle's
+---                                four, canvas (Scene.DOUBLE_SPOTS): they stand fair, seen and
+---                                shown instead of the sides' singles feet, which only set the
+---                                middle (the target, and the open floor's count)
 --- Returns { tx, tz, ty, score, tier, why, moved, lack, feet = { player = {x, z}, enemy = {x, z} } }
 --- (tier and why: Stage.tier's, 3 fair; moved: tiles from the target that stands the player's Pokemon on
 --- the player's cell; lack: Stage.lack's tiles short) (the target and where
@@ -567,28 +613,45 @@ function Stage.search(Camera, grid, opts)
   local t0x, t0z = opts.player.cx + 0.5 - px, opts.player.cy + 0.5 - pz
   local off = { px, pz, ex, ez }
   local needs = opts.sprites and Stage.needs(Camera, opts.feet, opts.sprites)
+  local spots = opts.spots and Stage.spots(Camera, opts.spots)
   local best
-  -- one target, dx, dz tiles off; `fair`: only a fair one (tier 3) may become the best
-  local function consider(dx, dz, fair)
+  -- one target, dx, dz tiles off; `ring`: past REACH, where only a fair one (tier 3) may become
+  -- the best - in a double battle any that ranks better (its four spread wider than a narrow
+  -- room's open floor: Dewford's gym has no fair one, and what shows the most of them may lie
+  -- further out)
+  local function consider(dx, dz, ring)
     local tx, tz = t0x + dx, t0z + dz
     local tc = grid.at(floor(tx), floor(tz))
     local groundT = tc and tc.liftT or 0
-    local tier, why = Stage.tier(Camera, grid, tx, tz, groundT, off, want, opts.sprites, opts.feet)
-    if fair and tier < 3 then return end
+    local tier, why = Stage.tier(Camera, grid, tx, tz, groundT, off, want, opts.sprites, opts.feet, spots)
+    if ring and not spots and tier < 3 then return end
+    if ring and best and tier < best.tier then return end
     -- (that far out, the view may reach past the window of cells: only a target it does not)
-    if fair and not inWindow(Camera, grid, Camera.pose(tx, tz + groundT, nil, nil, groundT), Stage.VIEW) then return end
+    if ring and not inWindow(Camera, grid, Camera.pose(tx, tz + groundT, nil, nil, groundT), Stage.VIEW) then return end
     local pf = { cx = floor(tx + px), cy = floor(tz + pz) }
     local ef = { cx = floor(tx + ex), cy = floor(tz + ez) }
     local s = W.distance * sqrt(dx * dx + dz * dz)
-    s = s + footScore(grid.at(pf.cx, pf.cy), want.player, groundT)
-      + footScore(grid.at(ef.cx, ef.cy), want.enemy, groundT)
-    s = s + neighbourScore(grid, pf.cx, pf.cy, want.player) + neighbourScore(grid, ef.cx, ef.cy, want.enemy)
+    if spots then
+      -- (a double battle: each spot's ground, at half a side's weight)
+      for _, sp in ipairs(spots) do
+        local cx, cy = floor(tx + sp.x), floor(tz + sp.z)
+        s = s + 0.5 * (footScore(grid.at(cx, cy), want[sp.side], groundT) + neighbourScore(grid, cx, cy, want[sp.side]))
+      end
+    else
+      s = s + footScore(grid.at(pf.cx, pf.cy), want.player, groundT)
+        + footScore(grid.at(ef.cx, ef.cy), want.enemy, groundT)
+      s = s + neighbourScore(grid, pf.cx, pf.cy, want.player) + neighbourScore(grid, ef.cx, ef.cy, want.enemy)
+    end
     -- (what is left only takes away: a target already behind the best is not looked at closely;
     -- the best is ranked with the pulled-back view's void, `rank`, but `score` leaves it out: a
     -- small room still fits, Stage.FLOOR)
     if not best or tier > best.tier or (tier == best.tier and s > best.rank) then
       local pose = Camera.pose(tx, tz + groundT, nil, nil, groundT)
-      if opts.sprites then
+      if opts.sprites and spots then
+        for _, sp in ipairs(spots) do
+          s = s + 0.5 * W.occlude * occlusion(Camera, grid, pose, { cx = floor(tx + sp.x), cy = floor(tz + sp.z) }, sp.rect)
+        end
+      elseif opts.sprites then
         s = s + W.occlude * occlusion(Camera, grid, pose, pf, opts.sprites.player)
         s = s + W.occlude * occlusion(Camera, grid, pose, ef, opts.sprites.enemy)
       end
@@ -603,7 +666,11 @@ function Stage.search(Camera, grid, opts)
       s = s + W.sight * sightBlocked(Camera, grid, pose)
       local short = needs and Stage.lack(grid, tx, tz, off, needs) or 0
       local rank = s + wideVoid + W.lack * short
-      if opts.sprites and tier < 2 then
+      if opts.sprites and tier < 2 and spots then
+        for _, sp in ipairs(spots) do
+          rank = rank + W.hidden * Stage.hiddenShare(Camera, grid, pose, sp.rect, sp.foot, tx + sp.x, tz + sp.z)
+        end
+      elseif opts.sprites and tier < 2 then
         rank = rank + W.hidden * (Stage.hiddenShare(Camera, grid, pose, opts.sprites.player, opts.feet.player, tx + px, tz + pz)
           + Stage.hiddenShare(Camera, grid, pose, opts.sprites.enemy, opts.feet.enemy, tx + ex, tz + ez))
       end

@@ -42,14 +42,27 @@ return function(deps)
   local G = setmetatable({}, { __index = function(_, k) return hd.real[k] or love.graphics[k] end })
 
   -- the window of cells read around the player (columns either side, rows north and south): the
-  -- stage may be up to Stage.REACH tiles off, and a zoomed-out or filled view shows far north
-  Scene.WEST, Scene.EAST, Scene.NORTH, Scene.SOUTH = 30, 30, 46, 18
+  -- stage may be up to Stage.REACH tiles off - Stage.FAR where nothing near is fair, and its view
+  -- reaches a few rows south of it - and a zoomed-out or filled view shows far north
+  Scene.WEST, Scene.EAST, Scene.NORTH, Scene.SOUTH = 30, 30, 46, 26
   -- the battle canvas's feet points and sprite boxes (the enemy's 64x64 pic centred at (176, 40),
   -- the player's at (72, 80)), and where the shadows lie
   Scene.FEET = { enemy = { 176, 70 }, player = { 72, 114 } }
   Scene.SPRITES = { enemy = { 144, 8, 208, 72 }, player = { 40, 48, 104, 112 } }
   Scene.SHADOW = { enemy = { 176, 70, 26, 6 }, player = { 72, 115, 32, 7 } }
   Scene.SHADOW_ALPHA = 0.42
+  -- a double battle's four (the game's: the player's pics centred at (32, 80) and (90, 88), the
+  -- foes' at (200, 40) and (152, 32)), as the stage search checks them: each its side's feet and
+  -- box moved with it. Where they rest (the spread at 1, fit.doublesOwnSize); in singles terms
+  -- the sides' feet above only set the middle
+  Scene.DOUBLE_SPOTS = {}
+  for _, d in ipairs({ { "player", 32, 80 }, { "enemy", 200, 40 }, { "player", 90, 88 }, { "enemy", 152, 32 } }) do
+    local side = d[1]
+    local du, dv = d[2] - (side == "player" and 72 or 176), d[3] - (side == "player" and 80 or 40)
+    local f, r = Scene.FEET[side], Scene.SPRITES[side]
+    Scene.DOUBLE_SPOTS[#Scene.DOUBLE_SPOTS + 1] = { side = side, foot = { f[1] + du, f[2] + dv },
+      rect = { r[1] + du, r[2] + dv, r[3] + du, r[4] + dv } }
+  end
   if Orbit then Orbit.Camera, Orbit.Stage, Orbit.FEET, Orbit.SPRITES = Camera, Stage, Scene.FEET, Scene.SPRITES end
   -- (without src/scene/light.lua: the haze from 14 to 48 tiles, 0.9 at most, indoors 6 to 22)
   Scene.FOG = { outdoor = { 14, 48, 0.9 }, indoor = { 6, 22, 1 } }
@@ -5076,6 +5089,8 @@ return function(deps)
     end
     local stage = Stage.search(Camera, grid, {
       player = { cx = px, cy = py }, want = want, feet = Scene.FEET, sprites = Scene.SPRITES,
+      -- (a double battle: its four spots checked where its Pokemon stand)
+      spots = st.double == true and Scene.DOUBLE_SPOTS or nil,
       -- (a room's or a cave's void, past its edges: counted, and an open spot looked for further)
       void = env.walled or env.indoor,
     })
