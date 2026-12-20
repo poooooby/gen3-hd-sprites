@@ -7,10 +7,11 @@
 -- Except a battle whose picture OmniUI leaves to the game, its own answer: its exported
 -- themedStage(game) false (Gen 3: the game's background and stage, OmniUI's HP cards and console
 -- over them in the game's frame; Red to Crystal get OmniUI's themed arena). There WoobleView
--- draws the battle - Battle Fit, the sizes, the 3D Battle Scene - under OmniUI's UI (Omni.over),
--- without what would sit where OmniUI's UI goes: no Battle Text Box (its console is in the text
--- box's place) and no Fill Screen (its cards and console are laid in the game's frame). An OmniUI
--- without that export is stepped aside from, as before.
+-- draws the battle - Battle Fit, the sizes, Fill Screen, the 3D Battle Scene - under OmniUI's UI
+-- (Omni.over), without what would sit where OmniUI's UI goes: no Battle Text Box (its console is
+-- in the text box's place), and the game's rows kept in the game's frame (its cards and console
+-- are laid there; the scene fills the screen around them). An OmniUI without that export is
+-- stepped aside from, as before.
 --
 -- Which screen OmniUI draws is its own answer, ModernOverlay.getActiveScreen (nil when it
 -- yields the screen), asked only while OmniUI runs (mod:find: then require hands back the module
@@ -105,11 +106,13 @@ return function(mod)
     return claimed(pass) and not Omni.shares(pass)
   end
 
-  --- Is this pass one WoobleView draws with OmniUI's UI over it (a claimed battle OmniUI leaves
-  --- the picture of to the game)? Then no Battle Text Box and no Fill Screen in it.
+  --- Is this pass one WoobleView draws with OmniUI's UI over it (a battle OmniUI leaves the
+  --- picture of to the game)? Then no Battle Text Box, and the game's rows kept in its frame.
+  --- From the battle's first frame, not only once OmniUI claims it: the battle is laid out one
+  --- way throughout (claimed only after its intro, it jumped from filled to the frame).
   function Omni.over(pass)
     if pass ~= "battle" then return false end
-    return claimed(pass) and Omni.shares(pass)
+    return installed() and overlayOn() and Omni.shares(pass)
   end
 
   --- What Omni.aside(pass) answers this frame, without counting as asked: for the exports

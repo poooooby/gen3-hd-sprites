@@ -4474,9 +4474,13 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
       local vx, vy, vw, vh = view[1], view[2], view[3], view[4]
       top = math.max(vy, view.top or vy)
       local bottom = math.min(vy + vh, view.bottom or (vy + vh))
+      -- (a battle OmniUI lays its cards and console over, fit.uiFrame: the game's rows stay in
+      -- the game's frame, where they are laid, and the scene fills the screen around them)
+      local framed = fit.uiFrame and by + cur.h * bsy < bottom
+      if framed then bottom = by + cur.h * bsy end
       -- controls that leave no room for the UI are not docked to
       if bottom - top < cur.h * bsy then top, bottom = vy, vy + vh end
-      local free = view.bottom == nil
+      local free = view.bottom == nil and not framed
       if (bottom - top) * cur.w > vw * cur.h + 0.5 then
         if free then bottom = bottom - (fit.raise or 0) end
         -- taller than the canvas: the UI spans the width, its lower rows docked to the bottom
@@ -5189,8 +5193,8 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
     poolsTurn()
     self.giantTick()
     if self.asideTick then self.asideTick() end
-    -- (Fill Screen held off for a frame's battle OmniUI lays its UI over: src/gen3.lua)
-    if self.fit.fillHeld then self.fit.fill, self.fit.fillHeld = true, nil end
+    -- (the game's rows kept in its frame for a frame's battle OmniUI lays its UI over: src/gen3.lua)
+    self.fit.uiFrame = nil
     -- (frames counted: the scene's drawnFrame, exports.battleWeatherDrawn)
     self.frames = (self.frames or 0) + 1
     self.recover()

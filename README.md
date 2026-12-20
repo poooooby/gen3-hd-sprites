@@ -119,8 +119,9 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
   Facets take the lead in battles, so its battle scenes, boxes and borders show the way it draws
   them, around the game's own battle screen.
 - [OmniUI](https://github.com/1Jamie/omni_ui): in FireRed, LeafGreen, Ruby, Sapphire and Emerald
-  battles, OmniUI's HP boxes and menus sit over WoobleView's battle, 3D battles and true-to-size
-  Pokémon included, kept inside the game's frame where OmniUI lays them out. On the other screens
+  battles, OmniUI's HP boxes and menus sit over WoobleView's battle, 3D battles, Fill Screen and
+  true-to-size Pokémon included, the battle filling the screen around them from its first frame
+  to its last. On the other screens
   OmniUI redraws, Red to Crystal's battles included, WoobleView steps aside and lets it show them
   its way. Everywhere else, WoobleView works as usual.
 - [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69): while its 3D voxel overworld is

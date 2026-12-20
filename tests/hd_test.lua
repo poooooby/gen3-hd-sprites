@@ -1795,6 +1795,24 @@ do
   local bars = 0
   for _, a in ipairs(r) do if a[4] == 240 and (a[5] == 40 or a[3] == 120) then bars = bars + 1 end end
   check(bars == 2 and #rects() == 0, "Fill Screen off: the engine's own bars, drawn as always")
+  -- a battle OmniUI lays its cards and console over (fit.uiFrame, src/gen3.lua): the game's rows
+  -- stay in the game's frame, the text box's line on its line (60 + 112 * 6 = 732, OmniUI's
+  -- console's top), and the scene still fills the screen around them
+  hd.solidRow = function() return false end
+  local keep = hd.endFrame
+  hd.endFrame = function() end
+  hd.fit.uiFrame = true
+  frame(0, 80, 80)
+  hd.endFrame = keep
+  g = nil
+  for _, e in ipairs(G.log) do if e.image == grass then g = e end end
+  check(g and near(g.args[2], 0) and near(g.args[2] + g.vp[3] * g.args[5], 1920),
+    "under OmniUI's UI: the grass still reaches both sides of the screen")
+  check(g and g.scissor and near(g.scissor[2] + g.scissor[4], 732),
+    "...and the text box's line stays on the game frame's, under OmniUI's console ("
+    .. tostring(g and g.scissor and g.scissor[2] + g.scissor[4]) .. ")")
+  hd.endFrame()
+  check(hd.fit.uiFrame == nil, "...for that frame only")
 end
 
 -- Fill Screen: a move's effect anchored to the canvas's sides runs on to the screen's sides. A
@@ -3177,14 +3195,21 @@ do
   exports.themedStage = nil
   check(hd.beginPass("battle", base) == false, "an OmniUI without themedStage: stepped aside as before")
   hd.endFrame()
-  -- Fill Screen held off for a frame's battle under OmniUI (src/gen3.lua) comes back with the frame
-  hd.fit.fill, hd.fit.fillHeld = false, true
+  -- the whole battle, from its first frame: OmniUI not claiming it yet (its intro) is laid out
+  -- the same way as once it does (it jumped from filled to the frame)
+  -- (OmniUI's export, found once, answers for the game again)
+  themed, kind = false, nil
+  check(Omni.over("battle") == true, "a battle OmniUI has not claimed yet is drawn under its UI too")
   hd.endFrame()
-  check(hd.fit.fill == true and hd.fit.fillHeld == nil, "Fill Screen held off for one frame comes back after it")
-  hd.fit.fill, hd.fit.fillHeld = false, true
-  mod.exports.setFill(false)
+  game.mods.modOptions.omni_ui.overlay = false
+  check(Omni.over("battle") == false, "...not with OmniUI's MODERN HIGH-RES UI off")
+  game.mods.modOptions.omni_ui.overlay = nil
   hd.endFrame()
-  check(hd.fit.fill == false, "...unless it was set meanwhile")
+  -- the game's rows kept in the game's frame for a frame's battle under OmniUI (src/gen3.lua),
+  -- let go with the frame; Fill Screen itself untouched
+  hd.fit.fill, hd.fit.uiFrame = true, true
+  hd.endFrame()
+  check(hd.fit.uiFrame == nil and hd.fit.fill == true, "the frame kept for a battle under OmniUI is let go after it")
   package.loaded["mods.omni_ui.core.ModernOverlay"] = loaded
 end
 

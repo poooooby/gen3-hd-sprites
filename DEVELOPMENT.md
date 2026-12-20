@@ -101,17 +101,22 @@ presenters fall back to the game's own draw.
   (`hd.over`) says WoobleView draws the battle under OmniUI's UI. Gen 3's battle frame sets
   `Engine.omniOver` from it (beside `Engine.asideNow`): no Battle Text Box (`Gen3.barWanted`;
   OmniUI's console sits where the game's text box was, so the battlers keep the game's text-box
-  line), and Fill Screen held off for the frame (`fit.fill` false, `fit.fillHeld`; `hd.endFrame`
-  puts it back, and `applyOptions` / `exports.setFill` clear the hold): a filled battle runs past
-  the frame OmniUI's cards and console are laid in, and the player's Pokemon sat under its
-  console. Battle Fit, the sizes, the 3D Battle Scene and the Battle Camera all run. The export
-  is found once (`mod:find`) and asked once a frame; an OmniUI without it is stepped aside from.
+  line), and `fit.uiFrame` for the frame (`hd.endFrame` lets it go): Fill Screen still fills,
+  but `hd.composite` docks the game's rows to the Renderer's frame (the view's bottom moved up to
+  `by + 160 * bsy`) instead of the screen's bottom, so the text box's line meets the top of
+  OmniUI's console and the scene grows about it into the rest of the screen. Docked to the
+  screen's bottom, the player's Pokemon sat under its console. Battle Fit, the sizes, the 3D
+  Battle Scene and the Battle Camera all run. `Omni.over` is true for the whole battle (OmniUI
+  running, its overlay on, `themedStage` false), not only once `getActiveScreen` claims it: a
+  battle it claimed only after the intro jumped from filled to the frame. The export is found
+  once (`mod:find`) and asked once a frame; an OmniUI without it is stepped aside from.
 - OmniUI's public API otherwise (menu items, option rows, summary tabs, render hooks) has nothing
   WoobleView needs.
 
 Tests: `hd_test` (no pass on a screen OmniUI draws, the field's goes on, the hold, overlay off /
 OmniUI not running; a battle under OmniUI's UI drawn, its other screens still stepped aside, a
-themed stage or no export stepped aside, the Fill Screen hold and its release).
+themed stage or no export stepped aside, a battle not yet claimed drawn under its UI too, the
+frame kept for one frame; the text box's line on the frame's under OmniUI, the scene still filling).
 
 ## SuperVoxel69 (`main.lua` `hd.fieldAside`)
 

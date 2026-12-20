@@ -707,9 +707,10 @@ function Gen3.prepare(Engine, hd)
         -- (a battle OmniUI lays its HP cards and console over: no Battle Text Box - src/omni.lua)
         local okO, over = pcall(function() return hd.over and hd.enabled.battle and hd.over("battle") end)
         Engine.omniOver = okO and over == true
-        -- (and no Fill Screen: OmniUI lays its cards and console in the game's frame; held off
-        -- for this frame, hd.endFrame puts it back)
-        if Engine.omniOver and hd.fit.fill then hd.fit.fill, hd.fit.fillHeld = false, true end
+        -- (and the game's rows kept in the game's frame, where OmniUI lays its cards and console,
+        -- the scene filling the screen around them: hd.composite; for this frame, hd.endFrame
+        -- lets it go)
+        if Engine.omniOver then hd.fit.uiFrame = true end
         pcall(wrapBoxes)
         if Engine.lookStep then
           local okL, errL = pcall(Engine.lookStep, Battle)

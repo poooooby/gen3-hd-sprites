@@ -139,7 +139,6 @@ return function(mod, hd, state)
   end
   exports.setFill = function(on)
     hd.fit.fill = on and hd.fit.fillAllowed ~= false and true or false
-    hd.fit.fillHeld = nil
   end
   -- Battle Scene (Gen 3): the battle over the overworld in 2.5D
   exports.sceneEnabled = function()
