@@ -287,6 +287,39 @@ return function(mod)
       hd.sceneOverlay = Scene.overlay
     end
   end
+  -- Battle Scene: MODDED - a battle in SuperVoxel69's world while its voxels are on
+  -- (src/scene/sv69.lua): its scenes (`sv69`) drawn by it, the others by ours. Its library asked
+  -- only while SuperVoxel69 is the 3D field that is on (src/fieldworlds.lua, Engine.fieldWorld)
+  do
+    local svOf = loadSibling(mod, "src/scene/sv69.lua", true)
+    if type(svOf) == "function" and Engine.Scene and sceneDeps.Camera then
+      local okV, Sv = pcall(svOf, { Camera = sceneDeps.Camera, hd = hd, lib = function()
+        local w = Engine.fieldWorld and Engine.fieldWorld()
+        if not (w and w.id == "supervoxel69") then return nil end
+        local okF, found = pcall(function() return mod:find("supervoxel69") end)
+        local ex = okF and type(found) == "table" and found.exports
+        return type(ex) == "table" and ex.lib or nil
+      end })
+      if okV and type(Sv) == "table" then
+        Engine.Sv = Sv
+        hd.sv69 = Sv
+        local sceneRender, sceneOverlay = hd.sceneRenderer, hd.sceneOverlay
+        hd.sceneRenderer = function(item, ...)
+          local s = type(item) == "table" and item.scene
+          if type(s) == "table" and s.sv69 then return Sv.render(item, ...) end
+          if sceneRender then return sceneRender(item, ...) end
+          return nil
+        end
+        hd.sceneOverlay = function(item, ...)
+          local s = type(item) == "table" and item.scene
+          if type(s) == "table" and s.sv69 then return end
+          if sceneOverlay then return sceneOverlay(item, ...) end
+        end
+      elseif not okV then
+        mod.log:warn("src/scene/sv69.lua: %s", tostring(Sv))
+      end
+    end
+  end
   -- the relief, built once a game in the background and cached (src/scene/relief_run.lua): the
   -- solver (src/scene/relief_solve.lua and parts), the terraces (relief_terraces.lua, optional:
   -- without it only a cached relief is served) and the last passes (relief_post.lua)
@@ -388,15 +421,24 @@ return function(mod)
   -- frame's update, so no update hook would see it.
   local FieldWorlds = loadSibling(mod, "src/fieldworlds.lua", true)
   local Pipelines
-  local asideFor = nil
-  function hd.fieldAside()
-    if not (type(FieldWorlds) == "table" and FieldWorlds.aside) then return false end
+  local function pipelines()
     if Pipelines == nil then
       local okP, P = pcall(require, "src.render.Pipelines")
       Pipelines = okP and type(P) == "table" and type(P.eligible) == "function" and type(P.get) == "function"
         and P or false
     end
-    local w = FieldWorlds.aside(Pipelines, hd)
+    return Pipelines
+  end
+  -- (the 3D field that is on, its FieldWorlds.LIST entry, or nil: Battle Scene MODDED draws in
+  -- SuperVoxel69's)
+  function Engine.fieldWorld()
+    if not (type(FieldWorlds) == "table" and FieldWorlds.on) then return nil end
+    return FieldWorlds.on(pipelines())
+  end
+  local asideFor = nil
+  function hd.fieldAside()
+    if not (type(FieldWorlds) == "table" and FieldWorlds.aside) then return false end
+    local w = FieldWorlds.aside(pipelines(), hd)
     if w ~= asideFor then
       asideFor = w
       if w then mod.log:info("Field HD steps aside: %s", w.says) else mod.log:info("Field HD is back") end
@@ -427,8 +469,11 @@ return function(mod)
     -- only captured to fill the screen)
     hd.enabled.boot = hd.enabled.battle and hd.fit.enabled and hd.fit.fill
     hd.enabled.screen = hd.enabled.boot
+    -- (Battle Scene: OVERWORLD our world; MODDED SuperVoxel69's while its voxels are on, else ours)
+    local sceneMode = option("battle_scene", "classic")
+    if Engine.Sv then Engine.Sv.enabled = sceneMode == "modded" end
     if Engine.Scene then
-      Engine.Scene.enabled = option("battle_scene", "classic") == "overworld"
+      Engine.Scene.enabled = sceneMode == "overworld" or sceneMode == "modded"
       Engine.Scene.cacheModels = option("scene_cache", true) ~= false
       -- (Emerald 3DS's diorama blur, its strength 0..1: their default is the full blur)
       Engine.Scene.blur = option("scene_blur", true) ~= false and 1 or 0

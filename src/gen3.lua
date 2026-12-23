@@ -73,7 +73,15 @@ function Gen3.wrapFit(Engine, hd)
   local function sceneFor(key, entry)
     local Scene = Engine.Scene
     if not (Scene and Scene.enabled and okBM and type(BattleMod) == "table") then return nil end
-    return Scene.forBattle(BattleMod._st, key, entry and entry.bgImage)
+    local s = Scene.forBattle(BattleMod._st, key, entry and entry.bgImage)
+    -- (Battle Scene: MODDED, SuperVoxel69's voxels on: the same scene drawn in its world,
+    -- src/scene/sv69.lua; nil and ours as usual)
+    local Sv = Engine.Sv
+    if s and Sv and Sv.enabled then
+      local okS, svs = pcall(Sv.forBattle, s)
+      if okS and svs then return svs end
+    end
+    return s
   end
 
   local drawTerrain = Chrome.drawTerrain
@@ -290,6 +298,8 @@ function Gen3.wrapFit(Engine, hd)
       local st = Battle._st
       local s = type(st) == "table" and Scene.current(st)
       if not (s and s.to) then return end
+      -- (drawn in SuperVoxel69's world: built to be seen from the south, no turn)
+      if Engine.Sv and Engine.Sv.drawing(s) then return end
       local F = Scene.FEET
       local double = st.double == true
       -- (the sides' singles feet: in a double battle only the middle between them)

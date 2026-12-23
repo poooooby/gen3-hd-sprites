@@ -70,6 +70,11 @@ and the left stick, the mouse wheel or a pinch zooms, with both Pokémon standin
 and always in view, and the trees, signs and buildings in front of them standing in front of
 them.
 
+🧊 Exploring in [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69)'s voxel world? Set
+**Battle Scene** to **Modded** and your battles take place in its world instead, at the same spot
+and with the same sweeping camera, so a battle looks like the overworld you just left. Whenever its
+voxels are off, Modded battles are set in WoobleView's own 3D world.
+
 ➡️ [Everything about 3D battles](docs/battle-scene.md)
 
 ## ⚙️ Options
@@ -83,7 +88,7 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
 | **Battle Fit** | On | Pokémon at your sprite mod's sizes, never cut off. |
 | **Fill Screen** | On | Battles and full screens fill your screen. |
 | **Battle Textbox** | On | The modern battle text box (Gen 3 games). |
-| **Battle Scene** | Classic | Overworld: battles in the 3D world. |
+| **Battle Scene** | Classic | Overworld: battles in the 3D world. Modded: in SuperVoxel69's world while it's on. |
 | **3D Sizing** | Medium | How true to life the sizes are in 3D battles. |
 | **Battle Camera** | On | Look around and zoom in 3D battles with a controller, mouse or touch screen. |
 | **Camera Invert** | Off | Swap the camera's left-right, up-down, or both. |
@@ -127,7 +132,8 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
   its way. Everywhere else, WoobleView works as usual.
 - [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69): while its 3D voxel overworld is
   on, Field HD pauses so the overworld is drawn its way, and comes back when you turn it off.
-  Battles, 3D battles included, and the Pokédex stay sharp.
+  Battles, 3D battles included, and the Pokédex stay sharp. With **Battle Scene** on **Modded**,
+  Gen 3 battles take place in its voxel world.
 - [Papermon](https://github.com/Nexhas28/papermon): the same with its 3D overworld in FireRed,
   at any of its views, and in Crystal on the maps it draws in 3D. Its world stays on screen
   through the swirl into a battle, then WoobleView's battle takes over as usual.

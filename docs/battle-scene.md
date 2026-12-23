@@ -4,7 +4,9 @@
 
 With **Battle Scene** set to **Overworld**, your battles take place in the world around you, with
 its 3D land, buildings and trees, instead of on the game's flat backdrop. This works in FireRed,
-LeafGreen, Ruby, Sapphire and Emerald.
+LeafGreen, Ruby, Sapphire and Emerald. Set it to **Modded** to battle in
+[SuperVoxel69](https://github.com/bryanthaboi/supervoxel69)'s voxel world while it's on (see
+[In SuperVoxel69's world](#in-supervoxel69s-world-)).
 
 ## Getting started
 
@@ -150,3 +152,22 @@ however far the camera pulls back.
   Clock Source and its Day & Night setting, so they match the overworld around you.
 - **Scene Blur:** A soft, miniature-style blur on the far and near ground. Turn it off for a
   crisp view.
+
+## In SuperVoxel69's world 🧊
+
+With **Battle Scene** on **Modded** and SuperVoxel69's voxels on, battles take place in its voxel
+world instead of WoobleView's, so a battle looks like the overworld you just left. Everything else
+works as with **Overworld**: the same spot near where you stand, the camera sweeping down from the
+overworld, the Pokémon at their real sizes with a soft shadow under each, and the same HP boxes
+and text box. A few things differ there:
+
+- **The camera stays put.** SuperVoxel69's world is built to be seen from the south, so the
+  **Battle Camera** doesn't turn the view.
+- **Nothing stands in front.** The Pokémon are always drawn over its world, so a tree or a sign
+  never hides part of one.
+- **Its own light.** The world keeps SuperVoxel69's look, without WoobleView's time of day,
+  haze, blur or a battle's own weather and terrain.
+
+Before its world has finished loading, or whenever its voxels are off, **Modded** battles use
+WoobleView's own 3D world. Papermon's 3D world can't be used for battles yet, so with Papermon on,
+**Modded** battles are set in WoobleView's world too.

@@ -144,6 +144,37 @@ unaffected; Papermon keeps its field under the game's transition into a battle (
 the battle not, the exports still on; back when its voxels are off; `FieldWorlds.aside` with a
 fake `Pipelines`: off, on at any level, an erroring check, Gen 2 scoped to the draw).
 
+### Battle Scene: MODDED (`src/scene/sv69.lua`)
+
+`battle_scene` = `modded`: Gen 3 battles in SuperVoxel69's world while its voxels are on
+(`Engine.fieldWorld()`, `FieldWorlds.on`, says `supervoxel69`), our own world otherwise (Papermon:
+no exports, private modules and a fixed camera, so ours). `Engine.Scene.enabled` is on for both
+OVERWORLD and MODDED; `Engine.Sv.enabled` for MODDED alone. Our scene is still built (spot,
+camera, entrance, sizes, shadows: `Scene.forBattle`); `sceneFor` in `src/gen3.lua` hands back
+`Sv.forBattle(s)` instead, a wrap reading and writing through to ours (`__index`/`__newindex`:
+`Scene.step` steps ours) marked `sv69`, `look = false`, `depthTex = false` (no occlusion; no
+Battle Camera, `Engine.lookStep` returns on `Sv.drawing(s)`: its world is sheared for a camera
+from the south). A mod's battle world (`s.world`) is never wrapped. main.lua's
+`hd.sceneRenderer` / `hd.sceneOverlay` send a `sv69` scene to `Sv.render` (no overlay), the
+rest to `Scene.render`.
+
+`Sv.render` reaches SuperVoxel69 through `mod:find("supervoxel69").exports.lib` (its internal
+table: there is no API for this). Used, all type-checked once a lib (`Sv.parts`, `stats.sv69Parts`
+`ok` / `missing` / `error`), then `full.ready` and `Voxel3D.available()` each frame:
+`V.generation == 3`, `V.full`, `V.source.state(ctx)`, `V.source.scene.render(state, w, h, vw,
+vh)`, `V.require("Voxel3D")` (`.camera` overridden for the call, `.available`),
+`V.require("Mat4").lookAtInPlace`, `V.gen3("Scene").placeAt(wx, wz)` (its ground height and
+lean at our focus: 16 of its pixels a tile) and `V.gen3("Actors")` (`draw` / `blobs` swapped for
+no-ops for the call: its people left out). Everything swapped is put back after, error or not;
+a failing or empty draw returns nil and the composite draws the wallpaper (`stats.sv69Error`,
+`sv69Nil`; `sv69Ms`, `sv69Drawn`). Checked against SuperVoxel69 0.1.7 and its main at 913b1bb
+(2026-12-21). A public hook (`renderAt({eye, focus, fov}, w, h, {actors = false, depth =
+true})`) would make this sturdy and give depth back. Tests: `hd_test` (a stand-in lib: not on,
+OVERWORLD chosen, not ready, a mod's world, the wrap, the camera and its focus, everything put
+back, a failing draw, a missing part, not Gen 3); `sv69.lua` is on `scene_test`'s cache-guard
+FRESH list (it builds nothing). Driver: `tests/drivers/modded_battle.lua` (SuperVoxel69 installed,
+MODDED then OVERWORLD then CLASSIC in one battle).
+
 ## Generations
 
 `Engine.wrapDex` looks at the dex and summary screens every frame, for a module that replaced its

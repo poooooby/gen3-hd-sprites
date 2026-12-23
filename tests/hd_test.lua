@@ -3444,5 +3444,77 @@ do
   love = love0
 end
 
+-- Battle Scene: MODDED (src/scene/sv69.lua): a Gen 3 battle drawn in SuperVoxel69's world while
+-- its voxels are on, against a stand-in of its internals: only while all it needs is there, and
+-- everything of it put back after
+do
+  local love0 = love
+  local function nop() end
+  love = { timer = { getTime = function() return 0 end },
+    graphics = { push = nop, pop = nop } }
+  local Camera = dofile("src/scene/camera.lua")
+  local host = { stats = {} }
+  local V
+  local Sv = dofile("src/scene/sv69.lua")({ Camera = Camera, hd = host, lib = function() return V end })
+  local CANVAS = {}
+  local theirCam = { theirs = true }
+  local calls = {}
+  local function fake(gen)
+    local mods = {
+      Voxel3D = { available = function() return true end, camera = theirCam },
+      Mat4 = { lookAtInPlace = function(out) return out end },
+    }
+    local A = { draw = function() return 5 end, blobs = function() end }
+    local Sc = { placeAt = function() return 3, -2 end, lastNil = "none" }
+    local me
+    me = { generation = gen, full = { ready = true }, mods = mods, A = A,
+      source = { state = function() return { camera = "theirs" } end,
+        scene = { render = function(_, w, h)
+          calls[#calls + 1] = { cam = mods.Voxel3D.camera, actors = A.draw(), w = w, h = h }
+          return CANVAS
+        end } },
+      require = function(name) return mods[name] end,
+      gen3 = function(name) return (name == "Actors" and A) or (name == "Scene" and Sc) or nil end }
+    return me
+  end
+  local ours = { from = Camera.pose(0, 0, Camera.FIELD_PITCH, Camera.FIELD_DIST),
+    to = Camera.pose(1, -1, math.rad(30), 7), progress = 1, frames = 0 }
+  check(Sv.parts() == nil and Sv.forBattle(ours) == nil, "MODDED: SuperVoxel69 not on, our world as usual")
+  V = fake(3)
+  check(Sv.parts() ~= nil and host.stats.sv69Parts == "ok", "... on, with all it needs: its parts")
+  check(Sv.forBattle(ours) == nil, "... OVERWORLD chosen (not MODDED): our world")
+  Sv.enabled = true
+  V.full.ready = false
+  check(Sv.forBattle(ours) == nil, "... its world not built yet: ours")
+  V.full.ready = true
+  check(Sv.forBattle({ world = {}, to = ours.to }) == nil, "... a mod's battle world: drawn as the mod gave")
+  local s = Sv.forBattle(ours)
+  check(s and s.sv69 == true and s.look == false and s.depthTex == false and s.to == ours.to,
+    "... our scene drawn in its world: our spot and camera, no turn, no depth")
+  check(Sv.forBattle(ours) == s and Sv.drawing(ours), "... one a battle")
+  s.progress = 0.5
+  check(ours.progress == 0.5 and rawget(s, "progress") == nil, "... its entrance stepped as ours")
+  s.progress = 1
+  local item = { scene = s, rec = { tx = 0, ty = 0, x = 0, y = 0, tsx = 1, tsy = 1 } }
+  local out = Sv.render(item, 0, 0, 5, 5, { 0, 0, 1200, 800 })
+  local c = calls[1]
+  check(out == CANVAS and c and c.cam ~= theirCam and c.actors == 0 and c.w == 1200,
+    "... drawn with the battle's camera, its people left out")
+  check(c and c.cam.focus[2] == 3 and c.cam.focus[1] == 16 and c.cam.focus[3] == -16 - 2,
+    "... the focus on its ground under ours (16 of its pixels a tile, its lean)")
+  check(V.mods.Voxel3D.camera == theirCam and V.A.draw() == 5, "... and everything of it put back after")
+  V.source.state = function() error("boom") end
+  out = Sv.render(item, 0, 0, 5, 5, { 0, 0, 1200, 800 })
+  check(out == nil and V.mods.Voxel3D.camera == theirCam and V.A.draw() == 5 and host.stats.sv69Error ~= nil,
+    "... a failing draw: nothing (the wallpaper), its camera and people untouched")
+  V = fake(3)
+  V.mods.Mat4 = {}
+  check(Sv.parts() == nil and host.stats.sv69Parts == "missing" and not Sv.drawing(ours),
+    "... another version, a part missing: our world")
+  V = fake(1)
+  check(Sv.parts() == nil, "... Red or Gold: not Gen 3, ours")
+  love = love0
+end
+
 print(string.format("%d/%d checks passed (gen3-hd-sprites core)", passed, passed + failed))
 os.exit(failed == 0 and 0 or 1)

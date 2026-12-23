@@ -618,7 +618,7 @@ return function(deps)
       startBuild()
     elseif not asked() then
       quiet = 0
-      if option("battle_scene", "classic") ~= "overworld" then
+      if option("battle_scene", "classic") == "classic" then
         open("ask3d")
       elseif needsBuild() then
         -- (3D battles chosen in another game, or in the options: only this game's world to build)
@@ -631,7 +631,7 @@ return function(deps)
         markAsked()       -- (already chosen and built: nothing to ask)
         clearRebuild()
       end
-    elseif option("battle_scene", "classic") == "overworld" and rebuildPending() then
+    elseif option("battle_scene", "classic") ~= "classic" and rebuildPending() then
       -- (asked before, and an update builds this game's world differently: once, to rebuild it)
       quiet = 0
       local name = P.NAMES[current()] or "this game"
