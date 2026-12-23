@@ -86,6 +86,9 @@ uniform Image uDapple;
 uniform vec3 uDappleRange;
 uniform vec3 uSky;
 uniform vec3 uMoon;
+// (a mod's world, Scene.worlds: the floor dissolving into the sky picture behind it from view
+// depth x to y; y <= x, never)
+uniform vec2 uDissolve;
 // (a battle's terrain, src/scene/battle_weather.lua: a glow on the ground round the line between
 // the battlers' feet - uTerrainSeg their xz, uTerrain its colour and strength, uTerrainAt the
 // ground's height, the glow's reach and its rim's middle and half width (shares of the reach),
@@ -126,7 +129,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     lit = mix(lit, uTerrainRim.rgb * (0.55 + 0.6 * y), 0.85 * e);
   }
   float f = clamp((vDepth - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) * uFog.z;
-  return vec4(mix(mix(lit, uHaze, f), uSky, vFade), 1.0);
+  float a = uDissolve.y > uDissolve.x ? 1.0 - smoothstep(uDissolve.x, uDissolve.y, vDepth) : 1.0;
+  return vec4(mix(mix(lit, uHaze, f), uSky, vFade), a);
 }
 #endif
 ]]
@@ -925,6 +929,41 @@ local drawPose, drawView, drawGrade, drawDapple, afterO = {}, {}, {}, {}, { eye 
 -- (the terrain glow's uniforms, kept: src/scene/battle_weather.lua)
 local drawTerrainSeg, drawTerrain, drawTerrainAt, drawTerrainRim = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 1.9, 0.9, 0.07 }, { 0, 0, 0, 0 }
 local ONE3, DEFAULT_SUN = { 1, 1, 1 }, { dx = 0.85, dz = 0.55 }
+local drawDissolve = { 0, 0 }
+
+-- a mod's world's sky picture (scene.skyImage, src/scene/init.lua Scene.worlds) behind it: over
+-- the canvas SKY_COVER times as big as covers it, turning with the camera's yaw as a sky at the
+-- horizon does (side by side copies mirrored in turn, so it never shows a seam) and rising and
+-- falling with its pitch, never leaving a gap at the top or bottom
+Render.SKY_COVER = 1.25
+-- (the rest pitch the picture is placed for: the battle's own)
+local function tanOf(a) return math.tan(math.max(-1.5, math.min(1.5, a or 0))) end
+function Render.skyPicture(G, scene, p, proj, w, h)
+  local img = scene.skyImage
+  local iw, ih = img:getDimensions()
+  if iw <= 0 or ih <= 0 then return end
+  local k = math.max(w / iw, h / ih) * Render.SKY_COVER
+  local sw, sh = iw * k, ih * k
+  local rest = scene.to and scene.to.pitch or p.pitch
+  local spare = (sh - h) / 2
+  local dy = proj[3] * (tanOf(rest) - tanOf(p.pitch))
+  local y = -spare + math.max(-spare, math.min(spare, dy))
+  local x = (w - sw) / 2 - (p.yaw or 0) * proj[1]
+  -- (the copy at x, and as many either side as reach the canvas's edges)
+  local n0 = -math.ceil(math.max(0, x) / sw)
+  local n1 = math.ceil(math.max(0, w - (x + sw)) / sw)
+  G.setShader()
+  G.setDepthMode("always", false)
+  G.setColor(1, 1, 1, 1)
+  for i = n0, n1 do
+    local left = x + i * sw
+    if i % 2 == 0 then
+      G.draw(img, left, y, 0, k, k)
+    else
+      G.draw(img, left + sw, y, 0, -k, k)
+    end
+  end
+end
 
 function Render.draw(G, Camera, scene, pose, proj, depth, rise, haze, fog, w, h, sky, light)
   local sh = Render.shader(G)
@@ -965,6 +1004,7 @@ function Render.draw(G, Camera, scene, pose, proj, depth, rise, haze, fog, w, h,
     local hy = sky.horizon and proj[4] - proj[3] * math.tan(p.pitch or Camera.STAGE_PITCH) or nil
     drawGradient(G, w, h, sky, hy)
   end
+  if scene.skyImage then Render.skyPicture(G, scene, p, proj, w, h) end
   G.setDepthMode("lequal", true)
   -- (cards face the camera, the ground faces up: neither may be culled)
   if G.setMeshCullMode then G.setMeshCullMode("none") end
@@ -978,6 +1018,13 @@ function Render.draw(G, Camera, scene, pose, proj, depth, rise, haze, fog, w, h,
   sh:send("uHaze", haze)
   sh:send("uSky", sky)
   sh:send("uFog", fog)
+  local dis = scene.dissolve
+  if dis then
+    drawDissolve[1], drawDissolve[2] = dis[1] * p.dist, dis[2] * p.dist
+  else
+    drawDissolve[1], drawDissolve[2] = 0, 0
+  end
+  sh:send("uDissolve", drawDissolve)
   sh:send("uHideFlat", (rise or 1) > Render.HIDE_AT and 1 or 0)
   sh:send("uSunTint", light and light.sun or ONE3)
   sh:send("uShadeTint", light and light.shade or ONE3)
@@ -1021,8 +1068,9 @@ function Render.draw(G, Camera, scene, pose, proj, depth, rise, haze, fog, w, h,
   local sat = light and Render.SATURATION or 0
   local sent
   for _, m in ipairs(scene.meshes) do
-    -- (the trees' art is graded as it loads, src/scene/light.lua gradeTrees)
-    local want = (m.layer == "trees" or m.layer == "tufts") and 0 or sat
+    -- (the trees' art is graded as it loads, src/scene/light.lua gradeTrees; a mod's world's floor
+    -- keeps the colour it was given)
+    local want = (m.layer == "trees" or m.layer == "tufts" or m.layer == "world") and 0 or sat
     if want ~= sent then sh:send("uSaturation", want); sent = want end
     -- (long grass's tufts, last: hidden by what stands in front of them, but leaving no depth, so
     -- the Battle Camera's occlusion - src/hd.lua, reading this depth - never sinks a Pokemon

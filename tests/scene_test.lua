@@ -2958,5 +2958,104 @@ do
   Orbit.readPad, Orbit.enabled = nil, false
 end
 
+-- a world a mod gives a battle (Scene.setWorld, exports.registerBattleWorld): its floor about the
+-- stage, its sky picture, its haze; the map's build never asked
+do
+  local savedLove = love
+  local function texture(w, h)
+    return { typeOf = function(_, t) return t == "Texture" end, getDimensions = function() return w, h end,
+             setFilter = function() end, setWrap = function() end }
+  end
+  local meshes, wraps = {}, 0
+  love = {
+    graphics = {},
+    timer = { getTime = function() return 1 end },
+    image = { newImageData = function(w, h)
+      local px = {}
+      return { setPixel = function(_, x, y, r, g, b) px[y * w + x] = { r, g, b } end, px = px, w = w, h = h }
+    end },
+  }
+  local real = {
+    newMesh = function(_, list) local m = { list = list, setTexture = function(self, t) self.tex = t end }
+      meshes[#meshes + 1] = m; return m end,
+    newImage = function(data) local t = texture(data.w or 1, data.h or 1); t.data = data
+      t.setWrap = function() wraps = wraps + 1 end; return t end,
+    -- (no canvases here: the shadows are left out)
+    newCanvas = function() error("no canvas") end,
+  }
+  local Scene = dofile("src/scene/init.lua")({ Camera = Camera, Render = Render, Stage = Stage, Cells = Cells,
+    hd = { real = real, stats = {} } })
+  Scene.enabled = true
+  local sky = texture(256, 160)
+  check(Scene.setWorld("max_raids_ultra_blue", { sky = sky, ground = { 0.2, 0.5, 0.6 }, haze = { 0.6, 0.8, 0.85 } }),
+    "a mod's world: registered by its terrain key")
+  local ok, why = Scene.setWorld("x", { sky = {}, ground = { 0, 0, 0 }, haze = { 0, 0, 0 } })
+  check(ok == false and why:find("sky"), "... a sky that is no Image refused (" .. tostring(why) .. ")")
+  ok, why = Scene.setWorld("x", { sky = sky, ground = { 0, 0, 0 } })
+  check(ok == false and why:find("haze"), "... no haze refused")
+  ok, why = Scene.setWorld("x", { sky = sky, ground = "teal", haze = { 0, 0, 0 } })
+  check(ok == false and why:find("ground"), "... a ground neither a colour nor an Image refused")
+  check(Scene.setWorld(7, {}) == false and Scene.worlds.x == nil, "... a key that is no string refused; nothing kept")
+  check(Scene.setWorld("x", { sky = sky, ground = { 2, -1, 0.5 }, haze = { 0, 0, 0 }, light = { 1, 0.9, 0.9 } })
+    and Scene.worlds.x.ground[1] == 1 and Scene.worlds.x.ground[2] == 0 and Scene.worlds.x.tint[2] == 0.9,
+    "... colours clamped to 0..1, the light kept as the floor's tint")
+  check(Scene.setWorld("x", nil) and Scene.worlds.x == nil, "... a nil spec takes it away")
+  local st = {}
+  local s = Scene.forBattle(st, "max_raids_ultra_blue", sky)
+  check(s and s.world == Scene.worlds.max_raids_ultra_blue and #s.meshes == 1 and s.meshes[1].layer == "world",
+    "a battle on that key: the mod's world, one floor mesh")
+  if s then
+    local list, lo, hi = meshes[#meshes].list, math.huge, -math.huge
+    local flat = true
+    for _, v in ipairs(list) do
+      if v[2] ~= 0 then flat = false end
+      lo, hi = math.min(lo, v[1], v[3]), math.max(hi, v[1], v[3])
+    end
+    check(flat and lo == -Scene.WORLD_REACH and hi == Scene.WORLD_REACH, "... the floor flat, " ..
+      Scene.WORLD_REACH .. " tiles every way about the stage")
+    local px = s.meshes[1].image.data.px
+    local c = px[0]
+    check(c and math.abs(c[1] / 0.2 - c[3] / 0.6) < 1e-9 and math.abs(c[1] / 0.2 - 1) <= Scene.WORLD_GRAIN,
+      "... its art the ground's colour in soft streaks")
+    check(s.to.tx == 0 and s.to.tz == 0 and s.to.pitch == Camera.STAGE_PITCH and s.from.pitch == Camera.FIELD_PITCH,
+      "... the camera at the battle's own pose, gliding down from overhead")
+    check(s.dissolve == Scene.WORLD_DISSOLVE and s.haze[2] == 0.8 and s.shadows ~= nil,
+      "... dissolving into its sky, hazing into its haze, the battlers' shadows kept")
+    check(Scene.forBattle(st, "max_raids_ultra_blue", sky) == s, "... built once a battle")
+  end
+  local before = #meshes
+  check(Scene.forBattle({}, "grass", sky) == nil and #meshes == before, "another key: the map's build, never the world's")
+  -- the floor's dissolve as the camera sees it: the foe's feet on solid floor, the canvas's top
+  -- row past it (the sky shows there)
+  local rest = Camera.pose(0, 0)
+  local function depthAt(u, v)
+    local x, z = Camera.ground(rest, u, v)
+    return select(3, Camera.view(rest, x, 0, z))
+  end
+  local D = Scene.WORLD_DISSOLVE
+  check(depthAt(176, 70) < D[1] * rest.dist and depthAt(120, 0) > D[2] * rest.dist * 0.95,
+    "... at rest the foe's feet on solid floor, the top row into the sky")
+  -- the sky picture over the canvas: covering it, turning with the yaw, mirrored side by side
+  local draws = {}
+  local G = { setShader = function() end, setDepthMode = function() end, setColor = function() end,
+    draw = function(_, x, y, _, kx, ky) draws[#draws + 1] = { x = x, y = y, kx = kx, ky = ky } end }
+  local proj = Camera.screenProjection(0, 0, 4, 4)
+  local scene = { skyImage = sky, to = rest }
+  Render.skyPicture(G, scene, rest, proj, 960, 640)
+  local d = draws[1]
+  check(#draws == 1 and d.kx == d.ky and d.x <= 0 and d.x + 256 * d.kx >= 960 and d.y <= 0
+    and d.y + 160 * d.ky >= 640, "the sky picture: one copy covering the canvas at rest")
+  draws = {}
+  Render.skyPicture(G, scene, Camera.pose(0, 0, nil, nil, nil, math.rad(40)), proj, 960, 640)
+  local mirrored = false
+  for _, e in ipairs(draws) do if e.kx < 0 then mirrored = true end end
+  check(#draws >= 2 and mirrored, "... turned 40 degrees: it slides, a mirrored copy beside it")
+  draws = {}
+  Render.skyPicture(G, scene, Camera.pose(0, 0, math.rad(5)), proj, 960, 640)
+  d = draws[1]
+  check(d and d.y <= 0 and d.y + 160 * d.ky >= 640, "... tilted up: it falls, never leaving a gap")
+  love = savedLove
+end
+
 print(("%d/%d checks passed (battle scene)"):format(passed, passed + failed))
 if failed > 0 then os.exit(1) end

@@ -97,6 +97,24 @@
 --   barTop()              the UI canvas row where the Battle Text Box's bar starts (124) on a
 --                         frame it was drawn (this frame or the last), else nil (no bar: the
 --                         cart's text box at row 112, or none). features.barTop.
+--   registerBattleWorld(key, spec)  give the battles whose terrain key (BattleChrome's sheet
+--                         key) is `key` a world of the caller's in the 3D battle scene, in place of
+--                         the map round the player: spec = { sky = Image (the far backdrop, shown
+--                         over the battle's top quarter and turning with the camera; any size, drawn
+--                         to cover the view, side by side copies mirrored), ground = { r, g, b } or
+--                         Image (the floor: a colour in soft streaks, or a picture tiled every 6
+--                         tiles), haze = { r, g, b } (what the floor fades into before it dissolves
+--                         into the sky: the colour the sky picture's foot should meet it in), light
+--                         = { r, g, b } (optional: the floor's tint) }; colours 0..1. The pictures
+--                         are copied (theirs left as they are) as first drawn. nil spec takes it
+--                         away; a battle already shown keeps the world it was built with. The
+--                         camera, its entrance, the 3D battlers, shadows, Battle Fit and Fill Screen
+--                         are as anywhere; no field weather or time of day, the battle's own weather
+--                         and terrain still. Only while Battle Scene is on Overworld; else the
+--                         battle draws its terrain sheet as ever. Returns true, or false and why.
+--                         features.battleWorld.
+--   battleWorldShown()    the key of the registered world the 3D battle scene drew this frame or
+--                         the last, else nil (so a mod knows its own wallpaper was replaced).
 
 return function(mod, hd, state)
   local exports = {}
@@ -104,7 +122,7 @@ return function(mod, hd, state)
   exports.features = { quadPivots = true, dex = true, battleFit = true, tagOf = true, flip = true,
                        shades = true, uiMap = true, speciesSize = true, shadow = true, frame = true,
                        battlerRect = true, holdHud = true, giant = true, battleWeather = true,
-                       barTop = true }
+                       barTop = true, battleWorld = true }
   exports.tag = function(image, spec) return hd.tag(image, spec) end
   exports.untag = function(image) return hd.untag(image) end
   exports.tagOf = function(image) return hd.tagOf(image) end
@@ -356,6 +374,17 @@ return function(mod, hd, state)
     local S = hd.scene
     local f = S and S.drawnFrame
     return S ~= nil and S.enabled == true and f ~= nil and f >= (hd.frames or 0) - 1
+  end
+  exports.registerBattleWorld = function(key, spec)
+    local S = hd.scene
+    if not (S and S.setWorld) then return false, "no battle scene" end
+    return S.setWorld(key, spec)
+  end
+  exports.battleWorldShown = function()
+    local S = hd.scene
+    local f = S and S.worldFrame
+    if S ~= nil and S.enabled == true and f ~= nil and f >= (hd.frames or 0) - 1 then return S.worldKey end
+    return nil
   end
   exports.battlerRect = function(key)
     local r = hd.battlerRects and hd.battlerRects[key]

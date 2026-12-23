@@ -2430,7 +2430,7 @@ Also `untag(image)`, `tagOf(image)` (the spec an image was tagged with, or nil: 
 draws a tagged pic outside the battle, field and Pokédex passes can draw the full-resolution
 texture itself), `isActive()`, `enabled(pass)` (false while it is down, or steps aside from that
 pass: OmniUI), `setEnabled(pass, on)`, `cap(pass)`,
-`setCap(pass, n)`, `features` (`{ quadPivots = true, dex = true, battleFit = true, tagOf = true, flip = true, shades = true, uiMap = true, speciesSize = true, shadow = true, frame = true, battlerRect = true, holdHud = true, giant = true, battleWeather = true, barTop = true }`),
+`setCap(pass, n)`, `features` (`{ quadPivots = true, dex = true, battleFit = true, tagOf = true, flip = true, shades = true, uiMap = true, speciesSize = true, shadow = true, frame = true, battlerRect = true, holdHud = true, giant = true, battleWeather = true, barTop = true, battleWorld = true }`),
 `fitEnabled()`, `setFit(on)` (the old `"off"` / `"fit"` / `"tall"` still work), `fillEnabled()`, `setFill(on)`,
 `sceneEnabled()` / `setScene(on)` (Battle Scene: OVERWORLD), `realSizes()` / `setRealSizes(on)` (Real
 Sizes: `fit.worldSizes`), `sizeMode()` / `setSizeMode(m)` (3D Sizing's choice: `"off"`, `"minimal"`,
@@ -2460,6 +2460,28 @@ image itself a real low-res picture: it is what shows whenever a frame falls bac
   (`Scene.drawnFrame` against `hd.frames`, counted in `endFrame`) with Battle Scene on: its
   weather and terrain are in it (`src/scene/battle_weather.lua`), so a mod with a 2D weather
   overlay of its own (Galar Rising's) leaves it off. `features.battleWeather`.
+- `registerBattleWorld(key, spec)` / `battleWorldShown()`: a world of a mod's for the battles
+  whose terrain key (`BattleBg.sheetKey`, the key `drawTerrain` gets) is `key` (Galar Rising's
+  Ultra Space, `max_raids_ultra_<colour>`). `Scene.setWorld` checks and keeps it in
+  `Scene.worlds` (`sky` a Texture, `ground` a colour or Texture, `haze` a colour, `light` an
+  optional colour; colours clamped to 0..1); `Scene.forBattle` builds that key's battles with
+  `buildWorld` instead of the map's `build`: one flat floor mesh (layer `world`, left unsaturated)
+  `WORLD_REACH` tiles every way about a stage at (0, 0), its art the colour in soft streaks
+  (`floorArt`, repeating every `WORLD_TILE` tiles) or the mod's picture, the glide from overhead
+  onto the rest pose, the shadows as anywhere, no grid (so the Battle Camera's ray checks find
+  nothing in the way). The mod's pictures are copied (`ownCopy`: drawn into a canvas of ours and
+  read back, linear, the floor's wrapping) as `Scene.render` first draws the world, theirs left
+  as they are. `hazeFor` leaves out the field's weather, the time of day, the sky gradient and the
+  sun's dapples, rays and motes, and while the battle's own weather leaves the air clear sets
+  the light's haze to the world's (`WORLD_HAZE`, over `WORLD_FOG`) and its sun and shade to its
+  tint. Render: `Render.skyPicture` draws the sky picture over the canvas (`SKY_COVER` times
+  what covers it; sliding with the yaw as a sky at the horizon does, side by side copies mirrored;
+  rising and falling with the pitch, clamped so no gap shows), and the shader's `uDissolve` fades
+  the floor's alpha out between `WORLD_DISSOLVE`'s view depths (shares of the pose's distance:
+  1.12 to 1.32, solid under the foe's feet at canvas row 70, all sky from row 44 up, the top of
+  what Battle Fit shows at rest), so the sky shows through. A battle already built keeps its world
+  (`built[st]`). `battleWorldShown()` is the key `Scene.render` drew this frame or the last
+  (`Scene.worldFrame` / `Scene.worldKey`), else nil. `features.battleWorld`.
 - `battlerRect(key)`: a battler's body box as this frame drew it on the window (`x0, y0, x1, y1`,
   or nil when not drawn through WoobleView); key its side, or in a double battle its battler id.
   Recorded by `noteBattler` in the composite, off at each frame's start.

@@ -69,6 +69,20 @@ return function(deps)
   -- the sky behind the world (Emerald 3DS clears to the battle's backdrop colour: the wallpaper's
   -- top row here), and the haze's colour without light.lua
   Scene.HAZE = { outdoor = { 0.80, 0.87, 0.93 }, indoor = { 0, 0, 0 } }
+  -- a world a mod gives the battles of a terrain key (Scene.setWorld, exports.registerBattleWorld)
+  -- in place of the map: a floor in its colour (or its picture, one every WORLD_TILE tiles, out to
+  -- WORLD_REACH tiles in WORLD_STEP squares), hazing over wholly (WORLD_HAZE) as the outdoors does
+  -- and dissolving into its sky picture between WORLD_DISSOLVE's view depths (shares of the
+  -- camera's distance: at rest solid from the foe's feet down, canvas row 63, all sky from row 44 up -
+  -- the top of what Battle Fit shows). No field weather, no time of
+  -- day, no sun's dapples, rays or motes there; a battle's own weather and terrain still show
+  Scene.WORLD_HAZE, Scene.WORLD_DISSOLVE, Scene.WORLD_TILE = 1.0, { 1.12, 1.32 }, 6
+  Scene.WORLD_REACH, Scene.WORLD_STEP = 48, 8
+  -- (its haze from WORLD_FOG[1] of the camera's distance over WORLD_FOG[2] more: wholly haze where
+  -- the floor meets the sky)
+  Scene.WORLD_FOG = { 0.85, 0.45 }
+  -- (a plain floor's soft streaks: its colour times 1 +- this)
+  Scene.WORLD_GRAIN = 0.07
   -- indoors, the emptiness past a room's walls (the camera pulled back for a big Pokemon) is not
   -- black but a soft dark gradient in the room's own colour (roomFill: the average of what the
   -- first frame shows, its dark pixels left out): this share of it at the canvas's foot, FILL_TOP
@@ -5220,14 +5234,150 @@ return function(deps)
     }
   end
 
+  -- the worlds mods give battles, by terrain key (Scene.setWorld): { sky, ground (a colour) or
+  -- groundImage, haze, tint, art = our copies of their pictures, made as first drawn }
+  Scene.worlds = {}
+
+  local function colour3(c)
+    if type(c) ~= "table" then return nil end
+    local r, g, b = tonumber(c[1] or c.r), tonumber(c[2] or c.g), tonumber(c[3] or c.b)
+    if not (r and g and b) then return nil end
+    local function clamp(v) return math.max(0, math.min(1, v)) end
+    return { clamp(r), clamp(g), clamp(b) }
+  end
+  local function isTexture(v)
+    if type(v) ~= "userdata" and type(v) ~= "table" then return false end
+    local ok, yes = pcall(function() return v:typeOf("Texture") end)
+    return ok and yes == true
+  end
+
+  --- Give the battles whose terrain key is `key` a world of the caller's in place of the map
+  --- (Battle Scene: Overworld on): spec = { sky = Image (behind the world, turning with the
+  --- camera), ground = { r, g, b } or Image (the floor, a picture tiled), haze = { r, g, b } (what
+  --- the floor fades into, the colour the sky picture should meet it in), light = { r, g, b }
+  --- (optional: the floor's tint) }. nil spec: the key's world taken away. A battle already shown
+  --- keeps the world it was built with. Returns true, or false and why.
+  function Scene.setWorld(key, spec)
+    if type(key) ~= "string" or key == "" then return false, "key must be a string" end
+    if spec == nil then
+      Scene.worlds[key] = nil
+      return true
+    end
+    if type(spec) ~= "table" then return false, "spec must be a table" end
+    if not isTexture(spec.sky) then return false, "sky must be an Image" end
+    local haze = colour3(spec.haze)
+    if not haze then return false, "haze must be { r, g, b }" end
+    local w = { sky = spec.sky, haze = haze, art = {} }
+    if isTexture(spec.ground) then
+      w.groundImage = spec.ground
+    else
+      w.ground = colour3(spec.ground)
+      if not w.ground then return false, "ground must be { r, g, b } or an Image" end
+    end
+    if spec.light ~= nil then
+      w.tint = colour3(spec.light)
+      if not w.tint then return false, "light must be { r, g, b }" end
+    end
+    Scene.worlds[key] = w
+    return true
+  end
+
+  -- our own copy of a mod's picture (drawn into a canvas of ours and read back): filtered
+  -- smoothly, wrapping as asked, theirs left as it is; nil where it cannot be made
+  local function ownCopy(img, wrap)
+    local w, h = img:getDimensions()
+    local okC, c = pcall(G.newCanvas, w, h, { dpiscale = 1 })
+    if not (okC and c) then return nil end
+    G.push("all")
+    G.setCanvas(c)
+    G.origin()
+    G.setScissor()
+    G.setShader()
+    G.setDepthMode()
+    G.clear(0, 0, 0, 0)
+    G.setBlendMode("alpha", "alphamultiply")
+    G.setColor(1, 1, 1, 1)
+    G.draw(img, 0, 0)
+    G.pop()
+    local okD, data = pcall(c.newImageData, c)
+    if c.release then pcall(c.release, c) end
+    if not okD then return nil end
+    local okI, im = pcall(G.newImage, data)
+    if not okI then return nil end
+    im:setFilter("linear", "linear")
+    if wrap then im:setWrap("repeat", "repeat") end
+    return im
+  end
+
+  -- a plain floor's picture: its colour in soft streaks that tile (64 x 64, repeating)
+  local function floorArt(c)
+    local N, k, two = 64, Scene.WORLD_GRAIN, 2 * math.pi
+    local img = imageOf(N, N, function(data)
+      for y = 0, N - 1 do
+        for x = 0, N - 1 do
+          local u, v = x / N, y / N
+          local n = 0.55 * math.sin(two * (u + 2 * v)) + 0.30 * math.sin(two * (3 * u - v) + 1.3)
+            + 0.15 * math.sin(two * (5 * u + 4 * v) + 2.1)
+          local f = 1 + k * n
+          data:setPixel(x, y, math.min(1, c[1] * f), math.min(1, c[2] * f), math.min(1, c[3] * f), 1)
+        end
+      end
+    end)
+    if not img then return nil end
+    img:setFilter("linear", "linear")
+    img:setWrap("repeat", "repeat")
+    return img
+  end
+
+  -- the scene of a mod's world (Scene.worlds): its floor about the stage at (0, 0), the camera
+  -- gliding down onto it from overhead as it does onto the map
+  local function buildWorld(key, w)
+    local tex = w.ground and (w.art.floor or floorArt(w.ground))
+    if w.ground then
+      if not tex then return nil, "no floor art" end
+      w.art.floor = tex
+    else
+      -- (a picture: our copy, made as it is first drawn; until then a plain floor in the haze)
+      tex = w.art.groundImage or w.art.hazeFloor or floorArt(w.haze)
+      w.art.hazeFloor = w.art.hazeFloor or tex
+    end
+    local list, R, S, T = {}, Scene.WORLD_REACH, Scene.WORLD_STEP, Scene.WORLD_TILE
+    local function v(x, z) list[#list + 1] = { x, 0, z, x / T, z / T, 1, 1, 1, 1, 0 } end
+    for z = -R, R - S, S do
+      for x = -R, R - S, S do
+        v(x, z); v(x + S, z); v(x + S, z + S)
+        v(x, z); v(x + S, z + S); v(x, z + S)
+      end
+    end
+    local okM, mesh = pcall(G.newMesh, Render.FORMAT, list, "triangles", "static")
+    if not (okM and mesh) then return nil, "no mesh" end
+    mesh:setTexture(tex)
+    shadows = shadows or { enemy = shadow(Scene.SHADOW.enemy), player = shadow(Scene.SHADOW.player) }
+    local haze = { w.haze[1], w.haze[2], w.haze[3] }
+    return {
+      key = key, world = w, meshes = { { mesh = mesh, image = tex, layer = "world" } }, ox = 0, oz = 0,
+      stage = { tx = 0, tz = 0, ty = 0, tier = 3, score = 0 },
+      from = Camera.pose(0, 0, Camera.FIELD_PITCH, Camera.FIELD_DIST), to = Camera.pose(0, 0),
+      progress = 0, frames = 0, haze = haze, fog = Scene.FOG.outdoor, shadows = shadows, live = {},
+      dissolve = Scene.WORLD_DISSOLVE, tint = w.tint, cards = 0,
+    }
+  end
+
   --- The scene for this battle state (built on first ask), or nil: the battle keeps its
-  --- wallpaper. `key` the battle's terrain sheet, `wallpaper` its image (its sky colour).
+  --- wallpaper. `key` the battle's terrain sheet, `wallpaper` its image (its sky colour). A key a
+  --- mod gave a world (Scene.setWorld) is built as that world, not the map.
   function Scene.forBattle(st, key, wallpaper)
     if not Scene.enabled or type(st) ~= "table" then return nil end
     local s = built[st]
     if s == nil then
       local t0 = love.timer and love.timer.getTime() or 0
-      local ok, made, why = pcall(build, st, key, wallpaper)
+      local w = key ~= nil and Scene.worlds[key] or nil
+      local ok, made, why
+      if w then
+        ok, made, why = pcall(buildWorld, key, w)
+      else
+        ok, made, why = pcall(build, st, key, wallpaper)
+      end
       hd.stats.sceneMs = love.timer and math.floor((love.timer.getTime() - t0) * 1000 + 0.5) or nil
       if not ok then
         hd.stats.sceneError = tostring(made)
@@ -5336,7 +5486,8 @@ return function(deps)
   local function hazeFor(s, pose)
     if not Light then return s.haze, s.fog, nil, nil end
     local state, weather
-    local W = req("src.core.game3.weather")
+    -- (a mod's world, Scene.worlds: none of the field's weather)
+    local W = not s.world and req("src.core.game3.weather") or nil
     local R = W and W.rseEngine and W.rseEngine()
     if R and R.getCurrentWeather then
       state = R.state
@@ -5371,11 +5522,25 @@ return function(deps)
     args.indoor, args.weather, args.state, args.cave = s.walled, weather, state, s.cave
     local light = Light.light(args, frameLight)
     if (bwx == "sun" or bwx == "hail") and not s.walled then Light.battle(light, bwx, bAmount) end
+    if s.world then
+      -- (a mod's world: its haze and tint while the battle's weather leaves the air clear; never
+      -- the sun's dapples, rays or motes)
+      if Light.class(weather) == "clear" and bwx ~= "sun" and bwx ~= "hail" then
+        -- (in place: the light's kept colours, Light.light sets them afresh each frame)
+        local hz, t, rgb, sun, shade = s.haze, s.tint, light.rgb, light.sun, light.shade
+        for c = 1, 3 do
+          rgb[c] = hz[c]
+          sun[c], shade[c] = t and t[c] or 1, t and t[c] or 1
+        end
+        light.haze, light.start, light.ramp = Scene.WORLD_HAZE, Scene.WORLD_FOG[1], Scene.WORLD_FOG[2]
+      end
+      light.dappleLow, light.dappleHigh, light.rays, light.motes = 1, 1, 0, 0
+    end
     -- (the time of day outdoors, Emerald 3DS's cycle: by the game's clock, or WoobleDex's,
     -- Scene.timeOfDay -> the minute of the day, nil for none; never indoors or in a cave)
     local sky = s.fill or s.haze
     -- (outdoors: the sky's top, deeper than its horizon)
-    local outdoor = not (s.walled or s.cave or s.indoor) and sky ~= nil
+    local outdoor = not (s.walled or s.cave or s.indoor or s.world) and sky ~= nil
     local top
     if outdoor then
       local d, k = Scene.SKY_DEEP, Scene.SKY_DEPTH
@@ -5383,7 +5548,7 @@ return function(deps)
       top[1], top[2], top[3] = sky[1] + (d[1] - sky[1]) * k, sky[2] + (d[2] - sky[2]) * k, sky[3] + (d[3] - sky[3]) * k
     end
     -- (Scene.timeOverride: dev, a minute of the day pinned, tests/drivers/scene_battle.lua)
-    if (Scene.timeOverride or Scene.timeOfDay) and not s.walled and not s.cave then
+    if (Scene.timeOverride or Scene.timeOfDay) and not s.walled and not s.cave and not s.world then
       local okT, minute = true, Scene.timeOverride
       if not minute then okT, minute = pcall(Scene.timeOfDay) end
       if okT and type(minute) == "number" then
@@ -5461,7 +5626,7 @@ return function(deps)
       s.intro = light.intro
     end
     -- (the sun dapples: their pattern, drifting, over the world as it stands in their frame)
-    light.dappleImage = dappleImage()
+    light.dappleImage = not s.world and dappleImage() or nil
     if light.dappleImage then
       local H = s.frameH or 0
       light.dappleU, light.dappleV = Light.dapplePlanes(Lighting and Lighting.SUN or DEFAULT_SUN,
@@ -5533,6 +5698,18 @@ return function(deps)
     local s = item.scene
     if not (s and s.meshes) then return nil end
     for _, md in ipairs(s.live or {}) do stepLive(md) end
+    -- (a mod's world: our copies of its pictures, made here, where drawing is the real thing)
+    local w = s.world
+    if w then
+      if w.art.sky == nil then w.art.sky = ownCopy(w.sky, false) or false end
+      s.skyImage = w.art.sky or nil
+      if w.groundImage and w.art.groundImage == nil then w.art.groundImage = ownCopy(w.groundImage, true) or false end
+      local gi = w.art.groundImage
+      if gi and s.meshes[1].image ~= gi then
+        s.meshes[1].mesh:setTexture(gi)
+        s.meshes[1].image = gi
+      end
+    end
     local rec = item.rec
     -- the background's shake (a move scrolling it), in canvas pixels
     local shx, shy = rec.tx + (rec.x or 0) * rec.tsx, rec.ty + (rec.y or 0) * rec.tsy
@@ -5556,8 +5733,10 @@ return function(deps)
     end
     local c = Render.draw(G, Camera, s, pose, proj, depth, smooth(s.progress), haze, fog, w, h, sky, light)
     if not c then return nil end
-    -- (the battle's weather and terrain drawn in the world this frame: exports.battleWeatherDrawn)
+    -- (the battle's weather and terrain drawn in the world this frame: exports.battleWeatherDrawn;
+    -- a mod's world drawn: exports.battleWorldShown)
     Scene.drawnFrame = hd.frames or 0
+    if w then Scene.worldFrame, Scene.worldKey = Scene.drawnFrame, s.key end
     -- (and its depth, where the GPU keeps it readable: src/hd.lua draws what of the world stands
     -- in front of a battler over it - the canvas's rectangle on the screen, the depth's terms)
     s.depthTex = Render.depth
