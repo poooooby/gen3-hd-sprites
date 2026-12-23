@@ -2479,9 +2479,30 @@ image itself a real low-res picture: it is what shows whenever a frame falls bac
   rising and falling with the pitch, clamped so no gap shows), and the shader's `uDissolve` fades
   the floor's alpha out between `WORLD_DISSOLVE`'s view depths (shares of the pose's distance:
   1.12 to 1.32, solid under the foe's feet at canvas row 70, all sky from row 44 up, the top of
-  what Battle Fit shows at rest), so the sky shows through. A battle already built keeps its world
-  (`built[st]`). `battleWorldShown()` is the key `Scene.render` drew this frame or the last
-  (`Scene.worldFrame` / `Scene.worldKey`), else nil. `features.battleWorld`.
+  what Battle Fit shows at rest), so the sky shows through. `spec.props` (at most
+  `WORLD_PROPS_MAX`): cards standing on the floor, `x` right and `z` away from the camera from the
+  battle's middle (kept with the world's `z` negated: north), `h` tall (at most
+  `WORLD_PROP_TALLEST`). `propMeshes` lays their soft shadows in one static mesh (layer
+  `propShadows`: a disc, `softDisc`, `WORLD_PROP_SHADOW` of the card's width across and deep,
+  just over the floor) and the cards in a dynamic mesh a picture (layer `props`), each card
+  `h / cos(WORLD_PROP_LEAN)` long and its picture's width for that; `Render.faceCards` sets their
+  corners in place (`setVertex`, no garbage) facing the pose's yaw, leant back
+  `WORLD_PROP_LEAN` (the rest pitch: at rest as tall on screen as drawn), only when the yaw has
+  changed. In `Render.draw` the props take `WORLD_PROP_FOG` (shares of the distance; at most that
+  share of the haze), no dissolve, and `uMist`: where the floor has dissolved, their lowest
+  `WORLD_PROP_MIST` tiles turn to the haze; the shadows draw with `uSoft` (no cut-out, the
+  picture's alpha faded by the haze and the floor's dissolve) and leave no depth. The cards write
+  depth, so `hd.occBegin` hides a battler behind one. At rest in 16:9 the window shows about 2.5
+  tiles either side at the foe and about 3 tiles back: taller scenery belongs in the sky picture.
+  `spec.wallpaper`: `Scene.wallpaperFor(key)` makes our copy on first ask (`ownCopy` copies with
+  `replace` / `premultiplied`, straight alpha kept), and `fitTerrain`'s flat path hands it to
+  `hd.backdrop` as `hires`: `drawBackdrop` works everything out in the wallpaper's pixels and
+  scales its quads and draw to the larger picture (`record` clears `hires`). A battle already
+  built keeps its world (`built[st]`). `battleWorldShown()` is the key `Scene.render` drew this
+  frame or the last (`Scene.worldFrame` / `Scene.worldKey`, set only for a mod's world), else
+  nil. `features.battleWorld`. Tests: `scene_test` (props refused and kept, the meshes, a card at
+  rest and turned, the shadow disc, the wallpaper's copy), `hd_test` (the larger wallpaper drawn
+  in the wallpaper's place).
 - `battlerRect(key)`: a battler's body box as this frame drew it on the window (`x0, y0, x1, y1`,
   or nil when not drawn through WoobleView); key its side, or in a double battle its battler id.
   Recorded by `noteBattler` in the composite, off at each frame's start.

@@ -1357,6 +1357,61 @@ do
   check(plain.worldScene == nil, "world: none without the 3D world")
 end
 
+-- a larger wallpaper framed as the battle's (a mod's battle world's, hd.backdrop's `hires`):
+-- drawn in its place where the wallpaper would be, its quads and scale taken over to its size;
+-- a record reused after it holds none
+do
+  local function run(hires)
+    local G = fakeGraphics()
+    local hd = HD.new(G)
+    hd.install()
+    hd.fit.enabled, hd.fit.zMin = true, 0.4
+    local base, wall = canvas("ui", 240, 160), canvas("wall", 256, 160)
+    G.setCanvas(base)
+    hd.beginPass("battle", base)
+    hd.backdrop(wall, -40, 0, hires)
+    hd.seam("ui")
+    hd.endPass()
+    G.log = {}
+    hd.composite(base, function(c) G.draw(c, 0, 0, 0, 4, 4) end, 0, 0, 4, 4, { 0, 0, 960, 640 })
+    hd.endFrame()
+    local out = {}
+    for _, e in ipairs(G.log) do
+      if e.op == "draw" and (e.image == wall or e.image == hires) then out[#out + 1] = e end
+    end
+    return out, hd, G, base, wall
+  end
+  local small = run(nil)
+  local big = canvas("big", 1024, 640)
+  local sharp, hd, G, base, wall = run(big)
+  local same = #small > 0 and #small == #sharp
+  for i = 1, math.min(#small, #sharp) do
+    local a, b = small[i], sharp[i]
+    if not (b.image == big and near(a.args[2], b.args[2]) and near(a.args[3], b.args[3])
+            and near(a.args[5], 4 * b.args[5]) and near(a.args[6], 4 * b.args[6])
+            and near(a.vp[1] * 4, b.vp[1]) and near(a.vp[2] * 4, b.vp[2]) and near(a.vp[3] * 4, b.vp[3])
+            and near(a.vp[4] * 4, b.vp[4])) then same = false end
+  end
+  check(same, "a larger wallpaper: drawn in the wallpaper's place, its quads 4x, its scale a quarter ("
+    .. #small .. " / " .. #sharp .. " draws)")
+  -- (the next pass's backdrop, its record reused, with none)
+  G.setCanvas(base)
+  hd.beginPass("battle", base)
+  hd.backdrop(wall, -40, 0)
+  hd.seam("ui")
+  hd.endPass()
+  hd.beginPass("battle", base)
+  hd.backdrop(wall, -40, 0)
+  hd.seam("ui")
+  hd.endPass()
+  G.log = {}
+  hd.composite(base, function(c) G.draw(c, 0, 0, 0, 4, 4) end, 0, 0, 4, 4, { 0, 0, 960, 640 })
+  hd.endFrame()
+  local stale = false
+  for _, e in ipairs(G.log) do if e.image == big then stale = true end end
+  check(not stale, "...a record reused after it draws the wallpaper itself")
+end
+
 -- Battle Fit outside the 3D world: each battler at its tag's own size (the sprite mod's), shrunk
 -- only when too big for its room (its pic box grown by fitRoom: Gen 3's enemy 8 rows up to the
 -- screen's top, 16 columns each side)

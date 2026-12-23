@@ -83,6 +83,20 @@ return function(deps)
   Scene.WORLD_FOG = { 0.85, 0.45 }
   -- (a plain floor's soft streaks: its colour times 1 +- this)
   Scene.WORLD_GRAIN = 0.07
+  -- its props (spec.props): pictures standing on the floor as cards, x tiles across and z away
+  -- from the camera from the battle's middle (at rest the foe's feet about (1.7, 0.6), the player's
+  -- Pokemon's about (-1.1, -1.5); a tile is a metre, Scene.METRES_PER_TILE), h tiles tall. Each
+  -- turns to face the camera as it turns, leant back WORLD_PROP_LEAN (the battle's resting pitch:
+  -- at rest it shows as tall as it is drawn, as the battlers do), hazes from WORLD_PROP_FOG[1] to
+  -- [2] of the camera's distance to at most [3] of the world's haze (scenery stands out of the
+  -- haze, never wholly lost in it), and never dissolves - where the floor has, its foot stands
+  -- in a mist of the haze WORLD_PROP_MIST tiles deep; its soft shadow WORLD_PROP_SHADOW of the
+  -- card's width across and deep. At most WORLD_PROPS_MAX, each at most WORLD_PROP_TALLEST tall
+  Scene.WORLD_PROP_LEAN = math.rad(30)
+  Scene.WORLD_PROP_FOG = { 1.15, 4.0, 0.8 }
+  Scene.WORLD_PROP_SHADOW = { 0.5, 0.22 }
+  Scene.WORLD_PROP_MIST = 0.5
+  Scene.WORLD_PROPS_MAX, Scene.WORLD_PROP_TALLEST = 64, 48
   -- indoors, the emptiness past a room's walls (the camera pulled back for a big Pokemon) is not
   -- black but a soft dark gradient in the room's own colour (roomFill: the average of what the
   -- first frame shows, its dark pixels left out): this share of it at the canvas's foot, FILL_TOP
@@ -5255,8 +5269,12 @@ return function(deps)
   --- (Battle Scene: Overworld on): spec = { sky = Image (behind the world, turning with the
   --- camera), ground = { r, g, b } or Image (the floor, a picture tiled), haze = { r, g, b } (what
   --- the floor fades into, the colour the sky picture should meet it in), light = { r, g, b }
-  --- (optional: the floor's tint) }. nil spec: the key's world taken away. A battle already shown
-  --- keeps the world it was built with. Returns true, or false and why.
+  --- (optional: the floor's and props' tint), props = { { image = Image (its foot at the bottom
+  --- middle, straight alpha), x, z, h = tiles (WORLD_PROP_LEAN's note), shadow = false (none) } }
+  --- (optional), wallpaper = Image (optional: framed as the terrain's 256 x 160 wallpaper, larger:
+  --- drawn in its place, sharp, when Battle Scene is off) }. nil spec: the key's world taken
+  --- away. A battle already shown keeps the world it was built with. Returns true, or false and
+  --- why.
   function Scene.setWorld(key, spec)
     if type(key) ~= "string" or key == "" then return false, "key must be a string" end
     if spec == nil then
@@ -5278,6 +5296,27 @@ return function(deps)
       w.tint = colour3(spec.light)
       if not w.tint then return false, "light must be { r, g, b }" end
     end
+    if spec.props ~= nil then
+      if type(spec.props) ~= "table" then return false, "props must be a list" end
+      local list, R, TALL = {}, Scene.WORLD_REACH, Scene.WORLD_PROP_TALLEST
+      for i, pr in ipairs(spec.props) do
+        if i > Scene.WORLD_PROPS_MAX then return false, ("at most %d props"):format(Scene.WORLD_PROPS_MAX) end
+        if type(pr) ~= "table" or not isTexture(pr.image) then return false, ("props[%d].image must be an Image"):format(i) end
+        local x, z, h = tonumber(pr.x), tonumber(pr.z), tonumber(pr.h)
+        if not (x and z and math.abs(x) <= R and math.abs(z) <= R) then
+          return false, ("props[%d] needs x and z within %d tiles"):format(i, R)
+        end
+        if not (h and h > 0 and h <= TALL) then return false, ("props[%d].h must be above 0, at most %d"):format(i, TALL) end
+        -- (z away from the camera: the world's north, its z falling)
+        list[i] = { image = pr.image, x = x, z = -z, h = h, shadow = pr.shadow ~= false }
+      end
+      w.props = #list > 0 and list or nil
+    end
+    if spec.wallpaper ~= nil then
+      if not isTexture(spec.wallpaper) then return false, "wallpaper must be an Image" end
+      w.wallpaper = spec.wallpaper
+    end
+    w.art.props = {}
     Scene.worlds[key] = w
     return true
   end
@@ -5295,7 +5334,8 @@ return function(deps)
     G.setShader()
     G.setDepthMode()
     G.clear(0, 0, 0, 0)
-    G.setBlendMode("alpha", "alphamultiply")
+    -- (copied as it is: straight alpha stays straight, a prop's edge not darkened)
+    G.setBlendMode("replace", "premultiplied")
     G.setColor(1, 1, 1, 1)
     G.draw(img, 0, 0)
     G.pop()
@@ -5329,8 +5369,80 @@ return function(deps)
     return img
   end
 
+  -- a prop's soft shadow: a disc darkest in its middle, fading to nothing at its rim (made once)
+  local propDisc
+  local function softDisc()
+    if propDisc == nil then
+      local N, a0 = 64, Scene.SHADOW_ALPHA
+      propDisc = imageOf(N, N, function(data)
+        for y = 0, N - 1 do
+          for x = 0, N - 1 do
+            local dx, dy = (x + 0.5) / N * 2 - 1, (y + 0.5) / N * 2 - 1
+            local r2 = dx * dx + dy * dy
+            local a = r2 < 1 and a0 * (1 - r2) ^ 1.5 or 0
+            data:setPixel(x, y, 0.05, 0.06, 0.12, a)
+          end
+        end
+      end) or false
+      if propDisc then propDisc:setFilter("linear", "linear") end
+    end
+    return propDisc or nil
+  end
+
+  -- a world's props as meshes (WORLD_PROP_LEAN's note): their shadows' (one, laid flat on the
+  -- floor) and the cards', one a picture, each card's corners set by Render.faceCards as the
+  -- camera turns. Appended to `meshes`; returns how many cards stand
+  local function propMeshes(w, meshes)
+    local soft, groups, order, cards = {}, {}, {}, 0
+    for _, pr in ipairs(w.props) do
+      local iw, ih = pr.image:getDimensions()
+      if iw > 0 and ih > 0 then
+        local g = groups[pr.image]
+        if not g then
+          g = {}
+          groups[pr.image], order[#order + 1] = g, pr.image
+        end
+        local len = pr.h / math.cos(Scene.WORLD_PROP_LEAN)
+        local wd = len * iw / ih
+        g[#g + 1] = { pr.x, pr.z, pr.h, wd }
+        if pr.shadow then
+          local rx = math.max(0.3, wd * Scene.WORLD_PROP_SHADOW[1])
+          local rz = math.max(0.15, wd * Scene.WORLD_PROP_SHADOW[2])
+          local x0, x1, z0, z1, y = pr.x - rx, pr.x + rx, pr.z - rz, pr.z + rz, 0.02
+          local function v(x, z, u, t) soft[#soft + 1] = { x, y, z, u, t, 1, 1, 1, 1, 0 } end
+          v(x0, z0, 0, 0); v(x1, z0, 1, 0); v(x1, z1, 1, 1)
+          v(x0, z0, 0, 0); v(x1, z1, 1, 1); v(x0, z1, 0, 1)
+        end
+      end
+    end
+    local disc = #soft > 0 and softDisc()
+    if disc then
+      local okS, sm = pcall(G.newMesh, Render.FORMAT, soft, "triangles", "static")
+      if okS and sm then
+        sm:setTexture(disc)
+        meshes[#meshes + 1] = { mesh = sm, image = disc, layer = "propShadows" }
+      end
+    end
+    local rest = Camera.pose(0, 0)
+    for _, img in ipairs(order) do
+      local g, list = groups[img], {}
+      for i = 1, #g * 6 do list[i] = { 0, 0, 0, 0, 0, 1, 1, 1, 1, 0 } end
+      local okP, pm = pcall(G.newMesh, Render.FORMAT, list, "triangles", "dynamic")
+      if okP and pm then
+        -- (the mod's picture until our copy is made, as it is first drawn: Scene.render)
+        local tex = w.art.props[img] or img
+        pm:setTexture(tex)
+        local m = { mesh = pm, image = tex, src = img, layer = "props", cards = g, lean = Scene.WORLD_PROP_LEAN }
+        Render.faceCards(m, Camera, rest)
+        meshes[#meshes + 1] = m
+        cards = cards + #g
+      end
+    end
+    return cards
+  end
+
   -- the scene of a mod's world (Scene.worlds): its floor about the stage at (0, 0), the camera
-  -- gliding down onto it from overhead as it does onto the map
+  -- gliding down onto it from overhead as it does onto the map; its props standing on it
   local function buildWorld(key, w)
     local tex = w.ground and (w.art.floor or floorArt(w.ground))
     if w.ground then
@@ -5354,12 +5466,15 @@ return function(deps)
     mesh:setTexture(tex)
     shadows = shadows or { enemy = shadow(Scene.SHADOW.enemy), player = shadow(Scene.SHADOW.player) }
     local haze = { w.haze[1], w.haze[2], w.haze[3] }
+    local meshes = { { mesh = mesh, image = tex, layer = "world" } }
+    local cards = w.props and propMeshes(w, meshes) or 0
     return {
-      key = key, world = w, meshes = { { mesh = mesh, image = tex, layer = "world" } }, ox = 0, oz = 0,
+      key = key, world = w, meshes = meshes, ox = 0, oz = 0,
       stage = { tx = 0, tz = 0, ty = 0, tier = 3, score = 0 },
       from = Camera.pose(0, 0, Camera.FIELD_PITCH, Camera.FIELD_DIST), to = Camera.pose(0, 0),
       progress = 0, frames = 0, haze = haze, fog = Scene.FOG.outdoor, shadows = shadows, live = {},
-      dissolve = Scene.WORLD_DISSOLVE, tint = w.tint, cards = 0,
+      dissolve = Scene.WORLD_DISSOLVE, propFog = Scene.WORLD_PROP_FOG, propMist = Scene.WORLD_PROP_MIST,
+      tint = w.tint, cards = cards,
     }
   end
 
@@ -5413,6 +5528,16 @@ return function(deps)
     return s
   end
 
+
+  --- The larger wallpaper a mod gave the battles of terrain key `key` (spec.wallpaper), as our
+  --- copy (made on first ask, while drawing), or nil: drawn in the wallpaper's place when Battle
+  --- Scene is off (src/gen3.lua, hd.backdrop's `hires`).
+  function Scene.wallpaperFor(key)
+    local w = key ~= nil and Scene.worlds[key] or nil
+    if not (w and w.wallpaper) then return nil end
+    if w.art.wallpaper == nil then w.art.wallpaper = ownCopy(w.wallpaper, false) or false end
+    return w.art.wallpaper or nil
+  end
 
   --- This battle state's scene if it is built (never builds one), or nil.
   function Scene.current(st)
@@ -5709,6 +5834,20 @@ return function(deps)
         s.meshes[1].mesh:setTexture(gi)
         s.meshes[1].image = gi
       end
+      for i = 2, #s.meshes do
+        local m = s.meshes[i]
+        if m.src then
+          local copy = w.art.props[m.src]
+          if copy == nil then
+            copy = ownCopy(m.src, false) or false
+            w.art.props[m.src] = copy
+          end
+          if copy and m.image ~= copy then
+            m.mesh:setTexture(copy)
+            m.image = copy
+          end
+        end
+      end
     end
     local rec = item.rec
     -- the background's shake (a move scrolling it), in canvas pixels
@@ -5736,7 +5875,7 @@ return function(deps)
     -- (the battle's weather and terrain drawn in the world this frame: exports.battleWeatherDrawn;
     -- a mod's world drawn: exports.battleWorldShown)
     Scene.drawnFrame = hd.frames or 0
-    if w then Scene.worldFrame, Scene.worldKey = Scene.drawnFrame, s.key end
+    if s.world then Scene.worldFrame, Scene.worldKey = Scene.drawnFrame, s.key end
     -- (and its depth, where the GPU keeps it readable: src/hd.lua draws what of the world stands
     -- in front of a battler over it - the canvas's rectangle on the screen, the depth's terms)
     s.depthTex = Render.depth

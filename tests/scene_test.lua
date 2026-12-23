@@ -2972,11 +2972,13 @@ do
     timer = { getTime = function() return 1 end },
     image = { newImageData = function(w, h)
       local px = {}
-      return { setPixel = function(_, x, y, r, g, b) px[y * w + x] = { r, g, b } end, px = px, w = w, h = h }
+      return { setPixel = function(_, x, y, r, g, b, a) px[y * w + x] = { r, g, b, a } end, px = px, w = w, h = h }
     end },
   }
   local real = {
-    newMesh = function(_, list) local m = { list = list, setTexture = function(self, t) self.tex = t end }
+    newMesh = function(_, list, _, usage) local m = { list = list, usage = usage, v = {}, sets = 0,
+      setTexture = function(self, t) self.tex = t end,
+      setVertex = function(self, i, ...) self.v[i] = { ... }; self.sets = self.sets + 1 end }
       meshes[#meshes + 1] = m; return m end,
     newImage = function(data) local t = texture(data.w or 1, data.h or 1); t.data = data
       t.setWrap = function() wraps = wraps + 1 end; return t end,
@@ -3054,6 +3056,84 @@ do
   Render.skyPicture(G, scene, Camera.pose(0, 0, math.rad(5)), proj, 960, 640)
   d = draws[1]
   check(d and d.y <= 0 and d.y + 160 * d.ky >= 640, "... tilted up: it falls, never leaving a gap")
+
+  -- its props: cards standing on the floor, x across and z away from the camera from the battle's
+  -- middle, h tall, facing the camera as it turns; a soft shadow under each that asks for one
+  local palm, rock = texture(64, 128), texture(100, 50)
+  local base = { sky = sky, ground = { 0.2, 0.5, 0.6 }, haze = { 0.6, 0.8, 0.85 } }
+  local function with(fields)
+    local t = {}
+    for k, v in pairs(base) do t[k] = v end
+    for k, v in pairs(fields) do t[k] = v end
+    return t
+  end
+  ok, why = Scene.setWorld("p", with({ props = { { image = {}, x = 0, z = 3, h = 2 } } }))
+  check(ok == false and why:find("props%[1%]%.image"), "props: one with no Image refused (" .. tostring(why) .. ")")
+  ok, why = Scene.setWorld("p", with({ props = { { image = palm, x = 0, z = Scene.WORLD_REACH + 1, h = 2 } } }))
+  check(ok == false and why:find("within"), "... one past the floor's reach refused")
+  ok, why = Scene.setWorld("p", with({ props = { { image = palm, x = 0, z = 3, h = 0 } } }))
+  check(ok == false and why:find("%.h"), "... one with no height refused")
+  local many = {}
+  for i = 1, Scene.WORLD_PROPS_MAX + 1 do many[i] = { image = palm, x = 0, z = 3, h = 1 } end
+  ok, why = Scene.setWorld("p", with({ props = many }))
+  check(ok == false and why:find("at most"), "... more than " .. Scene.WORLD_PROPS_MAX .. " refused")
+  ok, why = Scene.setWorld("p", with({ wallpaper = "big" }))
+  check(ok == false and why:find("wallpaper"), "... a wallpaper that is no Image refused")
+  check(Scene.setWorld("p", with({ props = {
+    { image = palm, x = -3, z = 4, h = 3 }, { image = palm, x = 3, z = 5, h = 2.5 },
+    { image = rock, x = 0, z = 8, h = 1, shadow = false } } })), "... three props on two pictures kept")
+  check(Scene.worlds.p.props[1].z == -4, "... z away from the camera: the world's north")
+  local s2 = Scene.forBattle({}, "p", sky)
+  local layers = {}
+  for i, m in ipairs(s2 and s2.meshes or {}) do layers[i] = m.layer end
+  check(s2 and table.concat(layers, " ") == "world propShadows props props" and s2.cards == 3,
+    "... built: the floor, the shadows, a card mesh a picture (" .. table.concat(layers, " ") .. ")")
+  if s2 then
+    local sm, pm = s2.meshes[2].mesh, s2.meshes[3]
+    check(#sm.list == 12 and sm.list[1][2] > 0 and sm.list[1][2] < 0.05,
+      "... two shadows (the rock asked for none), flat just over the floor")
+    local a0 = s2.meshes[2].image.data.px[32 * 64 + 32][4]
+    local a1 = s2.meshes[2].image.data.px[0][4]
+    check(a0 and a1 and a0 > 0.9 * Scene.SHADOW_ALPHA and a1 == 0, "... the shadow soft: darkest in its middle, none at its rim")
+    check(pm.mesh.usage == "dynamic" and pm.src == palm and pm.mesh.tex == palm and #pm.cards == 2,
+      "... the palm's two cards in one mesh, drawn from its picture until our copy is made")
+    -- at rest: its foot on the floor at its spot, its top h up, leant back away from the camera, as
+    -- wide as its picture is for its length
+    local v = pm.mesh.v
+    local L = Scene.WORLD_PROP_LEAN
+    local len = 3 / math.cos(L)
+    local function near(x, y) return math.abs(x - y) < 1e-6 end
+    check(near(v[3][1], -3 + len * 0.5 / 2) and v[3][2] == 0 and near(v[3][3], -4) and near(v[6][1], -3 - len * 0.5 / 2)
+      and near(v[1][2], 3) and near(v[1][3], -4 - 3 * math.tan(L)) and v[1][4] == 0 and v[1][5] == 0,
+      "... a card at rest: foot at (x, -z), top h up and leant back, its picture's width for its length")
+    local sets = pm.mesh.sets
+    Render.faceCards(pm, Camera, Camera.pose(0, 0))
+    check(pm.mesh.sets == sets, "... not set again while the camera has not turned")
+    Render.faceCards(pm, Camera, Camera.pose(0, 0, nil, nil, nil, math.rad(90)))
+    check(pm.mesh.sets == sets + 12 and near(v[3][1], -3) and near(v[3][3], -4 - len * 0.5 / 2),
+      "... turned 90 degrees (its right the world's north): the card turned to face it")
+    check(s2.propFog == Scene.WORLD_PROP_FOG and s2.propMist == Scene.WORLD_PROP_MIST
+      and s2.dissolve == Scene.WORLD_DISSOLVE,
+      "... the props hazing their own way, their feet misted past the floor, the floor dissolving as ever")
+  end
+  -- the wallpaper: our copy, larger, drawn when Battle Scene is off (none without a canvas)
+  check(Scene.wallpaperFor("p") == nil and Scene.wallpaperFor(nil) == nil, "a world with no wallpaper: none")
+  local big = texture(1024, 640)
+  check(Scene.setWorld("w", with({ wallpaper = big })) and Scene.wallpaperFor("w") == nil
+    and Scene.worlds.w.art.wallpaper == false, "... one we could not copy (no canvas here): none, not asked again")
+  local blend
+  local okCanvas = {
+    newImageData = function() return { w = 1024, h = 640 } end, release = function() end,
+  }
+  real.newCanvas = function() return okCanvas end
+  for _, n in ipairs({ "push", "pop", "setCanvas", "origin", "setScissor", "setShader", "setDepthMode", "clear",
+                       "setColor", "draw" }) do real[n] = real[n] or function() end end
+  real.setBlendMode = function(a, b) blend = a .. "/" .. b end
+  Scene.worlds.w.art.wallpaper = nil
+  local wp = Scene.wallpaperFor("w")
+  check(wp and wp ~= big and wp.data.w == 1024 and blend == "replace/premultiplied" and Scene.wallpaperFor("w") == wp,
+    "... with one: our copy, exact (straight alpha kept), made once")
+  real.newCanvas = function() error("no canvas") end
   love = savedLove
 end
 

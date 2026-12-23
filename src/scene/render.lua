@@ -89,6 +89,12 @@ uniform vec3 uMoon;
 // (a mod's world, Scene.worlds: the floor dissolving into the sky picture behind it from view
 // depth x to y; y <= x, never)
 uniform vec2 uDissolve;
+// (its props' soft shadows: the picture's own colour and alpha, faded by the haze and the
+// dissolve, no cut-out)
+uniform float uSoft;
+// (its props standing past where the floor has dissolved: their feet in a mist of the haze x
+// tiles deep, as deep as the floor under them is gone between view depths y and z)
+uniform vec3 uMist;
 // (a battle's terrain, src/scene/battle_weather.lua: a glow on the ground round the line between
 // the battlers' feet - uTerrainSeg their xz, uTerrain its colour and strength, uTerrainAt the
 // ground's height, the glow's reach and its rim's middle and half width (shares of the reach),
@@ -101,6 +107,11 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   // (a standing cell's own ground copy, marked by its alpha: gone once the cards stand)
   if (color.a < 0.75 && uHideFlat > 0.5) discard;
   vec4 t = Texel(tex, tc);
+  if (uSoft > 0.5) {
+    float sf = clamp((vDepth - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) * uFog.z;
+    float sa = uDissolve.y > uDissolve.x ? 1.0 - smoothstep(uDissolve.x, uDissolve.y, vDepth) : 1.0;
+    return vec4(t.rgb, t.a * (1.0 - sf) * sa);
+  }
   if (t.a < 0.5) discard;
   vec3 rgb = t.rgb;
   if (uSaturation > 0.0) {
@@ -127,6 +138,10 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     // (the rim: a thin band in the deeper colour, the patch's outline on any ground)
     float e = (1.0 - smoothstep(0.0, uTerrainAt.w, abs(r - uTerrainAt.z))) * h * min(1.0, 1.4 * uTerrain.w);
     lit = mix(lit, uTerrainRim.rgb * (0.55 + 0.6 * y), 0.85 * e);
+  }
+  if (uMist.x > 0.0) {
+    float gone = uMist.z > uMist.y ? smoothstep(uMist.y, uMist.z, vDepth) : 0.0;
+    lit = mix(lit, uHaze, gone * (1.0 - smoothstep(0.0, uMist.x, vWorld.y)));
   }
   float f = clamp((vDepth - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) * uFog.z;
   float a = uDissolve.y > uDissolve.x ? 1.0 - smoothstep(uDissolve.x, uDissolve.y, vDepth) : 1.0;
@@ -930,6 +945,39 @@ local drawPose, drawView, drawGrade, drawDapple, afterO = {}, {}, {}, {}, { eye 
 local drawTerrainSeg, drawTerrain, drawTerrainAt, drawTerrainRim = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 1.9, 0.9, 0.07 }, { 0, 0, 0, 0 }
 local ONE3, DEFAULT_SUN = { 1, 1, 1 }, { dx = 0.85, dz = 0.55 }
 local drawDissolve = { 0, 0 }
+-- (a mod's world's props: their fog, src/scene/init.lua WORLD_PROP_FOG, and no dissolve)
+local drawPropFog, NO_DISSOLVE = { 0, 1, 0 }, { 0, 0 }
+local drawMist, NO_MIST = { 0, 0, 0 }, { 0, 0, 0 }
+
+--- A mod's world's props (src/scene/init.lua propMeshes): each card of mesh entry `m` (m.cards
+--- { x, z, h, width }, m.lean) stood on its foot facing the camera of pose `p` across, leant back
+--- m.lean away from it, its top h above the floor. Set again only when the camera has turned
+--- (the vertices written in place: no garbage).
+function Render.faceCards(m, Camera, p)
+  local yaw = p.yaw or 0
+  if m.faced == yaw then return end
+  m.faced = yaw
+  local _, _, _, rx, rz, _, _, _, fx, _, fz = Camera.basis(p)
+  local fl = math.sqrt(fx * fx + fz * fz)
+  if fl < 1e-6 then fx, fz, fl = 0, -1, 1 end
+  fx, fz = fx / fl, fz / fl
+  local s, c = math.sin(m.lean or 0), math.cos(m.lean or 0)
+  local mesh = m.mesh
+  for i, card in ipairs(m.cards) do
+    local x, z, h, wd = card[1], card[2], card[3], card[4]
+    local len = h / c
+    local hx, hz = rx * wd / 2, rz * wd / 2
+    local ux, uz = fx * s * len, fz * s * len
+    local k = (i - 1) * 6
+    -- top left, top right, foot right; top left, foot right, foot left
+    mesh:setVertex(k + 1, x - hx + ux, h, z - hz + uz, 0, 0, 1, 1, 1, 1, 0)
+    mesh:setVertex(k + 2, x + hx + ux, h, z + hz + uz, 1, 0, 1, 1, 1, 1, 0)
+    mesh:setVertex(k + 3, x + hx, 0, z + hz, 1, 1, 1, 1, 1, 1, 0)
+    mesh:setVertex(k + 4, x - hx + ux, h, z - hz + uz, 0, 0, 1, 1, 1, 1, 0)
+    mesh:setVertex(k + 5, x + hx, 0, z + hz, 1, 1, 1, 1, 1, 1, 0)
+    mesh:setVertex(k + 6, x - hx, 0, z - hz, 0, 1, 1, 1, 1, 1, 0)
+  end
+end
 
 -- a mod's world's sky picture (scene.skyImage, src/scene/init.lua Scene.worlds) behind it: over
 -- the canvas SKY_COVER times as big as covers it, turning with the camera's yaw as a sky at the
@@ -1025,6 +1073,13 @@ function Render.draw(G, Camera, scene, pose, proj, depth, rise, haze, fog, w, h,
     drawDissolve[1], drawDissolve[2] = 0, 0
   end
   sh:send("uDissolve", drawDissolve)
+  sh:send("uSoft", 0)
+  sh:send("uMist", NO_MIST)
+  local pf = scene.propFog
+  if pf then
+    drawPropFog[1], drawPropFog[2], drawPropFog[3] = pf[1] * p.dist, pf[2] * p.dist, pf[3] * (fog[3] or 1)
+    drawMist[1], drawMist[2], drawMist[3] = scene.propMist or 0, drawDissolve[1], drawDissolve[2]
+  end
   sh:send("uHideFlat", (rise or 1) > Render.HIDE_AT and 1 or 0)
   sh:send("uSunTint", light and light.sun or ONE3)
   sh:send("uShadeTint", light and light.shade or ONE3)
@@ -1067,11 +1122,26 @@ function Render.draw(G, Camera, scene, pose, proj, depth, rise, haze, fog, w, h,
   sh:send("uTerrainRim", drawTerrainRim)
   local sat = light and Render.SATURATION or 0
   local sent
+  local mode = "plain"
   for _, m in ipairs(scene.meshes) do
+    local layer = m.layer
     -- (the trees' art is graded as it loads, src/scene/light.lua gradeTrees; a mod's world's floor
-    -- keeps the colour it was given)
-    local want = (m.layer == "trees" or m.layer == "tufts" or m.layer == "world") and 0 or sat
+    -- and props keep the colours they were given)
+    local want = (layer == "trees" or layer == "tufts" or layer == "world" or layer == "props"
+      or layer == "propShadows") and 0 or sat
     if want ~= sent then sh:send("uSaturation", want); sent = want end
+    -- (a mod's world's props: their own fog, never dissolving; their shadows the floor's dissolve,
+    -- soft, leaving no depth)
+    local mm = (layer == "props" or layer == "propShadows") and layer or "plain"
+    if mm ~= mode then
+      sh:send("uFog", mm == "plain" and fog or drawPropFog)
+      sh:send("uDissolve", mm == "props" and NO_DISSOLVE or drawDissolve)
+      sh:send("uSoft", mm == "propShadows" and 1 or 0)
+      sh:send("uMist", mm == "props" and drawMist or NO_MIST)
+      G.setDepthMode("lequal", mm ~= "propShadows")
+      mode = mm
+    end
+    if layer == "props" and m.cards then Render.faceCards(m, Camera, p) end
     -- (long grass's tufts, last: hidden by what stands in front of them, but leaving no depth, so
     -- the Battle Camera's occlusion - src/hd.lua, reading this depth - never sinks a Pokemon
     -- into the grass it stands in. Laid north to south, the nearer row over the farther as the

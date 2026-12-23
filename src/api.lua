@@ -105,13 +105,26 @@
 --                         Image (the floor: a colour in soft streaks, or a picture tiled every 6
 --                         tiles), haze = { r, g, b } (what the floor fades into before it dissolves
 --                         into the sky: the colour the sky picture's foot should meet it in), light
---                         = { r, g, b } (optional: the floor's tint) }; colours 0..1. The pictures
---                         are copied (theirs left as they are) as first drawn. nil spec takes it
---                         away; a battle already shown keeps the world it was built with. The
---                         camera, its entrance, the 3D battlers, shadows, Battle Fit and Fill Screen
---                         are as anywhere; no field weather or time of day, the battle's own weather
---                         and terrain still. Only while Battle Scene is on Overworld; else the
---                         battle draws its terrain sheet as ever. Returns true, or false and why.
+--                         = { r, g, b } (optional: the floor's and props' tint), props = { { image
+--                         = Image (straight alpha, its foot at the bottom middle), x, z, h, shadow
+--                         = false (optional: none) }, ... } (optional, at most 64: cards standing on
+--                         the floor, x tiles right and z tiles away from the camera from the
+--                         battle's middle, h tiles tall, a tile a metre; at rest the foe's feet
+--                         stand about (1.7, 0.6), the player's Pokemon's about (-1.1, -1.5), and a
+--                         16:9 window shows about 2.5 tiles either side at the foe and up to about 3
+--                         tiles back, more on a tall screen or with the Battle Camera tilted; each
+--                         faces the camera as it turns, hazes gently with distance, stands in the
+--                         haze's mist past where the floor dissolves, hides a battler behind it, a
+--                         soft shadow under it), wallpaper = Image (optional: framed as the
+--                         terrain's 256 x 160 wallpaper, larger - 1024 x 640, say - drawn sharp in
+--                         its place when Battle Scene is off and Battle Fit on) }; colours 0..1.
+--                         The pictures are copied (theirs left as they are) as first drawn. nil spec
+--                         takes it away; a battle already shown keeps the world it was built with.
+--                         The camera, its entrance, the 3D battlers, shadows, Battle Fit and Fill
+--                         Screen are as anywhere; no field weather or time of day, the battle's own
+--                         weather and terrain still. The world only while Battle Scene is on
+--                         Overworld; else the battle draws its terrain sheet (or the wallpaper) as
+--                         ever. Returns true, or false and why.
 --                         features.battleWorld.
 --   battleWorldShown()    the key of the registered world the 3D battle scene drew this frame or
 --                         the last, else nil (so a mod knows its own wallpaper was replaced).

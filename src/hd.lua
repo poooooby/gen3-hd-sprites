@@ -870,7 +870,7 @@ function HD.new(G, opts)
     local col, bl = t.color, t.blend
     col[1], col[2], col[3], col[4] = cr, cg, cb, ca
     bl[1], bl[2] = bm, am
-    t.shader, t.uniforms, t.inAnim = shader, uniforms, nil
+    t.shader, t.uniforms, t.inAnim, t.hires = shader, uniforms, nil, nil
     return t
   end
 
@@ -2467,12 +2467,15 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   end
 
   --- Draw the battle's wallpaper: recorded, then drawn at window resolution, wrapped so the
-  --- zoomed-out scene never shows its edge. Outside a pass it is simply drawn.
-  function self.backdrop(image, x, y)
+  --- zoomed-out scene never shows its edge. Outside a pass it is simply drawn. `hires`
+  --- (optional): a larger picture framed as `image` is (a mod's battle world's wallpaper,
+  --- src/scene/init.lua Scene.wallpaperFor), drawn in its place at window resolution.
+  function self.backdrop(image, x, y, hires)
     local cur = self.cur
     if not (cur and onPass()) then return real.draw(image, x, y) end
     local rec = record(image, NO_SPEC, x, y)
     if not rec then return real.draw(image, x, y) end
+    rec.hires = hires
     local item = newItem("backdrop")
     item.rec = rec
     cur.items[#cur.items + 1] = item
@@ -3001,15 +3004,27 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   -- "clampzero": nothing past its edge, a band such as the intro's grass)
   -- fill: a band's last solid row, repeated from below it down to the view's bottom
   local fillQuad
+  -- hires (rec.hires, hd.backdrop): a larger picture framed as the wallpaper is, drawn in its
+  -- place - everything below worked out in the wallpaper's pixels, its quads and scale taken
+  -- over to the larger one's by kx, ky
   local function drawBackdrop(rec, cw, ch, bx, by, bsx, bsy, fx, fy, fsx, fsy, wrapV, fill)
     local img = rec.image
+    local kx, ky = 1, 1
+    local hi = rec.hires
+    if hi and hi.getWidth and img.getWidth then
+      local lw, lh = img:getWidth(), img:getHeight()
+      if lw > 0 and lh > 0 then
+        kx, ky = hi:getWidth() / lw, hi:getHeight() / lh
+        img = hi
+      end
+    end
     real.setColor(rec.color[1], rec.color[2], rec.color[3], rec.color[4])
     useShader(rec)
     real.setBlendMode(rec.blend[1], rec.blend[2])
     local iw, ih = img.getWidth and img:getWidth(), img.getHeight and img:getHeight()
     if not (real.newQuad and iw and ih) then
       real.draw(img, bx + (rec.tx + rec.x * rec.tsx) * bsx, by + (rec.ty + rec.y * rec.tsy) * bsy,
-        0, rec.tsx * bsx, rec.tsy * bsy)
+        0, rec.tsx * bsx / kx, rec.tsy * bsy / ky)
       return
     end
     wrapV = wrapV or "clamp"
@@ -3026,13 +3041,14 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local v0 = (p0y - rec.ty) / rec.tsy - rec.y
     local uw, vh = (p1x - p0x) / rec.tsx, (p1y - p0y) / rec.tsy
     local function quad(q, u, v, w, h)
+      u, v, w, h = u * kx, v * ky, w * kx, h * ky
       if q and q.setViewport then
         q:setViewport(u, v, w, h, iw, ih)
         return q
       end
       return real.newQuad(u, v, w, h, iw, ih)
     end
-    local sx, sy = rec.tsx * bsx, rec.tsy * bsy
+    local sx, sy = rec.tsx * bsx / kx, rec.tsy * bsy / ky
     -- the wallpaper's own rows end at the text box's line (the cart's rows below it are black,
     -- hidden by the text box): past it, its last ground band repeats down to the view's bottom,
     -- so a zoomed-out scene, or a text box moved off the screen (Kanto Gear), shows ground
