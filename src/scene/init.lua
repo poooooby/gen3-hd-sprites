@@ -5138,9 +5138,15 @@ return function(deps)
     -- (the sun: src/scene/lighting.lua, every face lit as Emerald 3DS lights it)
     local okLt, light = pcall(sceneLighting, grid, env, maps, signs)
     if not okLt then hd.stats.sceneLightError, light = tostring(light), nil else hd.stats.sceneLightError = nil end
-    local lists = Render.vertices(grid, tilesFor(NativeTileset), px, py,
+    phase("light")
+    -- (Kanto's trees in less detail the further they stand from the battle: Trees.DETAIL)
+    if Trees then Trees.detailAt = { stage.tx, stage.tz } end
+    local okV, lists = pcall(Render.vertices, grid, tilesFor(NativeTileset), px, py,
       { Trees = Trees, image = treesArt(NativeTileset, grid), outdoor = env.trees == true },
       { Buildings = Buildings, placements = placed, solids = solidColours() }, light)
+    if Trees then Trees.detailAt = nil end
+    if not okV then error(lists, 0) end
+    phase("vertices")
     if lists.skirts and hd.stats.sceneRelief then
       local k = lists.skirts
       hd.stats.sceneRelief = hd.stats.sceneRelief .. ("; skirts: belt %d, seam %d, gap %d (%s)"):format(k.belt, k.seam, k.gap,
@@ -5211,6 +5217,7 @@ return function(deps)
         end
       end
     end
+    phase("sign art")
     if R then
       local okE, image, l = pcall(emitRelief, grid, R, NativeTileset, px, py, light)
       if okE and image then
@@ -5225,6 +5232,17 @@ return function(deps)
     end
     -- (models whose texels follow a tile animation, in this scene)
     hd.stats.sceneLive = #live
+    phase("relief art")
+    -- (the scene's vertices by layer: what its build and upload cost scale with)
+    do
+      local parts = {}
+      for _, layer in ipairs({ "lower", "upper", "trees", "models", "tufts" }) do
+        local n, k = 0, 0
+        for _, l in pairs(lists[layer] or {}) do n, k = n + #l, k + 1 end
+        parts[#parts + 1] = ("%s %d/%d"):format(layer, n, k)
+      end
+      hd.stats.sceneVerts = table.concat(parts, ", ")
+    end
     local meshes = Render.meshes(G, lists)
     phase("render")
     hd.stats.scenePhases = table.concat(phases, ", ")

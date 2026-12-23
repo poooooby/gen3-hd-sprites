@@ -2024,6 +2024,29 @@ do
   check(edge(true) == west and edge(nil) == 0,
     "a trunk row whose crown row is past the scene's window stands the tree; one across a map's edge doesn't")
   check(select(2, cards(sec, 0x01E, { hide = true }):gsub("card", "")) == 0, "a hidden tree keeps its ground alone")
+  -- the further a tree stands from the battle (Trees.detailAt), the bigger its crown's quads:
+  -- fewer of them, still holding every texel of the crown
+  Trees.detailAt = { 6, 6 }
+  local _, near = count(0x01E, 0)
+  Trees.detailAt = { 6 + 12, 6 }
+  local _, mid = count(0x01E, 0)
+  Trees.detailAt = { 6, 6 + 30 }
+  local _, far = count(0x01E, 0)
+  Trees.detailAt = nil
+  check(near == west and mid < near and far < mid and far > 1,
+    ("a tree far from the battle: its crown in fewer quads (%d, %d, %d)"):format(near, mid, far))
+  local K0 = Trees.species[0]
+  local covered = true
+  for _, lv in ipairs(K0.detail) do
+    for _, q in ipairs(Trees.KANTO_QUADS) do
+      local inside = false
+      for _, c in ipairs(lv.quads) do
+        if c[1] <= q[1] and c[2] <= q[2] and c[3] >= q[3] and c[4] >= q[4] then inside = true end
+      end
+      if not inside then covered = false end
+    end
+  end
+  check(covered, "...each coarser quad set covering every quad of the full crown")
   -- seen at 45 degrees, every point of the crown is drawn where its texel is
   local C = Trees.kantoCone()
   local exact = true

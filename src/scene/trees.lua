@@ -1082,6 +1082,14 @@ local KANTO_TRUNK_X = 64
 Trees.KANTO_QUADS = nil
 Trees.KANTO_TRUNK = nil
 local QUAD_W, QUAD_H = 4, 3
+-- A tree further than `from` tiles from the battle (Trees.detailAt, its middle's distance) has its
+-- crown in quads `scale` times as big: the same art and outline, its bulge in fewer steps. Kanto's
+-- maps lie in thick forest borders - hundreds of trees in a battle's window, most far off in
+-- the haze - each a hundred quads at full detail, each corner lit: a phone took seconds to
+-- build them.
+Trees.DETAIL = { { from = 8, scale = 2 }, { from = 16, scale = 4 } }
+-- (the battle's middle, in map cells, while a scene is built: nil, every tree in full)
+Trees.detailAt = nil
 
 --- A tree of species k (0 or nil: the General tree) standing with the top left of its tip row at
 --- the cell (x, z) (map cells).
@@ -1100,7 +1108,19 @@ function Trees.kantoTree(put, x, z, k)
     Trees.solidTree(put, x, z, S, C)
     return
   end
-  local quads = S.quads
+  local quads, lidQuads = S.quads, S.lidQuads
+  local at = Trees.detailAt
+  if at and S.detail then
+    local dx, dz = x + W / 32 - at[1], z + H / 32 - at[2]
+    local d2 = dx * dx + dz * dz
+    for i = #Trees.DETAIL, 1, -1 do
+      local f = Trees.DETAIL[i].from
+      if d2 > f * f and S.detail[i] then
+        quads, lidQuads = S.detail[i].quads, S.detail[i].lidQuads
+        break
+      end
+    end
+  end
   if not quads then
     quads = {}
     for v = 0, H - 1, QUAD_H do
@@ -1115,9 +1135,9 @@ function Trees.kantoTree(put, x, z, k)
   -- 45-degree view draws it, so it hides behind the front there and closes the crown seen from
   -- above; only the quads whose front stands at least that high)
   local lid = C.lid
-  if lid and S.lidQuads then
+  if lid and lidQuads then
     local function L(u, v) return { x + u / 16, lid / 16, z + (v + lid) / 16 } end
-    for _, q in ipairs(S.lidQuads) do
+    for _, q in ipairs(lidQuads) do
       put(L(q[1], q[2]), L(q[3], q[2]), L(q[3], q[4]), L(q[1], q[4]), tx + q[1], ty + q[2], tx + q[3], ty + q[4], "card")
     end
   end
@@ -1371,22 +1391,25 @@ function Trees.kantoArt(px, set, k)
     K.trunkCard = { x0 = tx0, x1 = tx1, top = top, foot = tfoot }
     if k == 0 then Trees.KANTO_TRUNK = K.trunkCard end
   end
-  -- the crown's quads: those holding a texel of it
-  local quads = {}
-  for v = 0, H - 1, QUAD_H do
-    for u = 0, W - 1, QUAD_W do
-      local v1 = math.min(H, v + QUAD_H)
-      local any = false
-      for yy = v, v1 - 1 do
-        for xx = u, u + QUAD_W - 1 do if crown[yy * W + xx] then any = true end end
+  -- the crown's quads: those holding a texel of it, at each detail (Trees.DETAIL: QUAD_W x
+  -- QUAD_H texels, then twice and four times as big for the trees further off); a lid's, those
+  -- whose front stands at least as high as it
+  local function quadsOf(qw, qh)
+    local quads = {}
+    for v = 0, H - 1, qh do
+      for u = 0, W - 1, qw do
+        local v1, u1 = math.min(H, v + qh), math.min(W, u + qw)
+        local any = false
+        for yy = v, v1 - 1 do
+          for xx = u, u1 - 1 do if crown[yy * W + xx] then any = true end end
+        end
+        if any then quads[#quads + 1] = { u, v, u1, v1 } end
       end
-      if any then quads[#quads + 1] = { u, v, u + QUAD_W, v1 } end
     end
+    return quads
   end
-  K.quads = quads
-  if k == 0 then Trees.KANTO_QUADS = quads end
-  K.lidQuads = nil
-  if C.lid then
+  local function lidOf(quads)
+    if not C.lid then return nil end
     local lidQuads = {}
     for _, q in ipairs(quads) do
       local high = true
@@ -1395,7 +1418,16 @@ function Trees.kantoArt(px, set, k)
       end
       if high then lidQuads[#lidQuads + 1] = q end
     end
-    K.lidQuads = lidQuads
+    return lidQuads
+  end
+  local quads = quadsOf(QUAD_W, QUAD_H)
+  K.quads = quads
+  if k == 0 then Trees.KANTO_QUADS = quads end
+  K.lidQuads = lidOf(quads)
+  K.detail = {}
+  for i, d in ipairs(Trees.DETAIL) do
+    local q = quadsOf(QUAD_W * d.scale, QUAD_H * d.scale)
+    K.detail[i] = { quads = q, lidQuads = lidOf(q) }
   end
   return n
 end

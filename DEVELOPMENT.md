@@ -2272,7 +2272,11 @@ WoobleView's own UI (not a port). The engine has no prompt, progress, action-row
   - **The model (`Trees.kantoTree`, `Trees.kantoFront`):** the crown is turned about its axis, as
     wide at each height as the drawn crown is on the row its side is drawn on (`KANTO_PROFILE`), so
     its outline is the drawing's. Its front is cut into quads on a grid of the drawing's columns and
-    rows (`KANTO_QUADS`, those holding a texel of it); each corner is the point the 45-degree view
+    rows (`KANTO_QUADS`, those holding a texel of it; a tree further than `Trees.DETAIL`'s 8 or 16
+    tiles from the battle's target, `Trees.detailAt` while `Render.vertices` runs, takes quads twice or
+    four times as big, `K.detail`: Kanto's maps sit in thick forest borders, 800-odd trees in a
+    battle's window at about 84 lit quads each took 650 ms of a FireRed build on desktop, seconds on
+    a phone; now about a fifth); each corner is the point the 45-degree view
     puts there (solved up the height: past the outline, the plane through the axis; under the
     skirt, straight down from its edge), so every quad's uvs are a rectangle of the drawing. The
     trunk is a card upright at its drawn foot, from the ground into the skirt. The shadow lies flat.
@@ -2596,8 +2600,9 @@ last passes, the Battle Camera), `luajit tests/roles_test.lua` (the cell roles) 
 `scene_battle.lua` (`SCENE_SPOTS`, `SCENE_FITS` for the settled battle with Battle Fit on and off, `SCENE_LOOK` for shots aimed elsewhere, each also saved as the
 scene alone through the test hooks `exports._sceneLook` / `_sceneShot`; it logs every placed
 model with its cell, every component run with its triangles, every sign (cell, metatile, head),
-the relief's lifted cells and layouts (`sceneRelief`) and the build time phase by phase
-(`scenePhases`);
+the relief's lifted cells and layouts (`sceneRelief`), the build time phase by phase
+(`scenePhases`: light, vertices, sign art, relief art and render, the mesh upload, apart) and the
+vertices by layer (`sceneVerts`, count/lists);
 `SCENE_DUMP` for collision codes, `SCENE_SELFTEST` for the
 renderer on a synthetic field), `battle_camera.lua` (the Battle Camera: `CAM` yaw:pitch shots, a
 held stick each way, a move each way at `CAM_MOVE_YAW`, the zoom, the option off; `CAM_DOUBLE=1` a
