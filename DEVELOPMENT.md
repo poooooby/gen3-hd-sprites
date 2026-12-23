@@ -2528,7 +2528,10 @@ image itself a real low-res picture: it is what shows whenever a frame falls bac
   `spec.wallpaper`: `Scene.wallpaperFor(key)` makes our copy on first ask (`ownCopy` copies with
   `replace` / `premultiplied`, straight alpha kept), and `fitTerrain`'s flat path hands it to
   `hd.backdrop` as `hires`: `drawBackdrop` works everything out in the wallpaper's pixels and
-  scales its quads and draw to the larger picture (`record` clears `hires`). A battle already
+  scales its quads and draw to the larger picture (`record` clears `hires`). A registered world's
+  wallpaper (`hires`, or any key in `Scene.worlds`: `hd.backdrop`'s `whole`) is drawn to its own
+  foot, not cut at `fit.ground[2]` with the band above repeated as the cart's are (their rows past
+  112 are black; a world's are floor): only a view past its foot repeats its last band. A battle already
   built keeps its world (`built[st]`). `battleWorldShown()` is the key `Scene.render` drew this
   frame or the last (`Scene.worldFrame` / `Scene.worldKey`, set only for a mod's world), else
   nil. `features.battleWorld`. Tests: `scene_test` (props refused and kept, the meshes, a card at

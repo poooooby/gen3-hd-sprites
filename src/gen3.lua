@@ -109,11 +109,13 @@ function Gen3.wrapFit(Engine, hd)
       if entry and entry.bgImage and entry.enemyPlat and entry.playerPlat then
         local G = love.graphics
         G.setColor(1, 1, 1, 1)
-        -- (a mod's battle world's larger wallpaper, sharp in its place: Scene.wallpaperFor)
+        -- (a mod's battle world's larger wallpaper, sharp in its place: Scene.wallpaperFor; a
+        -- mod's world's drawn whole, its floor reaching its foot)
         local S = Engine.Scene
         local okW, hires = false, nil
         if S and S.wallpaperFor then okW, hires = pcall(S.wallpaperFor, key) end
-        hd.backdrop(entry.bgImage, -((tonumber(bgOx) or 0) % 256), 0, okW and hires or nil)
+        local whole = S and type(S.worlds) == "table" and S.worlds[key] ~= nil
+        hd.backdrop(entry.bgImage, -((tonumber(bgOx) or 0) % 256), 0, okW and hires or nil, whole)
         hd.drawStage(entry.enemyPlat, tonumber(enemyOx) or 0, 0, "enemy")
         -- the player's pad whole (src/pads.lua): the camera may rise past its cut
         local pad = Engine.Pads and Engine.Pads.playerPad(entry, hd.real,

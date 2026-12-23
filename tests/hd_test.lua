@@ -1361,7 +1361,7 @@ end
 -- drawn in its place where the wallpaper would be, its quads and scale taken over to its size;
 -- a record reused after it holds none
 do
-  local function run(hires)
+  local function run(hires, whole)
     local G = fakeGraphics()
     local hd = HD.new(G)
     hd.install()
@@ -1369,7 +1369,7 @@ do
     local base, wall = canvas("ui", 240, 160), canvas("wall", 256, 160)
     G.setCanvas(base)
     hd.beginPass("battle", base)
-    hd.backdrop(wall, -40, 0, hires)
+    hd.backdrop(wall, -40, 0, hires, whole)
     hd.seam("ui")
     hd.endPass()
     G.log = {}
@@ -1381,7 +1381,25 @@ do
     end
     return out, hd, G, base, wall
   end
-  local small = run(nil)
+  -- (a mod's world's wallpaper, whole: its floor reaches its foot, row 160, not cut at the text
+  -- box's line (112) with the band above it repeated, as the cart's are)
+  local cart = run(nil)
+  local small = run(nil, true)
+  local function reach(list)
+    local most, past = 0, false
+    for _, e in ipairs(list) do
+      if e.vp then
+        most = math.max(most, e.vp[2] + e.vp[4])
+        if e.vp[2] >= 104 and e.vp[4] <= 8 then past = true end
+      end
+    end
+    return most, past
+  end
+  local cartFoot, cartBand = reach(cart)
+  local wholeFoot, wholeBand = reach(small)
+  check(cartFoot <= 112 and cartBand, "the cart's wallpaper: cut at the text box's line, its last band repeated ("
+    .. cartFoot .. ")")
+  check(wholeFoot > 112 and not wholeBand, "a mod's world's: drawn whole, to its foot (" .. wholeFoot .. ")")
   local big = canvas("big", 1024, 640)
   local sharp, hd, G, base, wall = run(big)
   local same = #small > 0 and #small == #sharp
