@@ -128,6 +128,9 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
 - [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69): while its 3D voxel overworld is
   on, Field HD pauses so the overworld is drawn its way, and comes back when you turn it off.
   Battles, 3D battles included, and the Pokédex stay sharp.
+- [Papermon](https://github.com/Nexhas28/papermon): the same with its 3D overworld in FireRed,
+  at any of its views, and in Crystal on the maps it draws in 3D. Its world stays on screen
+  through the swirl into a battle, then WoobleView's battle takes over as usual.
 
 ## 📌 Good to Know
 

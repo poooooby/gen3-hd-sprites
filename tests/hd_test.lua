@@ -3158,6 +3158,42 @@ do
   hd.endFrame()
 end
 
+-- the 3D fields the field steps aside for (src/fieldworlds.lua): SuperVoxel69's and Papermon's,
+-- each while the engine's Pipelines.eligible says it draws; in Gen 2 (hd.worldScoped) only while
+-- one draws the frame (hd.worldDrawing), the game's own field Field HD's where it declines
+do
+  local FW = dofile("src/fieldworlds.lua")
+  local defs, level, broken = {}, {}, {}
+  local P = {
+    get = function(id) return defs[id] end,
+    eligible = function(id)
+      if broken[id] then error("boom") end
+      return defs[id] ~= nil and (level[id] or 0) > 0
+    end,
+  }
+  local hd = {}
+  check(FW.aside(P, hd) == nil and FW.aside(nil, hd) == nil and FW.aside(false, hd) == nil,
+    "3D fields: none installed, none switched on")
+  defs["papermon:hd"] = {}
+  check(FW.aside(P, hd) == nil, "...Papermon installed but OFF: the field is ours")
+  level["papermon:hd"] = 2
+  local w = FW.aside(P, hd)
+  check(w and w.id == "papermon:hd" and w.says:find("Papermon"), "...Papermon on (any level): aside")
+  broken["papermon:hd"] = true
+  check(FW.aside(P, hd) == nil, "...its check erroring: the field is ours")
+  broken["papermon:hd"] = nil
+  defs.supervoxel69, level.supervoxel69 = {}, 1
+  check(FW.aside(P, hd).id == "supervoxel69", "...SuperVoxel69's voxels on too: aside (the first listed)")
+  hd.worldScoped = true
+  check(FW.aside(P, hd) == nil, "...Gen 2, no 3D field drawing the frame: the field is ours")
+  hd.worldDrawing = 1
+  check(FW.aside(P, hd) ~= nil, "...Gen 2, one drawing it: aside")
+  hd.worldDrawing = 0
+  level.supervoxel69, level["papermon:hd"] = 0, 0
+  hd.worldScoped = nil
+  check(FW.aside(P, hd) == nil, "...both switched off: the field is ours")
+end
+
 -- a battle whose picture OmniUI leaves to the game (its themedStage export false, Gen 3): WoobleView
 -- draws it under OmniUI's UI (Omni.over), the other screens it draws still stepped aside
 do

@@ -20,6 +20,10 @@
 --                          are already at window resolution: a direct field pass (hd.beginDirect)
 --                          draws a tagged sheet in place at its spec's size about its feet.
 --
+--   World:drawPipeline      another mod's 3D field drawing the frame (src/world/gen2/World.lua):
+--                          counted in hd.worldDrawing, the field stepping aside while it draws
+--                          (src/fieldworlds.lua); where it declines, the game's field is ours.
+--
 --   WideBattle.draw         the WIDE layout's battle (src/ui/gen2/WideBattle.lua, 304x144): the same,
 --                          on a 304x144 canvas (layout "gen2_wide"), composited where its 38x18
 --                          tile panel would stand. Its field (WideBattle.drawField: the ORIGINAL's
@@ -116,6 +120,10 @@ function Gen2.prepare(Engine, hd)
   local okW, World = pcall(require, "src.world.gen2.World")
   local drawPeople = okW and type(World) == "table" and type(World.drawPeople) == "function"
     and World.drawPeople or nil
+  -- (optional: without it the field steps aside for another mod's 3D field whenever it is on,
+  -- not only while it draws: src/fieldworlds.lua)
+  local drawPipeline = okW and type(World) == "table" and type(World.drawPipeline) == "function"
+    and World.drawPipeline or nil
   -- (optional: without them a state over a filled battle is drawn the game's own way, over the
   -- battle drawn again where the panel stood)
   local okG, Game2 = pcall(require, "src.core.Game2")
@@ -466,6 +474,20 @@ function Gen2.prepare(Engine, hd)
         if not ok then error(err, 0) end
       end
       ours[World.drawPeople] = true
+    end
+    -- another mod's 3D field drawing the frame (SuperVoxel69, Papermon's Crystal preview): the
+    -- people it draws through World:drawPeople are its own, and Field HD steps aside while it
+    -- does (main.lua's hd.fieldAside). Where it declines, the game's own field, Field HD's too.
+    if drawPipeline and not ours[drawPipeline] then
+      World.drawPipeline = function(self, ...)
+        hd.worldDrawing = (hd.worldDrawing or 0) + 1
+        local ok, override = pcall(drawPipeline, self, ...)
+        hd.worldDrawing = hd.worldDrawing - 1
+        if not ok then error(override, 0) end
+        return override
+      end
+      ours[World.drawPipeline] = true
+      hd.worldScoped = true
     end
     for _, M in ipairs(screens) do
       local draw = M.drawPanel

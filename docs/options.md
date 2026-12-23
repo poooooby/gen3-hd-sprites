@@ -11,7 +11,7 @@ FireRed, LeafGreen, Ruby, Sapphire and Emerald.
 | Option | Choices | Default | What it does |
 |---|---|---|---|
 | **Battle HD** | On / Off | On | Battle Pokémon at full resolution. |
-| **Field HD** | On / Off | On | Overworld Pokémon at full resolution. Turn it off on a slow device. While SuperVoxel69's 3D overworld is on, Field HD pauses by itself and comes back when it's off. |
+| **Field HD** | On / Off | On | Overworld Pokémon at full resolution. Turn it off on a slow device. While SuperVoxel69's or Papermon's 3D overworld is on, Field HD pauses by itself and comes back when it's off. |
 | **Pokedex & Summary HD** | On / Off | On | Pokédex and summary Pokémon at full resolution. |
 
 ## Fitting the screen

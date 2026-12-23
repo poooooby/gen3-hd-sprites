@@ -118,12 +118,16 @@ OmniUI not running; a battle under OmniUI's UI drawn, its other screens still st
 themed stage or no export stepped aside, a battle not yet claimed drawn under its UI too, the
 frame kept for one frame; the text box's line on the frame's under OmniUI, the scene still filling).
 
-## SuperVoxel69 (`main.lua` `hd.fieldAside`)
+## SuperVoxel69 and Papermon (`src/fieldworlds.lua`, `main.lua` `hd.fieldAside`)
 
 SuperVoxel69 (mod id `supervoxel69`) draws the overworld as a 3D voxel world through the
 engine's render pipelines (a pipeline of that id, `required`: never OFF while the mod is on).
-While it draws (`require("src.render.Pipelines").eligible("supervoxel69")`: registered, its
-level above 0, not broken, its `available` gate yes) Field HD steps aside: `hd.fieldAside()`,
+Papermon (mod id `papermon`, pipeline `papermon:hd`, an `ownsField` one drawing its own actors)
+draws FireRed's field in 3D at each of its levels (3D, Original, HGSS: cameras on one world)
+and, in Crystal, two maps (the player's bedroom, Route 29), declining elsewhere.
+`FieldWorlds.LIST` names both. While one draws (`require("src.render.Pipelines").eligible(id)`:
+registered, its level above 0, not broken, its `available` gate yes) Field HD steps aside:
+`hd.fieldAside()`,
 asked as the field's pass begins (`beginPass` and `beginDirect`, beside OmniUI's `aside`;
 `stats.aside` notes it): its composite would lay flat copies of the tagged sprites over the 3D
 picture. `exports.enabled("field")` still says on: Vivid Worlds keys its own sizing of its 3D
@@ -131,8 +135,14 @@ cards off it (`HdField.scaleOfPath` under `HdField.cards`: Species Sizes while W
 HD is on), and Vivid Worlds: OG bakes its cards at its own size either way. Asked there, not in
 a `core.update` wrap: its quality hotkey and its options switch it as you play, and while it
 builds its world its own wrap holds the frame's update, so no wrap after it runs. Logged when
-it changes. Battles, the 3D battle scene and the dex are unaffected. Tests: `hd_test` (the
-field stepped aside, the battle not, the exports still on; back when its voxels are off).
+it changes. In Gold, Silver and Crystal only while one draws the frame: `src/gen2.lua` wraps
+`World:drawPipeline` (`hd.worldDrawing` counted inside it, `hd.worldScoped` once wrapped), the
+people such a pipeline draws coming through `World:drawPeople` inside it; where it declines the
+game's own field and Field HD come back. Battles, the 3D battle scene and the dex are
+unaffected; Papermon keeps its field under the game's transition into a battle (its
+`ownsField`) and does nothing in the battle itself. Tests: `hd_test` (the field stepped aside,
+the battle not, the exports still on; back when its voxels are off; `FieldWorlds.aside` with a
+fake `Pipelines`: off, on at any level, an erroring check, Gen 2 scoped to the draw).
 
 ## Generations
 

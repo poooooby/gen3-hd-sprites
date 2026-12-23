@@ -380,33 +380,28 @@ return function(mod)
     if ok and v ~= nil then return v end
     return default
   end
-  -- SuperVoxel69 (mod id supervoxel69) draws the overworld as a 3D voxel world: while its voxels
-  -- are on (its render pipeline switched on and running on this device: the engine's
+  -- Another mod's 3D field (SuperVoxel69's voxels, Papermon's field: src/fieldworlds.lua): while
+  -- one is on (its render pipeline switched on and running on this device: the engine's
   -- Pipelines.eligible) Field HD steps aside, its flat full-resolution sprites having no place in
-  -- that world. Asked by the field's pass as it begins (hd.fieldAside, src/hd.lua): its quality
-  -- hotkey and its options switch it as you play, and while it builds its world it holds the
+  -- that world. Asked by the field's pass as it begins (hd.fieldAside, src/hd.lua): their hotkeys
+  -- and options switch them as you play, and while SuperVoxel69 builds its world it holds the
   -- frame's update, so no update hook would see it.
-  local VOXELS = "supervoxel69"
+  local FieldWorlds = loadSibling(mod, "src/fieldworlds.lua", true)
   local Pipelines
-  local function voxelsOn()
+  local asideFor = nil
+  function hd.fieldAside()
+    if not (type(FieldWorlds) == "table" and FieldWorlds.aside) then return false end
     if Pipelines == nil then
       local okP, P = pcall(require, "src.render.Pipelines")
       Pipelines = okP and type(P) == "table" and type(P.eligible) == "function" and type(P.get) == "function"
         and P or false
     end
-    if not (Pipelines and Pipelines.get(VOXELS)) then return false end
-    local ok, on = pcall(Pipelines.eligible, VOXELS)
-    return ok and on == true
-  end
-  local voxelsAside = false
-  function hd.fieldAside()
-    local aside = voxelsOn()
-    if aside ~= voxelsAside then
-      voxelsAside = aside
-      mod.log:info("Field HD %s: SuperVoxel69's voxels are %s", aside and "steps aside" or "is back",
-        aside and "on" or "off")
+    local w = FieldWorlds.aside(Pipelines, hd)
+    if w ~= asideFor then
+      asideFor = w
+      if w then mod.log:info("Field HD steps aside: %s", w.says) else mod.log:info("Field HD is back") end
     end
-    return aside
+    return w ~= nil
   end
   local function applyOptions()
     hd.enabled.battle = option("battle_hd", true) ~= false
