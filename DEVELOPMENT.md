@@ -70,6 +70,24 @@ under the screen showed there (a white line beside Gen 2's panel with Battle Fit
 `scissorOver` goes out to whole units, and one more on a fractional DPI. A sprite's own clip
 (Gen 1's UI sprites) stays a plain scissor.
 
+## Papermon's Battle Scenes (`src/pmbattles.lua`)
+
+Papermon's add-on `papermon_battles` (Papermon 1.11.0+) draws FireRed and LeafGreen single
+battles in its own 3D scene, HP boxes included. WoobleView steps aside from a battle it takes,
+through the same `hd.aside` / `hd.asideTick` / `hd.asidePeek` as OmniUI's (below): `Pmb.join(hd)`
+chains onto OmniUI's, a pass either claims is declined, and each is asked every time so each keeps
+its own frame count.
+
+- **Which battles:** the add-on's own answer. It takes a battle by hiding the game's names and HP
+  bars, wrapping `battle.status_hud_visible` at priority 1000 so that it answers last, and leaves
+  one whose bars another mod already hid. WoobleView wraps the same hook at 999 (just under it)
+  and 1001 (just over it), handing every answer on unchanged: shown under it and hidden over it,
+  with `mod:find("papermon_battles")` running, is a battle it took.
+- **Held a frame:** the host asks the hook as it draws the battle (`Ui.statusHUDVisible`), after
+  that frame's battle pass began, so an answer covers that frame and the next. A battle it stops
+  taking (its option off, the battle over) is WoobleView's again a frame later.
+- **Sprite mods told too:** `enabled("battle")` is false meanwhile, as under OmniUI.
+
 ## Other UI mods: OmniUI (`src/omni.lua`)
 
 On a screen OmniUI (mod id `omni_ui`) draws, WoobleView steps aside: `hd.beginPass` and

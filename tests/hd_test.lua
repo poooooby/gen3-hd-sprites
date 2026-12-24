@@ -3203,6 +3203,80 @@ do
   package.loaded["mods.omni_ui.core.ModernOverlay"] = loaded
 end
 
+-- Papermon's Battle Scenes add-on takes a battle (src/pmbattles.lua): WoobleView steps aside
+-- from it from the next frame while the add-on keeps taking it; the battles it leaves are
+-- WoobleView's, and so is a battle another mod hid the names and HP bars of
+do
+  local G = fakeGraphics()
+  local hd = HD.new(G)
+  hd.install()
+  local base = canvas("ui", 240, 160)
+  -- the engine's hook chain (src/mods/Hooks.lua): the highest priority outermost
+  local chain, hooks = {}, {}
+  function hooks:wrap(name, fn, priority)
+    chain[#chain + 1] = { fn = fn, p = priority or 0 }
+    table.sort(chain, function(a, b) return a.p > b.p end)
+  end
+  local function ask(st)
+    local function at(i, s)
+      local e = chain[i]
+      if not e then return true end
+      return e.fn(function(s2) return at(i + 1, s2) end, s)
+    end
+    return at(1, st)
+  end
+  local installed = true
+  local fakeMod = { hooks = hooks, find = function() return installed and {} or nil end }
+  local Pmb = dofile("src/pmbattles.lua")(fakeMod)
+  Pmb.join(hd)
+  -- the add-on (its main.lua): last, it takes a battle unless another mod hid its bars already
+  local takes, otherHides = true, false
+  hooks:wrap("battle.status_hud_visible", function(nextHud, st)
+    local v = nextHud(st)
+    if v == false or not takes then return v end
+    return false
+  end, 1000)
+  hooks:wrap("battle.status_hud_visible", function(nextHud, st)
+    if otherHides then return false end
+    return nextHud(st)
+  end, 0)
+  G.setCanvas(base)
+  check(hd.beginPass("battle", base) == true, "a battle the add-on has not answered for yet is WoobleView's")
+  hd.endPass()
+  check(ask() == false, "...the add-on takes it: its answer handed on unchanged (the bars hidden)")
+  hd.endFrame()
+  check(hd.beginPass("battle", base) == false and hd.stats.aside == "battle",
+    "the next frame WoobleView steps aside from it")
+  check(ask() == false, "...")
+  hd.endFrame()
+  check(hd.beginPass("battle", base) == false, "...frame after frame while the add-on takes it")
+  check(hd.beginPass("field", base) == true, "the field stays WoobleView's")
+  hd.endPass()
+  local mod = {}
+  assert(loadfile("src/api.lua"))()(mod, hd, { active = true })
+  check(mod.exports.enabled("battle") == false and mod.exports.isActive() == true,
+    "...and the exports say the battle is off meanwhile (a sprite mod hands over its plain sprites)")
+  takes = false
+  check(ask() == true, "a battle the add-on leaves: the bars shown, as the game has them")
+  hd.endFrame()
+  check(hd.beginPass("battle", base) == true, "...and it is WoobleView's again a frame later")
+  hd.endPass()
+  check(mod.exports.enabled("battle") == true, "...the exports say so too")
+  hd.endFrame()
+  takes, otherHides = true, true
+  check(ask() == false, "another mod hides the bars: the add-on leaves that battle to it")
+  hd.endFrame()
+  check(hd.beginPass("battle", base) == true, "...and WoobleView does not step aside for the add-on there")
+  hd.endPass()
+  hd.endFrame()
+  otherHides, installed = false, false
+  ask()
+  hd.endFrame()
+  check(hd.beginPass("battle", base) == true, "a mod at the add-on's priority that is not the add-on: nothing steps aside")
+  hd.endPass()
+  hd.endFrame()
+end
+
 -- SuperVoxel69's voxels on (main.lua's hd.fieldAside): the field's pass steps aside, nothing
 -- else does; the exports still say the field is on (Vivid Worlds sizes its Pokemon's 3D cards
 -- itself while they do); its voxels off, the field is back

@@ -136,7 +136,9 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
   Gen 3 battles take place in its voxel world.
 - [Papermon](https://github.com/Nexhas28/papermon): the same with its 3D overworld in FireRed,
   at any of its views, and in Crystal on the maps it draws in 3D. Its world stays on screen
-  through the swirl into a battle, then WoobleView's battle takes over as usual.
+  through the swirl into a battle, then WoobleView's battle takes over as usual. With Papermon's
+  **Battle Scenes** add-on on, the FireRed and LeafGreen battles it sets in its 3D world are its
+  own: WoobleView steps aside for them and takes the ones it leaves, such as double battles.
 
 ## 📌 Good to Know
 

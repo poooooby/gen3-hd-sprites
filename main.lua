@@ -83,6 +83,13 @@ return function(mod)
       hd.over = Omni.over
     end
   end
+  -- the battles Papermon's Battle Scenes add-on sets in 3D, where WoobleView steps aside too
+  -- (src/pmbattles.lua; optional)
+  do
+    local pmbOf = loadSibling(mod, "src/pmbattles.lua", true)
+    local okP, Pmb = pcall(function() return type(pmbOf) == "function" and pmbOf(mod) or nil end)
+    if okP and type(Pmb) == "table" then Pmb.join(hd) end
+  end
 
   -- optional: Battle Scene (Gen 3's battles over the overworld in 2.5D, src/scene/)
   local SceneInit = loadSibling(mod, "src/scene/init.lua")
