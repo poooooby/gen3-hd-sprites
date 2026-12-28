@@ -6,9 +6,9 @@ With **Battle Scene** set to **Overworld**, your battles take place in the world
 its 3D land, buildings and trees, instead of on the game's flat backdrop. This works in FireRed,
 LeafGreen, Ruby, Sapphire and Emerald. Set it to **Modded** to battle in
 [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69)'s voxel world while it's on (see
-[In SuperVoxel69's world](#in-supervoxel69s-world-)). Battles that Papermon's Battle Scenes add-on
-sets in its own world are left to it (see
-[With Papermon's Battle Scenes](#with-papermons-battle-scenes-)).
+[In SuperVoxel69's world](#in-supervoxel69s-world-)). With Papermon's 3D overworld on, battles take
+place in Papermon's world, or in its Battle Scenes add-on's own scenes (see
+[With Papermon](#with-papermon-)).
 
 ## Getting started
 
@@ -175,13 +175,26 @@ and text box. A few things differ there:
   haze, blur or a battle's own weather and terrain.
 
 Before its world has finished loading, or whenever its voxels are off, **Modded** battles use
-WoobleView's own 3D world. With Papermon on, **Modded** battles are set in WoobleView's world too.
+WoobleView's own 3D world.
 
-## With Papermon's Battle Scenes 📜
+## With Papermon 📜
 
-Papermon's **Battle Scenes** add-on sets FireRed and LeafGreen battles in Papermon's own 3D world,
-with its own HP boxes. A battle it takes is all its own: WoobleView steps aside, with no 3D
-battle, Fill Screen or Battle Text Box of its own, so the two never draw over each other. The
-battles it leaves to the game, such as double battles and the Safari Zone, look as WoobleView's
-options set them, and turning its **Battle Scenes** option off gives every battle back to
-WoobleView.
+While [Papermon](https://github.com/Nexhas28/papermon)'s 3D overworld is on in FireRed or
+LeafGreen, WoobleView never sets a battle in its own world, so the battle always matches the
+overworld you just left.
+
+- **Papermon's Battle Scenes:** its add-on sets battles in 3D scenes of its own, with its own HP
+  boxes. A battle it takes is all its own, from start to finish: WoobleView steps aside, with no
+  3D battle, Fill Screen or Battle Text Box of its own, so the two never draw over each other.
+- **In Papermon's world:** with the add-on's **Battle Scenes** option off, and for the battles it
+  leaves such as double battles and the Safari Zone, **Battle Scene** on **Overworld** or
+  **Modded** sets the battle in Papermon's own 3D world, at a spot near where you stand. The
+  camera sweeps down from Papermon's overworld view, and from there it works as in WoobleView's
+  world: the Pokémon at their real sizes with a soft shadow under each, WoobleView's HP boxes and
+  text box, and the **Battle Camera**. There it tilts from low over the ground to high above, and
+  turns only a little either way, since Papermon's world is built to be seen from the south.
+  Nothing of its world stands in front of a Pokémon, and a battle's own weather and terrain
+  aren't drawn in it. This needs a Papermon version that shares its world for battles.
+- **Otherwise:** with Papermon's Original or HGSS view, or a Papermon that doesn't share its
+  world, battles use the game's own backdrop, with Battle Fit and full-resolution Pokémon as
+  usual.

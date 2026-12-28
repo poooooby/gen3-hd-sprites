@@ -3261,8 +3261,9 @@ do
 end
 
 -- Papermon's Battle Scenes add-on takes a battle (src/pmbattles.lua): WoobleView steps aside
--- from it from the next frame while the add-on keeps taking it; the battles it leaves are
--- WoobleView's, and so is a battle another mod hid the names and HP bars of
+-- from it from the next frame to the battle's end, even through frames the add-on lets the game
+-- draw (Oak's advice); the battles it leaves are WoobleView's, and so is a battle another mod hid
+-- the names and HP bars of
 do
   local G = fakeGraphics()
   local hd = HD.new(G)
@@ -3314,18 +3315,30 @@ do
   check(mod.exports.enabled("battle") == false and mod.exports.isActive() == true,
     "...and the exports say the battle is off meanwhile (a sprite mod hands over its plain sprites)")
   takes = false
-  check(ask() == true, "a battle the add-on leaves: the bars shown, as the game has them")
+  check(ask() == true, "a frame of its battle the add-on lets the game draw: the bars shown, as the game has them")
   hd.endFrame()
-  check(hd.beginPass("battle", base) == true, "...and it is WoobleView's again a frame later")
+  check(hd.beginPass("battle", base) == false, "...and WoobleView stays aside: the battle is the add-on's to its end")
+  check(ask() == true, "...")
+  hd.endFrame()
+  check(hd.beginPass("battle", base) == false, "...frame after frame")
+  -- the battle ends: frames without an ask (the overworld)
+  for _ = 1, Pmb.GAP + 1 do hd.endFrame() end
+  check(hd.beginPass("battle", base) == true, "the next battle is WoobleView's until the add-on takes it")
+  hd.endPass()
+  check(ask() == true, "...a battle the add-on leaves (a double battle): the bars shown")
+  hd.endFrame()
+  check(hd.beginPass("battle", base) == true, "...and it stays WoobleView's")
   hd.endPass()
   check(mod.exports.enabled("battle") == true, "...the exports say so too")
   hd.endFrame()
+  for _ = 1, Pmb.GAP + 1 do hd.endFrame() end
   takes, otherHides = true, true
   check(ask() == false, "another mod hides the bars: the add-on leaves that battle to it")
   hd.endFrame()
   check(hd.beginPass("battle", base) == true, "...and WoobleView does not step aside for the add-on there")
   hd.endPass()
   hd.endFrame()
+  for _ = 1, Pmb.GAP + 1 do hd.endFrame() end
   otherHides, installed = false, false
   ask()
   hd.endFrame()
@@ -3662,6 +3675,113 @@ do
     "... another version, a part missing: our world")
   V = fake(1)
   check(Sv.parts() == nil, "... Red or Gold: not Gen 3, ours")
+  love = love0
+end
+
+-- Battle Scene with Papermon's field on (src/scene/papermon.lua): a battle drawn by Papermon's
+-- battle views (its exports.battle, taking our camera) against a stand-in: only while its views
+-- are there and Battle Scene is on; the sweep from its field's view to our pose at rest, then the
+-- Battle Camera within its limits
+do
+  local love0 = love
+  local function nop() end
+  local blits = {}
+  local IMAGE = { getDimensions = function() return 1280, 720 end }
+  local function canvas(w, h)
+    return { getWidth = function() return w end, getHeight = function() return h end,
+      getDimensions = function() return w, h end, release = nop }
+  end
+  love = { timer = { getTime = function() return 0 end },
+    graphics = { push = nop, pop = nop, setCanvas = nop, origin = nop, setShader = nop, setScissor = nop,
+      clear = nop, setColor = nop, setBlendMode = nop, newCanvas = canvas,
+      getDimensions = function() return 1280, 720 end,
+      draw = function(img, ...) blits[#blits + 1] = { img, ... } end } }
+  local Camera = dofile("src/scene/camera.lua")
+  local host = { stats = {} }
+  local api
+  local FEET = { player = { 72, 114 }, enemy = { 176, 70 } }
+  local Pm = dofile("src/scene/papermon.lua")({ Camera = Camera, hd = host, feet = FEET,
+    api = function() return api end })
+  local stage = { tx = 11, tz = 17, tier = 3, feet = { player = { 10.5, 19 }, enemy = { 12, 16 } } }
+  local ours = { ox = 10, oz = 20, stage = stage, stageOnly = true,
+    from = Camera.pose(10.5, 20.5, Camera.FIELD_PITCH, Camera.FIELD_DIST),
+    to = Camera.pose(11, 17.5, nil, nil, 0.5), progress = 1, frames = 0 }
+  Pm.enabled = true
+  check(Pm.api() == nil and Pm.forBattle(ours) == nil and Pm.look() == nil, "Papermon's views not lent: no scene in its world")
+  local views = {}
+  api = { api = 1, draw = function(...) views[#views + 1] = { ... } return IMAGE end }
+  -- (each side's feet 3 px right and 2 up of the sprites' in its view: the nudge takes them back)
+  -- (the canvas centred across a 1280 x 720 screen at 4.5x: the picture reaches 8 px past its
+  -- top and bottom, 176 rows)
+  local k, BX = 4.5, 100
+  local wc, hc = 176 * 1280 / 720, 176
+  function api.project(x, y)
+    for side, p in pairs(stage.feet) do
+      if math.abs(x - (p[1] - 0.5)) < 1e-9 and math.abs(y - (p[2] - 0.78)) < 1e-9 then
+        return 0.5 + (FEET[side][1] + 3 - 120) / wc, 0.5 + (FEET[side][2] - 2 - 80) / hc, 0.1
+      end
+    end
+  end
+  check(Pm.api() == nil, "... views that take no camera of ours (no tilt): none")
+  api.tilt = true
+  Pm.enabled = false
+  check(Pm.api() == api and Pm.forBattle(ours) == nil, "... lent, Battle Scene Classic: none")
+  Pm.enabled = true
+  check(Pm.forBattle({ world = {}, stage = stage }) == nil, "... a mod's battle world: as the mod gave it")
+  check(Pm.forBattle({ ox = 1, oz = 1 }) == nil, "... no stage: none")
+  local s = Pm.forBattle(ours)
+  check(s and s.papermon == true and s.depthTex == false and s.to == ours.to and s.pmStage == stage,
+    "... drawn in its world: our stage and poses, no depth")
+  check(Pm.forBattle(ours) == s and Pm.drawing(ours), "... one a battle")
+  s.progress = 0
+  check(ours.progress == 0 and rawget(s, "progress") == nil, "... its entrance stepped as ours")
+  local item = { scene = s, rec = { tx = 0, ty = 0, x = 0, y = 0, tsx = 1, tsy = 1 } }
+  local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-9 end
+  local out = Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
+  local ours35 = 2 * math.atan(88 / Camera.F)
+  local v = views[1]
+  check(v and near(v[1], 10.5) and near(v[2], 16.22) and near(v[3], 176 * Camera.STAGE_DIST / Camera.F)
+    and near(v[4], Camera.STAGE_PITCH) and near(v[5], ours35) and v[6] == nil,
+    "... the place it lands on asked for first, as the battle begins (Papermon streams it in)")
+  v = views[2]
+  check(out and v and near(v[1], 10) and near(v[2], 19.95) and near(v[3], 11) and near(v[4], math.rad(48.68))
+    and near(v[5], 2 * math.atan(math.tan(math.rad(16.18) / 2) * 1.1)) and v[6] == nil,
+    "... the entrance starts on its field's view: over the player, ten tiles on the screen, its pitch and lens")
+  s.progress = 1
+  out = Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
+  v = views[3]
+  check(v and near(v[1], 10.5) and near(v[2], 16.22) and near(v[3], 176 * Camera.STAGE_DIST / Camera.F)
+    and near(v[4], Camera.STAGE_PITCH) and near(v[5], ours35) and v[6] == nil,
+    "... and lands on our pose at rest: the stage's target, our pitch and lens")
+  local b = blits[#blits]
+  check(host.stats.papermonNudge == "-3.0, 2.0" and b and math.abs(b[2] - ((120 - 3) * k + BX)) < 1e-6
+    and math.abs(b[3] - (80 + 2) * k) < 1e-6, "... its ground under the feet moved onto the sprites' (" ..
+    tostring(host.stats.papermonNudge) .. ")")
+  Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 360 })
+  Pm.render(item, BX, 0, k, k, { 0, 360, 1280, 360 })
+  check(#views == 3 and #blits == 6, "... at rest drawn once: each box laid from that picture")
+  -- the Battle Camera moved: its pose, turned only by views that turn, within its limits
+  local L = Pm.look()
+  check(L and L.yawMax == 0 and near(L.pitchMin, math.rad(14)) and near(L.pitchMax, math.rad(55)) and L.zoomMax == 1.3,
+    "... the Battle Camera there: no turn from views that only tilt; 14 to 55 degrees down")
+  ours.look = { on = true, pose = Camera.pose(11, 17.5, math.rad(40), 20, 0.5, math.rad(10)), feet = {} }
+  Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
+  v = views[4]
+  check(v and near(v[3], 176 * 20 / Camera.F) and near(v[4], math.rad(40)) and v[6] == nil,
+    "... moved: drawn through its pose, unturned")
+  api.turn = true
+  check(near(Pm.look().yawMax, math.rad(20)), "... views that turn: 20 degrees either way")
+  ours.look.pose.yaw = math.rad(12)
+  Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
+  check(views[5] and near(views[5][6], math.rad(12)), "... and the turn passed on")
+  ours.look = nil
+  api.draw = function() error("boom") end
+  s.progress = 0.5
+  out = Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
+  check(out == nil and host.stats.papermonError ~= nil, "... a failing view: nothing (the wallpaper)")
+  api = { api = 2, tilt = true, draw = api.draw, project = api.project }
+  check(Pm.forBattle(ours) == nil and not Pm.drawing(ours) and Pm.render(item, BX, 0, k, k, { 0, 0, 1, 1 }) == nil,
+    "... another version of its views: none")
   love = love0
 end
 

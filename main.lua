@@ -327,6 +327,43 @@ return function(mod)
       end
     end
   end
+  -- Battle Scene with Papermon's field on (src/scene/papermon.lua): battles in its world through
+  -- its battle views (Papermon's exports.battle), its scenes (`papermon`) drawn by them; never in
+  -- ours (src/gen3.lua's sceneFor)
+  do
+    local pmOf = loadSibling(mod, "src/scene/papermon.lua", true)
+    if type(pmOf) == "function" and Engine.Scene and sceneDeps.Camera then
+      local okP, Pm = pcall(pmOf, { Camera = sceneDeps.Camera, hd = hd, feet = Engine.Scene.FEET,
+        api = function()
+          if not Engine.papermonField() then return nil end
+          -- (its 3D view only: Original and HGSS look through other lenses)
+          local P = Engine.pipelines and Engine.pipelines()
+          local okL, level = pcall(function() return P and P.level("papermon:hd") end)
+          if not (okL and level == 1) then return nil end
+          local okF, found = pcall(function() return mod:find("papermon") end)
+          local ex = okF and type(found) == "table" and found.exports
+          return type(ex) == "table" and ex.battle or nil
+        end })
+      if okP and type(Pm) == "table" then
+        Engine.Pm = Pm
+        hd.papermon = Pm
+        local sceneRender, sceneOverlay = hd.sceneRenderer, hd.sceneOverlay
+        hd.sceneRenderer = function(item, ...)
+          local s = type(item) == "table" and item.scene
+          if type(s) == "table" and s.papermon then return Pm.render(item, ...) end
+          if sceneRender then return sceneRender(item, ...) end
+          return nil
+        end
+        hd.sceneOverlay = function(item, ...)
+          local s = type(item) == "table" and item.scene
+          if type(s) == "table" and s.papermon then return end
+          if sceneOverlay then return sceneOverlay(item, ...) end
+        end
+      elseif not okP then
+        mod.log:warn("src/scene/papermon.lua: %s", tostring(Pm))
+      end
+    end
+  end
   -- the relief, built once a game in the background and cached (src/scene/relief_run.lua): the
   -- solver (src/scene/relief_solve.lua and parts), the terraces (relief_terraces.lua, optional:
   -- without it only a cached relief is served) and the last passes (relief_post.lua)
@@ -436,6 +473,12 @@ return function(mod)
     end
     return Pipelines
   end
+  Engine.pipelines = pipelines
+  -- (Papermon's field the one that is on, any of its views: our own world is never a battle's)
+  function Engine.papermonField()
+    local w = Engine.fieldWorld and Engine.fieldWorld()
+    return type(w) == "table" and w.id == "papermon:hd"
+  end
   -- (the 3D field that is on, its FieldWorlds.LIST entry, or nil: Battle Scene MODDED draws in
   -- SuperVoxel69's)
   function Engine.fieldWorld()
@@ -479,6 +522,7 @@ return function(mod)
     -- (Battle Scene: OVERWORLD our world; MODDED SuperVoxel69's while its voxels are on, else ours)
     local sceneMode = option("battle_scene", "classic")
     if Engine.Sv then Engine.Sv.enabled = sceneMode == "modded" end
+    if Engine.Pm then Engine.Pm.enabled = sceneMode == "overworld" or sceneMode == "modded" end
     if Engine.Scene then
       Engine.Scene.enabled = sceneMode == "overworld" or sceneMode == "modded"
       Engine.Scene.cacheModels = option("scene_cache", true) ~= false

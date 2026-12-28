@@ -51,3 +51,4 @@ tests/drivers/dynamax_battle.lua
 tests/drivers/bar_screens.lua
 tests/drivers/tree_tiles.lua
 tests/drivers/modded_battle.lua
+tests/drivers/papermon_battle.lua

@@ -73,6 +73,19 @@ function Gen3.wrapFit(Engine, hd)
   local function sceneFor(key, entry)
     local Scene = Engine.Scene
     if not (Scene and Scene.enabled and okBM and type(BattleMod) == "table") then return nil end
+    -- (Papermon's field on: the battle in its world while its views are lent, src/scene/papermon.lua,
+    -- else on the wallpaper - never in ours. Only the stage is built: Scene.forBattle's stageOnly.
+    -- A mod's battle world, Scene.setWorld, is as the mod gave it)
+    local Pm = Engine.Pm
+    local papermon = Engine.papermonField and Engine.papermonField()
+    if papermon then
+      local world = key ~= nil and type(Scene.worlds) == "table" and Scene.worlds[key] ~= nil
+      if world then return Scene.forBattle(BattleMod._st, key, entry and entry.bgImage) end
+      if not (Pm and Pm.active()) then return nil end
+      local s = Scene.forBattle(BattleMod._st, key, entry and entry.bgImage, true)
+      local okP, pms = pcall(Pm.forBattle, s)
+      return okP and pms or nil
+    end
     local s = Scene.forBattle(BattleMod._st, key, entry and entry.bgImage)
     -- (Battle Scene: MODDED, SuperVoxel69's voxels on: the same scene drawn in its world,
     -- src/scene/sv69.lua; nil and ours as usual)
@@ -81,6 +94,8 @@ function Gen3.wrapFit(Engine, hd)
       local okS, svs = pcall(Sv.forBattle, s)
       if okS and svs then return svs end
     end
+    -- (a scene built stage-only, for Papermon's world, while its field was on: no world of ours)
+    if s and s.stageOnly then return nil end
     return s
   end
 
@@ -300,8 +315,14 @@ function Gen3.wrapFit(Engine, hd)
       local st = Battle._st
       local s = type(st) == "table" and Scene.current(st)
       if not (s and s.to) then return end
-      -- (drawn in SuperVoxel69's world: built to be seen from the south, no turn)
+      -- (drawn in SuperVoxel69's world: built to be seen from the south, no turn; in Papermon's,
+      -- only when its views tilt, and then within what they can show)
       if Engine.Sv and Engine.Sv.drawing(s) then return end
+      local limits
+      if Engine.Pm and Engine.Pm.drawing(s) then
+        limits = Engine.Pm.look()
+        if not limits then return end
+      end
       local F = Scene.FEET
       local double = st.double == true
       -- (the sides' singles feet: in a double battle only the middle between them)
@@ -347,7 +368,7 @@ function Gen3.wrapFit(Engine, hd)
       local pair = hd.pair
       local tagged = type(pair) == "table" and (pair.enemy ~= nil or pair.player ~= nil)
       local now = love.timer and love.timer.getTime() or 0
-      local L = Orbit.step(s, now, tagged and s.progress >= 1)
+      local L = Orbit.step(s, now, tagged and s.progress >= 1, limits)
       if L.on then Engine.lookNow = L end
     end
     -- (a point x, y of the battler at anchor `key`, where the turned view puts it)
