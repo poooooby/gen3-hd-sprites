@@ -84,8 +84,11 @@ its own frame count.
   and 1001 (just over it), handing every answer on unchanged: shown under it and hidden over it,
   with `mod:find("papermon_battles")` running, is a battle it took.
 - **Held a frame:** the host asks the hook as it draws the battle (`Ui.statusHUDVisible`), after
-  that frame's battle pass began, so an answer covers that frame and the next. A battle it stops
-  taking (its option off, the battle over) is WoobleView's again a frame later.
+  that frame's battle pass began, so an answer covers that frame and the next.
+- **Held to the battle's end:** a battle it took stays its own through the frames it lets the
+  game draw (Oak's advice dims the screen and the add-on shows the game's own picture then), so
+  no frame of it is set in another world. The host asks every frame of a battle and never
+  between battles: asks more than `Pmb.GAP` (3) frames apart begin a new battle.
 - **Sprite mods told too:** `enabled("battle")` is false meanwhile, as under OmniUI.
 
 ## Other UI mods: OmniUI (`src/omni.lua`)
@@ -165,8 +168,8 @@ fake `Pipelines`: off, on at any level, an erroring check, Gen 2 scoped to the d
 ### Battle Scene: MODDED (`src/scene/sv69.lua`)
 
 `battle_scene` = `modded`: Gen 3 battles in SuperVoxel69's world while its voxels are on
-(`Engine.fieldWorld()`, `FieldWorlds.on`, says `supervoxel69`), our own world otherwise (Papermon:
-no exports, private modules and a fixed camera, so ours). `Engine.Scene.enabled` is on for both
+(`Engine.fieldWorld()`, `FieldWorlds.on`, says `supervoxel69`), our own world otherwise (never
+with Papermon's field on: `src/scene/papermon.lua`, below). `Engine.Scene.enabled` is on for both
 OVERWORLD and MODDED; `Engine.Sv.enabled` for MODDED alone. Our scene is still built (spot,
 camera, entrance, sizes, shadows: `Scene.forBattle`); `sceneFor` in `src/gen3.lua` hands back
 `Sv.forBattle(s)` instead, a wrap reading and writing through to ours (`__index`/`__newindex`:
@@ -192,6 +195,54 @@ OVERWORLD chosen, not ready, a mod's world, the wrap, the camera and its focus, 
 back, a failing draw, a missing part, not Gen 3); `sv69.lua` is on `scene_test`'s cache-guard
 FRESH list (it builds nothing). Driver: `tests/drivers/modded_battle.lua` (SuperVoxel69 installed,
 MODDED then OVERWORLD then CLASSIC in one battle).
+
+### Battle Scene with Papermon's field (`src/scene/papermon.lua`)
+
+While Papermon's field is the one that is on (`Engine.papermonField()`: `Engine.fieldWorld()` says
+`papermon:hd`, any view), our own world is never a battle's. `sceneFor` in `src/gen3.lua`: a
+battle the add-on takes never gets there (`src/pmbattles.lua`, above); a mod's battle world
+(`Scene.worlds[key]`) is built as the mod gave it; otherwise, while `Pm.active()` (Battle Scene
+OVERWORLD or MODDED: `Pm.enabled`; and `Pm.api()`), `Scene.forBattle(st, key, wallpaper, true)`
+builds the scene **stage-only** (`build`'s `stageOnly`: it stops after `Stage.search`, no light,
+vertices or meshes, `s.stageOnly`, `s.meshes` nil so `Scene.render` draws nothing) and
+`Pm.forBattle(s)` wraps it (`papermon`, `depthTex = false`, reading and writing through to ours as
+`Sv.forBattle` does); else nil, the wallpaper. A stage-only scene met with Papermon's field off
+again (F7 mid-battle) is nil too.
+
+`Pm.api()`: `mod:find("papermon").exports.battle` while `Pipelines.level("papermon:hd") == 1` (its
+3D view), `api == 1` and `tilt == true` (Papermon's `docs/Battle Views.md`, our PR's export):
+`draw(x, y, tall, pitch, fov, yaw)` draws its field without people around a cell's feet (cells as
+the host's, `Player.px / 16`; feet at `(x + 0.5, y + 0.78)`), `tall` tiles high at the centre,
+through that pitch and lens, turned by yaw (only with `turn == true`), into its own canvas at the
+field's size; `project(x, y, lift)` gives a cell's feet in the last view as fractions of the
+picture. No export, another api, or Original / HGSS: nil.
+
+`Pm.render` (main.lua's `hd.sceneRenderer` on `s.papermon`; no overlay) draws through our camera:
+
+- **The picture** covers the whole screen in canvas pixels wherever the battle lays the canvas,
+  `Pm.SLACK` (8) over: `hc` = the rows from the canvas's centre to the screen's farther edge,
+  each way, `wc = hc * aspect`. Copied into our own canvas (its canvas is the field's too) and
+  laid centred on the canvas's centre; drawn again only when the camera moves (at rest, never).
+- **The sweep** (`cameraFor`, no Battle Camera): from Papermon's own field view (`Pm.FIELD_*`:
+  48.68 degrees, its 16.18 degree lens over the screen's height, ten tiles on the screen, over the
+  player's feet) to our pose at rest (`s.to`: the stage's target, our pitch, our lens over `hc`,
+  `tall = hc * dist / F`), each eased by `progress`; the tiles' height eased geometrically.
+- **The Battle Camera** (`L.on`): its pose through our lens; `Pm.look()` hands `Orbit.step` its
+  limits there (`{ yawMax, pitchMin, pitchMax, zoomMax }`: 14 to 55 degrees, 20 degrees of turn
+  with `turn`, else none, zoom out to 1.3; the floor never lets the screen's top rise more than
+  `Pm.ABOVE` over the horizon).
+- **The nudge** moves the picture so its ground under each side's stage feet (`project`) meets
+  the sprites' (`Scene.FEET`, or the look's feet), within `SLACK`: measured on the view at rest,
+  which is asked for on the battle's first frame (so Papermon streams that place in early), and
+  eased in by the sweep; while the Battle Camera is moved, on its view. Route 1 measures 0.0, 0.0.
+
+A missing, failing or empty view returns nil (the wallpaper; `stats.papermonError`). Stats:
+`papermonDrawn`, `papermonFeet`, `papermonNudge`. Tests: `hd_test` (a stand-in: no views, no tilt,
+Classic, a mod's world, no stage, the wrap, the rest view asked first, the sweep's ends, the
+nudge, once at rest, the look's limits and turn, a failing view, another api); `scene_test`
+(`papermon.lua` on the cache-guard FRESH list). Driver: `tests/drivers/papermon_battle.lua`
+(Papermon with the export, `PM_CASE` off / on / hgss / noexport / ours). The export itself lives
+in Papermon (branch `woobleview-battle-export` on the fork, not yet a PR).
 
 ## Generations
 

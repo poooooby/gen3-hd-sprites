@@ -10,14 +10,22 @@
 -- a battle whose bars another mod already hid. WoobleView wraps the same hook just under it
 -- (UNDER) and just over it (OVER), handing every answer on unchanged: shown under it and hidden
 -- over it is a battle it took. The host asks as it draws the battle, after that frame's battle
--- pass has begun, so an answer holds for the next frame too; a battle it stops taking (or that
--- ends) is WoobleView's again a frame later.
+-- pass has begun, so an answer holds for the next frame too.
+--
+-- A battle it took stays its own to the end, even through the frames it lets the game draw
+-- (Oak's advice in the first battle dims the screen, and the add-on shows the game's own picture
+-- then): WoobleView drawing those frames would set the battle in another world for a moment. The
+-- host asks every frame of a battle and never between battles, so asks a few frames apart begin
+-- a new battle, which is WoobleView's again unless the add-on takes that one.
 
 return function(mod)
   local Pmb = { ID = "papermon_battles", UNDER = 999, OVER = 1001 }
   local frame, takenAt = 1, -10
   -- (this ask's answer under the add-on; nil outside an ask)
   local under
+  -- (the last ask's frame, and whether this battle was taken: kept until a gap in the asks)
+  local askedAt, held = -10, false
+  Pmb.GAP = 3
 
   local function installed()
     local ok, found = pcall(function() return mod:find(Pmb.ID) end)
@@ -33,13 +41,17 @@ return function(mod)
     mod.hooks:wrap("battle.status_hud_visible", function(nextHud, st)
       under = nil
       local v = nextHud(st)
-      if v == false and under ~= false and installed() then takenAt = frame end
+      if frame - askedAt > Pmb.GAP then held = false end
+      askedAt = frame
+      if v == false and under ~= false and installed() then held = true end
+      if held then takenAt = frame end
       under = nil
       return v
     end, Pmb.OVER)
   end
 
-  --- Does the add-on draw this pass this frame (a battle it took this frame or the last)?
+  --- Does the add-on draw this pass this frame (a battle it took, asked about this frame or the
+  --- last)?
   function Pmb.aside(pass)
     return pass == "battle" and takenAt >= frame - 1
   end

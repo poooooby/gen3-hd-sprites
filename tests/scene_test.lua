@@ -2403,7 +2403,7 @@ do
   -- every session)
   local FRESH = { camera = true, stage = true, render = true, light = true, lighting = true, sunfx = true,
                   weather = true, screenfx = true, tune = true, cache = true, trees = true, trees_game = true,
-                  battle_weather = true, orbit = true, sv69 = true }
+                  battle_weather = true, orbit = true, sv69 = true, papermon = true }
   local h, n = 2166136261, 0
   table.sort(files)
   for _, path in ipairs(files) do

@@ -4628,7 +4628,7 @@ return function(deps)
   local built = setmetatable({}, { __mode = "k" })
   Scene.last = nil
 
-  local function build(st, key, wallpaper)
+  local function build(st, key, wallpaper, stageOnly)
     -- (a map battled on another, Scene.STAND_IN: the Abandoned Ship's cabins on its deck)
     local alt, altX, altY, altFacing = standIn()
     local env = engineEnv(alt)
@@ -5124,6 +5124,20 @@ return function(deps)
     })
     -- (a fair stage always fits: Stage.tier; else the old floor)
     if not stage or (stage.tier < 3 and stage.score < Stage.FLOOR) then return nil, "no stage" end
+    -- (drawn in another mod's world, Scene.forBattle's stageOnly: where the battle stands and how
+    -- the camera comes to it, none of our light, vertices or meshes - Scene.render draws nothing)
+    if stageOnly then
+      phase("stage")
+      hd.stats.scenePhases = table.concat(phases, ", ")
+      shadows = shadows or { enemy = shadow(Scene.SHADOW.enemy), player = shadow(Scene.SHADOW.player) }
+      return {
+        key = key, stageOnly = true, ox = px, oz = py, stage = stage, want = want, cards = 0,
+        from = Camera.pose(px + 0.5, py + 0.5, Camera.FIELD_PITCH, Camera.FIELD_DIST),
+        to = Camera.pose(stage.tx, stage.tz + (stage.ty or 0), nil, nil, stage.ty),
+        progress = 0, frames = 0, walled = env.walled, indoor = env.indoor, frameH = grid.frameH,
+        shadows = shadows, live = {}, grid = grid, where = env.where, game = famGame,
+      }
+    end
     local cards = 0
     for j = 0, grid.h - 1 do
       for i = 0, grid.w - 1 do
@@ -5498,8 +5512,10 @@ return function(deps)
 
   --- The scene for this battle state (built on first ask), or nil: the battle keeps its
   --- wallpaper. `key` the battle's terrain sheet, `wallpaper` its image (its sky colour). A key a
-  --- mod gave a world (Scene.setWorld) is built as that world, not the map.
-  function Scene.forBattle(st, key, wallpaper)
+  --- mod gave a world (Scene.setWorld) is built as that world, not the map. `stageOnly`: the
+  --- battle drawn in another mod's world (src/scene/papermon.lua) - only the stage and the
+  --- camera's poses are made (scene.stageOnly, no meshes). It holds for the battle state's scene.
+  function Scene.forBattle(st, key, wallpaper, stageOnly)
     if not Scene.enabled or type(st) ~= "table" then return nil end
     local s = built[st]
     if s == nil then
@@ -5509,7 +5525,7 @@ return function(deps)
       if w then
         ok, made, why = pcall(buildWorld, key, w)
       else
-        ok, made, why = pcall(build, st, key, wallpaper)
+        ok, made, why = pcall(build, st, key, wallpaper, stageOnly == true)
       end
       hd.stats.sceneMs = love.timer and math.floor((love.timer.getTime() - t0) * 1000 + 0.5) or nil
       if not ok then

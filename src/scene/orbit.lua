@@ -520,8 +520,14 @@ local function input(dt)
   return dyaw, dpitch, notches, re
 end
 
-local function clampYaw(y) return max(-Orbit.YAW_MAX, min(Orbit.YAW_MAX, y)) end
-local function clampPitch(p) return max(Orbit.PITCH_MIN, min(Orbit.PITCH_MAX, p)) end
+-- (lim: a world's own reach, Orbit.step's `limits`, else ours)
+local function clampYaw(y, lim)
+  local m = lim and lim.yawMax or Orbit.YAW_MAX
+  return max(-m, min(m, y))
+end
+local function clampPitch(p, lim)
+  return max(lim and lim.pitchMin or Orbit.PITCH_MIN, min(lim and lim.pitchMax or Orbit.PITCH_MAX, p))
+end
 
 local function ease(cur, want, k)
   local v = cur + (want - cur) * k
@@ -531,8 +537,10 @@ end
 
 --- This frame's look on scene s (once a frame, before the battle draws; its anchors given by
 --- Orbit.foot first). `allowed`: the camera may turn (its option on, the battlers drawn by a
---- sprite mod, the entrance over). Returns the look; look.on when it is away from rest.
-function Orbit.step(s, now, allowed)
+--- sprite mod, the entrance over). `limits` (optional): a world that cannot be seen from
+--- everywhere ours can - { yawMax, pitchMin, pitchMax, zoomMax }, each within ours. Returns the
+--- look; look.on when it is away from rest.
+function Orbit.step(s, now, allowed, limits)
   local L = Orbit.look(s)
   L.frame = L.frame + 1
   local dt = L.t and min(max(now - L.t, 0), 0.1) or 0
@@ -569,7 +577,7 @@ function Orbit.step(s, now, allowed)
       Orbit.recentre(s)
     else
       if dyaw ~= 0 or dpitch ~= 0 then
-        local y1, p1 = clampYaw(L.yaw + dyaw), clampPitch(L.pitch + dpitch)
+        local y1, p1 = clampYaw(L.yaw + dyaw, limits), clampPitch(L.pitch + dpitch, limits)
         local z = L.zoom
         local now0 = Orbit.badness(s, L.yaw, L.pitch, z)
         -- (the whole move, else the turn alone, else the tilt alone: whichever shows them no worse)
@@ -582,7 +590,7 @@ function Orbit.step(s, now, allowed)
         end
       end
       if notches ~= 0 then
-        local z1 = max(Orbit.ZOOM_MIN, min(Orbit.ZOOM_MAX, L.zoom * Orbit.ZOOM_STEP ^ notches))
+        local z1 = max(Orbit.ZOOM_MIN, min(limits and limits.zoomMax or Orbit.ZOOM_MAX, L.zoom * Orbit.ZOOM_STEP ^ notches))
         -- (zoomed in only as far as it takes: notches past where the battlers would leave the view
         -- are not saved up)
         if z1 < 1 then z1 = max(z1, Orbit.dolly(s, L.yaw, L.pitch, z1) / Orbit.fit(s, L.yaw, L.pitch)) end
