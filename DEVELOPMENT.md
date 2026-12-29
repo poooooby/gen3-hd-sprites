@@ -1844,7 +1844,8 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
       battle's first frame 700 ms to 80-90 ms (the game's own start), built in 46-54 of the
       transition's 88 frames, a trainer's and a double trainer's alike. FireRed Route 1, 1,050 +
       200 ms to about 100 ms, the rest of a build that needs all 72 frames. Transition frames
-      mostly stay under 80 ms (a cached spec's read is 15-50 ms and can't be split), plus one
+      mostly stayed under 80 ms (a cached spec's read, 15-50 ms, in one go then; now in pieces,
+      "Finer pauses" below), plus one
       full collection of about 140 ms: the engine's `Game3.stepGC` collects in full past
       `GC_CEILING_KB`, and the build's garbage gets there. Stepping the collector from
       `preStep` made it worse.
@@ -1878,6 +1879,69 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
       pair would keep `false`. The look-alike check reads a cell of a model's texture
       (`Buildings.cellPixels`); `texPixels` of every loose model made about 56 MB of garbage in
       one frame.
+- **Battle spots (`src/scene/spots.lua`, `assets/scene/spots_<game>.bin`):** a battle stands at
+  one of a few spots worked out ahead per layout, not wherever the player is.
+  - **The file:** per layout and class (`land`, `fish`, `surf`), the cell the search ran from, the
+    stage it found (`dx, dz, ty, tier, frameH`, as the stage table's), the player's Pokemon's feet
+    and the window's hash (`Spots.hash`: FNV over each cell's metatile). Zlib'd text, numbers only.
+    `Spots.nearest` takes the spot of the battle's class nearest the player within `Spots.REACH`
+    (16 cells; none nearer: the search runs live as before).
+  - **The want:** spots are searched with want `clear` (`Stage`'s `W.grass`, `W.nGrass`,
+    `W.clutter`, `W.nClutter`, `W.front`, `W.frontSide`): open ground over grass, no furniture,
+    statue or blocked cell under or just in front of either Pokemon. Live searches never ask it.
+  - **Making them:** `tests/drivers/stage_table.lua` `STAGE_MODE=spots` (`STAGE_SLICE=i/6` in six
+    games at once, `STAGE_STEP` 4: one walkable cell per 4x4 block; `STAGE_SKIP` as for the stage
+    table) searches each class from those cells with every spec readied (`Scene.wideStage`) and
+    writes every candidate; `python tools/spots_pick.py --pack assets/scene/spots_<game>.bin
+    spots_*.txt` keeps, per layout and class, the top tier's best, those within `MARGIN` of it
+    `SPACING` apart, and for anchors still over `COVER` (= `REACH`) from every kept spot the best
+    of theirs. Fishing and surfing need tier 2 or better.
+  - **In a battle (`build`):** `Scene.spotNow(st)` (its class off the player's cell and the one
+    ahead, as `wantOf`) gives the spot and the cell to build from (the spot's cell moved as the
+    battle's map lies). If the window's hash matches, the stage is the spot's (`why = "spot"`,
+    `hd.stats.sceneSpot`); otherwise (a cut tree, a door opened, a mod's map) it searches live.
+    Stage-only builds (Papermon's field) take it too. Never for a double battle, a map battled on
+    another (`standIn`) or `Scene.noSpots` (dev).
+  - **Built ahead while walking (`Scene.preStep`):** outside a transition, with no battle on and
+    the player still for `Scene.WALK_STILL` (8) frames, the scene of the nearest spot is built in a
+    coroutine, `Scene.WALK_SLICE` (2 ms) a frame, then drawn once off the screen (`warmDraw`), and
+    kept (`Scene._kept`, `hd.stats.sceneKept`). A battle at that spot takes a copy
+    (`Scene._keptK.copy`: its own progress, camera and look; the built world shared), if the
+    window's hash still holds; any scene built at a spot is kept the same way. A walking build the
+    transition catches is adopted and finished at `PRE_SLICE`. `Scene.WALK_AHEAD = false` (dev):
+    never. `cacheClear` drops it.
+  - **Finer pauses:** a walking build's stretches between pauses stay under about 14 ms (JIT off,
+    a PC). Where they were long, and what fixed them:
+    - each building's anchor (`anchorFits`) is kept a session (`Scene._anchors`, its cell's art in
+      `Scene._anchorArt`), its look-alike answers by the window cell's pair, metatile and layout
+      (`K.alike`); worked out a cell a pause, off pret's art (`layerSource(layout, nil)`) without
+      reading the engine's tiles of another town (15-20 ms, 4-5 MB each);
+    - `ready` reads a cached model without its town's engine tiles where pret's art draws it (the
+      drawing is read lazily, off that art); a pause after any tiles it does read;
+    - `Components.find` keyed its seen cells by a string per cell per spec (45 ms, 3 MB a window):
+      now by the cell, its tiles by pair once;
+    - `layerSource`'s pixel reads asked `P.entries` (a new table) per pixel: now once a metatile;
+    - pauses per row or item in the buildings' grounds (`Buildings.groundPlan` and `cellHeights`
+      take an optional tick), components, props, signs, the relief's rows and border, the light's
+      casters; the first `reference` of a spec;
+    - the light's dapple pattern (`dappleImage`, 70 ms once a session) is made inside a sliced build,
+      1024 pixels a pause, before the scene's first draw asks it whole;
+    - a cached model's source is read `Scene.MODEL_PIECE` (64 KB) at a time, cut between two
+      triangles (`Scene._modelInPieces`; LuaJIT cannot yield inside `load`). FireRed's Cinnabar Lab,
+      Trainer Tower and Power Plant took 25-52 ms each whole. The format is `serialize`'s: change one
+      and the other must follow (a source not as written is read whole). Not in an unsliced build;
+    - `Render.meshes` takes an optional tick, called after each mesh.
+    `Scene.SLOW_LOG` (dev, 0.03 s) sets which stretches `Scene._ahead().slow` lists.
+  - **Numbers:** Emerald, 1920x1080, JIT off: Route 101's walking build 1,966 ms of work with frames
+    up to 89 ms before, 926 ms with none over 14 ms after; the transition's slowest frame 88 ms to
+    12 ms; the battle's first frame its own (75-85 ms, the game's). Littleroot walked with held
+    buttons (8 x 32 frames walking, each followed by 30 standing), build on against off: walking frames'
+    median 2.5 ms either way, worst 21 against 12 ms (one frame over 16.7 ms); the first four frames
+    after setting off worst 13 against 9 ms; standing frames worst 19 against 5 ms (three over 16.7).
+    FireRed's Pallet Town, the same walk: walking frames' median 6.9 against 7.1 ms, worst 19 against
+    31 ms, standing worst 24 against 39 ms; its longest stretches 16-19 ms (the cells, the vertices).
+    Left out of those: one frame of 120-180 ms a run, build or no build, where `Game3.stepGC` collects
+    in full as the heap first passes 256 MB (the engine's; the next is at twice what is left).
 - **When a game's cache moves on (`relief_run.lua`, `src/prompt.lua`):** a version bump
   (`Run.VERSION`, `Run.RULES`, `Scene.MODELS_VERSION`) or new map data gives a game a new key, and
   the old cache is never read again.

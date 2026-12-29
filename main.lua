@@ -303,6 +303,28 @@ return function(mod)
       end
     end
   end
+  -- the battle spots worked out ahead (src/scene/spots.lua): a game's own file, read the first time
+  -- a battle asks (LeafGreen reads FireRed's, Ruby and Sapphire their own; a window not as the
+  -- file's maps draw it is searched live)
+  do
+    local spotsOf = loadSibling(mod, "src/scene/spots.lua", true)
+    if type(spotsOf) == "function" then
+      local okS, Spots = pcall(spotsOf, { decompress = function(bytes)
+        return love.data.decompress("string", "zlib", bytes)
+      end })
+      if okS and type(Spots) == "table" then
+        sceneDeps.Spots = Spots
+        sceneDeps.spotBytes = function(game)
+          -- (LeafGreen and Sapphire read FireRed's and Ruby's: a cell drawn otherwise fails the
+          -- window's hash and that battle searches live)
+          if game == "leafgreen" then game = "firered" elseif game == "sapphire" then game = "ruby" end
+          if type(game) ~= "string" or not game:match("^%a+$") then return nil end
+          local okR, b = pcall(function() return mod:read("assets/scene/spots_" .. game .. ".bin") end)
+          return okR and b or nil
+        end
+      end
+    end
+  end
   if SceneInit and sceneDeps.Camera and sceneDeps.Cells and sceneDeps.Stage and sceneDeps.Render then
     local ok, Scene = pcall(SceneInit, sceneDeps)
     if ok and type(Scene) == "table" then

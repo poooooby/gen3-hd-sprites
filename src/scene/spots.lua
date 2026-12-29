@@ -1,0 +1,116 @@
+-- Battle spots worked out ahead: a few per map, the best of its open ground (want "clear": a
+-- Pokemon sitting in grass the least of it), one for each class of battle a map has (land,
+-- fishing, surfing). A battle stands at the spot of its class nearest the player, its world built
+-- round the cell the spot was searched from - the same window, so the same stage, and the same
+-- scene for every battle there (built ahead while the player walks: src/scene/init.lua).
+-- Made by tests/drivers/stage_table.lua (STAGE_MODE=spots), picked and packed by
+-- tools/spots_pick.py; numbers only (no tiles, no pixels).
+--
+-- The file (zlib-compressed text, as love.data.compress makes it):
+--   "WVSP <version>"
+--   per layout "L <name> <width> <height>", then its spots, each
+--   "P <class> <x> <y> <dx> <dz> <ty> <tier> <frameH> <pfx> <pfz> <hash>": the cell searched from
+--   (layout cells), the target's whole cells off the one that stands the player's Pokemon there,
+--   the target's ground height and tier, the frame's height, the player's Pokemon's feet (layout
+--   cells: what "nearest" measures) and the window's hash as the search saw it (Spots.hash: a
+--   window any script changed is searched live).
+--
+-- deps = { decompress = function(bytes) -> string } (love.data.decompress's zlib; nil: raw).
+
+return function(deps)
+  deps = deps or {}
+  local Spots = { VERSION = 1 }
+  -- (cells: a battle further than this from every spot of its class is searched live - another
+  -- room's spot is no battle's of this one)
+  Spots.REACH = 16
+  -- the classes and what each wants of the ground (Stage.search's want)
+  Spots.WANT = {
+    land = { player = "clear", enemy = "clear" },
+    fish = { player = "clear", enemy = "water" },
+    surf = { player = "water", enemy = "water" },
+  }
+
+  --- A window's hash: FNV-1a over its size and every cell's metatile (none: 0, else mid + 1), as
+  --- a hex string. midAt(i, j) -> the metatile of the window's cell (i, j), or nil.
+  function Spots.hashWith(w, h, midAt)
+    local hv = 2166136261
+    local bxor, band = bit.bxor, bit.band
+    local function mix(v)
+      v = v % 65536
+      hv = band(bxor(hv, v % 256) * 16777619, 0xFFFFFFFF)
+      hv = band(bxor(hv, math.floor(v / 256)) * 16777619, 0xFFFFFFFF)
+    end
+    mix(w)
+    mix(h)
+    for j = 0, h - 1 do
+      for i = 0, w - 1 do
+        local m = midAt(i, j)
+        mix(m and m + 1 or 0)
+      end
+    end
+    return bit.tohex(hv)
+  end
+
+  --- A grid's hash (src/scene/cells.lua's: each cell's mid as the map gave it).
+  function Spots.hash(grid)
+    local rows = grid.rows
+    return Spots.hashWith(grid.w, grid.h, function(i, j) return rows[j][i].mid end)
+  end
+
+  --- Read a spots file. Returns a table { layouts = { [name] = { w, h, spots = {...} } } }, or nil
+  --- and why.
+  function Spots.read(bytes)
+    if type(bytes) ~= "string" then return nil, "no file" end
+    local text = bytes
+    if deps.decompress then
+      local ok, t = pcall(deps.decompress, bytes)
+      if not ok then return nil, "not compressed: " .. tostring(t) end
+      text = t
+    end
+    local version = text:match("^WVSP (%d+)")
+    if tonumber(version) ~= Spots.VERSION then return nil, "version " .. tostring(version) end
+    local layouts, cur = {}, nil
+    for line in text:gmatch("[^\n]+") do
+      local tag = line:sub(1, 1)
+      if tag == "L" then
+        local name, w, h = line:match("^L (%S+) (%d+) (%d+)")
+        cur = { w = tonumber(w), h = tonumber(h), spots = {} }
+        layouts[name] = cur
+      elseif tag == "P" and cur then
+        local f = {}
+        for v in line:gmatch("%S+") do f[#f + 1] = v end
+        cur.spots[#cur.spots + 1] = {
+          class = f[2], x = tonumber(f[3]), y = tonumber(f[4]), dx = tonumber(f[5]), dz = tonumber(f[6]),
+          ty = tonumber(f[7]), tier = tonumber(f[8]), frameH = tonumber(f[9]),
+          pfx = tonumber(f[10]), pfz = tonumber(f[11]), hash = f[12],
+        }
+      end
+    end
+    return { layouts = layouts }
+  end
+
+  --- The spot of `class` in layout `name` nearest layout cell (x, y), within Spots.REACH, or nil.
+  function Spots.nearest(t, name, class, x, y)
+    local L = t and t.layouts[name]
+    if not L then return nil end
+    local best, bestD
+    for _, s in ipairs(L.spots) do
+      if s.class == class then
+        local dx, dy = s.pfx - (x + 0.5), s.pfz - (y + 0.5)
+        local d = dx * dx + dy * dy
+        if not bestD or d < bestD then best, bestD = s, d end
+      end
+    end
+    if not bestD or bestD > Spots.REACH * Spots.REACH then return nil end
+    return best
+  end
+
+  --- The class of a battle with `want` (Stage.search's, as the live search would ask it).
+  function Spots.classOf(want, surfing)
+    if surfing then return "surf" end
+    if want and want.enemy == "water" and want.player ~= "water" then return "fish" end
+    return "land"
+  end
+
+  return Spots
+end

@@ -923,7 +923,8 @@ end
 
 --- Make the scene's meshes (G: love.graphics). Returns a list of meshes, the lower layer's
 --- first (the upper layer's art lies over it at the same depth), the tufts' last, or nil.
-function Render.meshes(G, lists)
+--- tick (optional): called after each mesh made (a build run a slice a frame pauses there).
+function Render.meshes(G, lists, tick)
   local meshes = {}
   for _, layer in ipairs({ "lower", "upper", "trees", "models", "tufts" }) do
     for image, list in pairs(lists[layer] or {}) do
@@ -933,6 +934,7 @@ function Render.meshes(G, lists)
         if not ok then return nil end
         mesh:setTexture(image)
         meshes[#meshes + 1] = { mesh = mesh, image = image, layer = layer }
+        if tick then tick() end
       end
     end
   end

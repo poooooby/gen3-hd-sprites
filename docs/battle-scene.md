@@ -25,12 +25,20 @@ quicker still.
 
 ## Where battles happen 🗺️
 
-- **Where you stand:** Each battle is set on the nearest spot where both Pokémon stand on level,
-  open ground, with nothing between them and nothing blocking the view. In a double battle that
-  goes for all four Pokémon, each where it stands. Where it can, it also leaves room around them,
-  so neither Pokémon stands pressed against a wall or a tree line. In a maze of a room, such as
-  Dewford's gym, the open floor may be some way off, so the battle can be set a little further
-  from you there. Where no spot is wholly clear, it picks the one that shows the most of them.
+- **Battle spots:** Every place has a few battle spots, picked ahead as its most open ground:
+  level floor or path with room around it, off the tall grass so both Pokémon stand in plain
+  view, and nothing just in front of your opponent. A battle is set on the spot nearest you, so
+  the battles in one area share the same view. Long routes, big towns and gyms with several rooms
+  have a spot in each part, and a cramped room has its one best. Fishing and surfing battles have
+  spots of their own on the water. The world around the spot nearby is built ahead while you
+  stand about, so the battle starts straight away.
+- **Where no spot is near:** Where the map has changed since (a tree cut down, a door unlocked),
+  in a double battle, underwater, or anywhere no spot is near, the battle is set on the nearest
+  spot around you where both Pokémon stand on level, open ground, with nothing between them and
+  nothing blocking the view. In a double battle that goes for all four Pokémon, each where it
+  stands. Where it can, it also leaves room around them, so neither Pokémon stands pressed against
+  a wall or a tree line. Where no spot is wholly clear, it picks the one that shows the most of
+  them.
 - **Towns and rooms:** Hoenn's and Kanto's towns, gyms, Pokémon Centers, Marts and many other
   buildings and rooms stand in 3D, rebuilt from the game's own art, along with the cable car up
   Mt. Chimney and the Acro Bike's rails. Places without a 3D model are drawn flat.
@@ -193,11 +201,12 @@ away. Turn Papermon's 3D view off, and WoobleView's world builds and asks as usu
   3D battle, Fill Screen or Battle Text Box of its own, so the two never draw over each other.
 - **In Papermon's world:** with the add-on's **Battle Scenes** option off, and for the battles it
   leaves such as double battles and the Safari Zone, **Battle Scene** on **Overworld** or
-  **Modded** sets the battle in Papermon's own 3D world, at a spot near where you stand. In
-  FireRed (and in LeafGreen wherever its maps are the same) that spot is already worked out for
-  every place a battle can start, story spots like gyms and Silph Co. included, so the battle
-  begins straight away; where the map has changed since (a tree cut down, a door unlocked), the
-  spot is found as the battle starts, which takes a moment. The camera sweeps down from Papermon's overworld view, and from there it works as in WoobleView's
+  **Modded** sets the battle in Papermon's own 3D world, at the same battle spots, on clear
+  ground off the grass, where its paper world looks its best. In FireRed (and in LeafGreen
+  wherever its maps are the same) the spot is also worked out ahead for every other place a
+  battle can start, story spots like gyms and Silph Co. included, so the battle begins straight
+  away; where the map has changed since (a tree cut down, a door unlocked), the spot is found as
+  the battle starts, which takes a moment. The camera sweeps down from Papermon's overworld view, and from there it works as in WoobleView's
   world: the Pokémon at their real sizes with a soft shadow under each, WoobleView's HP boxes and
   text box, and the **Battle Camera**. There it tilts from low over the ground to high above, and
   turns only a little either way, since Papermon's world is built to be seen from the south.

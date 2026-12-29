@@ -519,12 +519,14 @@ end
 
 --- The model's tallest point over each cell, in pixels (_cell_heights): { [j * w + i] = y }, each
 --- triangle clipped to the cell (a face on the cell's edge, with no plan area in it, counts not).
-function Buildings.cellHeights(md)
+function Buildings.cellHeights(md, tick)
   if md.cellHeights then return md.cellHeights end
   local w, h = md.ref.w, md.ref.h
   local tops = {}
   for k = 0, w * h - 1 do tops[k] = 0 end
-  for _, t in ipairs(md.tris) do
+  for n, t in ipairs(md.tris) do
+    -- (tick, optional: a pause every 32 triangles - a build run a slice a frame)
+    if tick and n % 32 == 0 then tick() end
     local pts = { { t[1][1], t[1][2], t[1][3] }, { t[2][1], t[2][2], t[2][3] }, { t[3][1], t[3][2], t[3][3] } }
     local x0 = min(pts[1][1], pts[2][1], pts[3][1]) - 2 * EPS
     local x1 = max(pts[1][1], pts[2][1], pts[3][1]) + 2 * EPS
@@ -789,6 +791,8 @@ end
 function Buildings.groundPlan(md, m)
   local spec = md.spec
   local w, h = md.ref.w, md.ref.h
+  -- (m.tick, optional: a pause between its parts - a build run a slice a frame)
+  local tick = rawget(m, "tick") or function() end
   local template = md.ref.template
   local px, py = m.px, m.py
   local function at(i, j)
@@ -807,7 +811,9 @@ function Buildings.groundPlan(md, m)
       end
     end
   end
-  local tops = Buildings.cellHeights(md)
+  tick()
+  local tops = Buildings.cellHeights(md, tick)
+  tick()
   local bare = {}
   if spec.relief_bare then
     -- (a list of cells: only these of its rectangle - the sea behind the Space Center's towers, levels
@@ -901,6 +907,7 @@ function Buildings.groundPlan(md, m)
   else
     local bare, edges = {}, {}
     for j = 0, h - 1 do
+      tick()
       for i = 0, w - 1 do
         local k = j * w + i
         if owned[k] and not chosen[k] and Buildings.exposed(md, i, j) then
@@ -919,6 +926,7 @@ function Buildings.groundPlan(md, m)
     end
     local best, b1, b2
     for _, g in ipairs(list) do
+      tick()
       local tile = m.rgb(g)
       local s1, s2 = 0, 16 * (ring[g] or 0)
       if tile then

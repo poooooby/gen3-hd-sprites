@@ -356,11 +356,20 @@ end
 --- patch - the marks' levels hold over, and the solver alone reads them worse), keeps them all; one
 --- mostly redrawn (the Safari Zone's new corners) loses each mark at a cell (terraces, behind, cells)
 --- whose block it draws otherwise. The layout's own numbers (base, belt, edges past its border,
---- drawn) are kept. Returns the marks (and layouts) dropped.
+--- drawn) are kept. The open-air list keeps only the layouts the game has (Navel Rock is
+--- Emerald's alone). Returns the marks (and layouts) dropped.
 Post.MOSTLY = 0.5
 function Post.trustedFixes(fixes, order, rec)
   local layouts = fixes.layouts or {}
   local kept, dropped = {}, 0
+  if type(fixes.open_air) == "table" then
+    local open = {}
+    for _, name in ipairs(fixes.open_air) do
+      local r = type(name) == "string" and rec(name) or nil
+      if r and r.size then open[#open + 1] = name else dropped = dropped + 1 end
+    end
+    fixes.open_air = open
+  end
   for _, name in ipairs(order[layouts] or {}) do
     local r, spec = rec(name), layouts[name]
     if not (r and r.size) then

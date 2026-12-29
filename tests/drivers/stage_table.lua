@@ -17,6 +17,16 @@
 --             battle facing each way and a trainer's, built both ways - the stages must be the
 --             same wherever the table is read. Logs the hits, the misses by why, and the time
 --             each way.
+--   spots     each layout's candidate battle spots, written to SHOT_DIR/spots_<slice>.txt
+--             (tools/spots_pack.py keeps the best few of them). From one cell of every
+--             STAGE_STEP x STAGE_STEP block (default 4; the walkable one nearest its middle), a
+--             search for each class of battle: land (want "clear" both sides: open ground, grass
+--             the least of it), fishing (clear, water) and surfing (water, water; the player
+--             surfing) - the last two only where the window holds water. STAGE_SLICE,
+--             STAGE_LAYOUTS, STAGE_SKIP as generate's. The file: per layout "L <name> <first map>
+--             <fingerprint> <width> <height>", then per search "S x y class dx dz ty tier frameH score
+--             quality lack pfx pfz efx efz hash" (quality: its rank less the pull towards x, y; the
+--             feet in map cells; hash the window's, src/scene/spots.lua).
 --   trim      the buildings a full battle build finds (Scene.lastFound) with its candidates
 --             trimmed (Scene.TRIM_CANDIDATES, every spec gated, readied or not) and without, at
 --             every STAGE_STEP-th walkable cell (default 3; STAGE_SLICE, STAGE_LAYOUTS as check's):
@@ -255,6 +265,147 @@ local function body(game, log)
     log(("generated: %d layouts, %d cells, %d builds, %d entries in %.0f s"):format(layoutsDone, cellsDone, builds,
       entries, love.timer.getTime() - t0))
   end
+  if mode == "spots" then
+    if not relief() then log("FAIL no relief") return end
+    local Map = require("src.core.game3.map")
+    local Player = require("src.core.game3.player")
+    local Runtime = require("src.core.game3.runtime")
+    local slice, of = (env("STAGE_SLICE") or "1/1"):match("(%d+)/(%d+)")
+    slice, of = tonumber(slice), tonumber(of)
+    local step = tonumber(env("STAGE_STEP") or "4")
+    local only
+    if env("STAGE_LAYOUTS") then
+      only = {}
+      for n in env("STAGE_LAYOUTS"):gmatch("[^,]+") do only[n] = true end
+    end
+    Sc.wideStage, Sc.noTable = true, true
+    local out = io.open(env("SHOT_DIR") .. "/spots_" .. slice .. ".txt", "w")
+    local CLASSES = {
+      { "land", { player = "clear", enemy = "clear" }, false },
+      { "fish", { player = "clear", enemy = "water" }, false },
+      { "surf", { player = "water", enemy = "water" }, true },
+    }
+    local function fnv(s)
+      local h = 2166136261
+      for i = 1, #s do h = bit.band(bit.bxor(h, s:byte(i)) * 16777619, 0xFFFFFFFF) end
+      return bit.tohex(h)
+    end
+    local function stand(x, y, surfing)
+      local sess = Runtime.getSession()
+      if sess then sess.x, sess.y = x, y end
+      Player.cellX, Player.cellY, Player.px, Player.py = x, y, x * 16, y * 16
+      Player.targetX, Player.targetY, Player.facing, Player.moving = x, y, "up", false
+      Player.surfing = surfing == true
+    end
+    local W = Sc.Stage and Sc.Stage.WEIGHTS or { distance = -0.5 }
+    local layoutsDone, builds = 0, 0
+    local t0 = love.timer.getTime()
+    local k = 0
+    for _, id in ipairs(World.layoutIds()) do
+      local L = World.layout(id)
+      if L and L.grid and not L.alternateOf and #(L.maps or {}) > 0 and (not only or only[L.name])
+          and not tostring(L.name):find("PROTOTYPE", 1, true) then
+        k = k + 1
+        if (k - 1) % of == slice - 1 and not skip[L.name] then
+          table.sort(L.maps)
+          local mapId = L.maps[1]
+          log("loading " .. tostring(L.name))
+          local okM = pcall(Map.load, nil, game, mapId, { x = 1, y = 1, facing = "up" })
+          if not okM then
+            log("not loaded", L.name, mapId)
+          else
+            U.wait(1)
+            out:write(("L %s %s %s %d %d\n"):format(L.name, mapId, fnv(L.grid .. tostring(L.pair)), L.w, L.h))
+            local function walkable(x, y)
+              if x < 0 or y < 0 or x >= L.w or y >= L.h then return false end
+              local v = L.grid:byte((y * L.w + x) * 2 + 1) + L.grid:byte((y * L.w + x) * 2 + 2) * 256
+              return math.floor(v / 1024) % 4 == 0
+            end
+            for by = 0, L.h - 1, step do
+              for bx = 0, L.w - 1, step do
+                -- (the block's walkable cell nearest its middle)
+                local ax, ay, bestD
+                local mx, my = bx + (step - 1) / 2, by + (step - 1) / 2
+                for y = by, math.min(by + step - 1, L.h - 1) do
+                  for x = bx, math.min(bx + step - 1, L.w - 1) do
+                    if walkable(x, y) then
+                      local d = (x - mx) ^ 2 + (y - my) ^ 2
+                      if not bestD or d < bestD then ax, ay, bestD = x, y, d end
+                    end
+                  end
+                end
+                if ax then
+                  local water = nil
+                  for _, cl in ipairs(CLASSES) do
+                    if cl[1] == "land" or water then
+                      Sc.forceWant = cl[2]
+                      stand(ax, ay, cl[3])
+                      -- (STAGE_FULL=1: full builds, as a battle at the spot makes)
+                      local okS, sc = pcall(Sc.forBattle, {}, nil, nil, env("STAGE_FULL") ~= "1")
+                      builds = builds + 1
+                      local stg = okS and sc and sc.stage
+                      if cl[1] == "land" then
+                        -- (is there water in the window: else no fishing or surfing here)
+                        water = false
+                        local grid = okS and sc and sc.grid
+                        if grid then
+                          for j = 0, grid.h - 1 do
+                            for i = 0, grid.w - 1 do
+                              if grid.rows[j][i].kind == "water" then water = true; break end
+                            end
+                            if water then break end
+                          end
+                        end
+                      end
+                      if stg and stg.feet then
+                        local px, pz = stg.feet.player[1] - stg.tx, stg.feet.player[2] - stg.tz
+                        local fx, fz = stg.tx - (ax + 0.5 - px), stg.tz - (ay + 0.5 - pz)
+                        local dx, dz = math.floor(fx + 0.5), math.floor(fz + 0.5)
+                        -- (its rank without the search's pull towards the player's own cell: the
+                        -- spots from every cell compared as one)
+                        local q = (stg.rank or stg.score or 0) - W.distance * (stg.moved or 0)
+                        -- (STAGE_FEET=1: what each side's feet stand on, logged)
+                        if env("STAGE_FEET") == "1" and sc.grid then
+                          for _, side in ipairs({ "player", "enemy" }) do
+                            local fx, fz = math.floor(stg.feet[side][1]), math.floor(stg.feet[side][2])
+                            local c = sc.grid.at(fx, fz)
+                            for dz = -1, 2 do
+                              local row = {}
+                              for dx = -1, 1 do
+                                local n = sc.grid.at(fx + dx, fz + dz)
+                                row[#row + 1] = n and ("%s/%.2f/%s/%s"):format(n.kind, n.top or 0, n.up and "up" or "-",
+                                  n.model and "M" or "-") or "nil"
+                              end
+                              log(("  row %+d: %s"):format(dz, table.concat(row, "  ")))
+                            end
+                            log(("feet %s %d,%d %s %s at %d,%d: kind %s top %s up %s furniture %s model %s"):format(L.name, ax, ay,
+                              cl[1], side, fx, fz, tostring(c and c.kind), tostring(c and c.top), tostring(c and c.up),
+                              tostring(c and c.furniture), tostring(c and c.model and c.model.model and c.model.model.spec
+                              and c.model.model.spec.name or c and c.model)))
+                          end
+                        end
+                        -- (and where each side's feet stand, map cells)
+                        out:write(("S %d %d %s %d %d %.17g %d %.17g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %s\n"):format(ax, ay, cl[1],
+                          dx, dz, stg.ty or 0, stg.tier or 0, sc.frameH or 0, stg.score or 0, q, stg.lack or 0,
+                          stg.feet.player[1], stg.feet.player[2], stg.feet.enemy[1], stg.feet.enemy[2],
+                          Sc.spotsHash and sc.grid and Sc.spotsHash(sc.grid) or "-"))
+                      end
+                    end
+                  end
+                  Sc.forceWant = nil
+                end
+              end
+            end
+            layoutsDone = layoutsDone + 1
+            out:flush()
+            log(("%s: %d builds so far, %.0f s"):format(L.name, builds, love.timer.getTime() - t0))
+          end
+        end
+      end
+    end
+    out:close()
+    log(("spots: %d layouts, %d builds in %.0f s"):format(layoutsDone, builds, love.timer.getTime() - t0))
+  end
   if mode == "trim" then
     if not relief() then log("FAIL no relief") return end
     local Map = require("src.core.game3.map")
@@ -282,6 +433,9 @@ local function body(game, log)
       return table.concat(out, " "), #out
     end
     Sc.recordFound, Sc._trimAll = true, true
+    -- (every window as asked, not the nearest battle spot's or its kept scene)
+    Sc.noSpots = true
+    local dump = env("STAGE_DUMP") == "1"
     local n, differ, placed, tOn, tOff = 0, 0, 0, 0, 0
     local cell, k = 0, 0
     local slice, of = (env("STAGE_SLICE") or "1/1"):match("(%d+)/(%d+)")
@@ -313,11 +467,18 @@ local function body(game, log)
                   local a = Sc.forBattle({}, nil, nil, false)
                   tOn = tOn + love.timer.getTime() - t
                   local da, na = digest(Sc.lastFound)
-                  Sc.TRIM_CANDIDATES, Sc.lastFound = false, nil
-                  t = love.timer.getTime()
-                  local b = Sc.forBattle({}, nil, nil, false)
-                  tOff = tOff + love.timer.getTime() - t
-                  local db = digest(Sc.lastFound)
+                  -- (STAGE_DUMP=1: each trimmed build's buildings logged, the untrimmed one not
+                  -- built - two runs' logs compared, the code changed between them)
+                  local b, db = a, da
+                  if dump then
+                    log(("FOUND %s %d,%d: %s [%s]"):format(L.name, x, y, a and "built" or "none", da))
+                  else
+                    Sc.TRIM_CANDIDATES, Sc.lastFound = false, nil
+                    t = love.timer.getTime()
+                    b = Sc.forBattle({}, nil, nil, false)
+                    tOff = tOff + love.timer.getTime() - t
+                    db = digest(Sc.lastFound)
+                  end
                   Sc.TRIM_CANDIDATES = true
                   n, here, placed = n + 1, here + 1, placed + na
                   if (a == nil) ~= (b == nil) or da ~= db then
@@ -337,7 +498,7 @@ local function body(game, log)
         end
       end
     end
-    Sc.recordFound, Sc._trimAll, Sc.TRIM_CANDIDATES = nil, nil, true
+    Sc.recordFound, Sc._trimAll, Sc.TRIM_CANDIDATES, Sc.noSpots = nil, nil, true, nil
     log(("trim: %d builds, %d buildings found, %d differ; trimmed %.1f s, every %.1f s"):format(n, placed, differ, tOn, tOff))
     log(differ == 0 and n > 0 and "PASS" or "FAIL")
     return

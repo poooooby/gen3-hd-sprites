@@ -57,6 +57,14 @@ local W = {
   void = -60, tall = -16, blocked = -6, waterWanted = 8, waterUnwanted = -12, waterMissing = -8,
   kind = 4, slope = -4, lift = -3,
   nVoid = -3, nTall = -1, nKind = 0.5, nWater = -0.8, nSlope = -0.4,
+  -- (want "clear": open ground, a Pokemon sitting in grass the least of it - the grass hides its
+  -- feet and crowds the view, Papermon's most of all: under the feet, and each neighbour)
+  grass = -10, nGrass = -0.8,
+  -- (and bare of anything: a sign, furniture, a model's foot under the feet or round them, or a
+  -- wall or block (stood up indoors) round them; and before the foe, in the two rows in front of
+  -- its feet, nothing at all - from the camera a block there rises to its feet, a Pokemon stood
+  -- on Mauville's gym's entrance statue - its own column the most)
+  clutter = -10, nClutter = -1.5, front = -12, frontSide = -3,
   occlude = -24, voidLow = -1.2, voidHigh = -0.5, sight = -6,
   -- (indoors: the share of the screen's lower half that walls, furniture and models between the
   -- camera and the battle cover, foreground)
@@ -89,6 +97,9 @@ local floor, sqrt, max, min = math.floor, math.sqrt, math.max, math.min
 
 -- something stands on the cell: an upright run's card, or a model over half a tile tall
 local function tall(c) return c.up or (c.top or 0) > 0.5 end
+-- anything at all on the cell: a model's part however low, a sign, furniture (a bridge's deck,
+-- walked on, rises nothing)
+local function cluttered(c) return c.furniture or c.up or (c.top or 0) > 0.02 end
 
 local function footScore(c, want, groundT)
   if not c or c.kind == "void" then return W.void end
@@ -99,7 +110,11 @@ local function footScore(c, want, groundT)
   else
     if c.kind == "water" then s = s + W.waterUnwanted
     elseif c.kind == "blocked" then s = s + W.blocked end
-    if want and c.kind == want then s = s + W.kind end
+    if want == "clear" then
+      if c.kind == "grass" then s = s + W.grass
+      elseif c.kind ~= "water" and c.kind ~= "blocked" then s = s + W.kind end
+      if cluttered(c) then s = s + W.clutter end
+    elseif want and c.kind == want then s = s + W.kind end
   end
   if c.slope then s = s + W.slope end
   return s + W.lift * math.abs((c.liftT or 0) - groundT)
@@ -117,10 +132,27 @@ local function neighbourScore(grid, cx, cy, want)
           s = s + W.nTall
         end
         if c and c.kind ~= "void" then
-          if want and c.kind == want then s = s + W.nKind
+          if want == "clear" and (cluttered(c) or c.kind == "blocked") then s = s + W.nClutter end
+          if want == "clear" and c.kind == "grass" then s = s + W.nGrass
+          elseif want == "clear" and c.kind ~= "water" and c.kind ~= "blocked" then s = s + W.nKind
+          elseif want and c.kind == want then s = s + W.nKind
           elseif (c.kind == "water") ~= (want == "water") then s = s + W.nWater end
           if c.slope then s = s + W.nSlope end
         end
+      end
+    end
+  end
+  return s
+end
+
+-- (want "clear", the foe's: what rises in the two rows in front of its feet)
+local function frontScore(grid, cx, cy)
+  local s = 0
+  for dz = 1, 2 do
+    for dx = -1, 1 do
+      local c = grid.at(cx + dx, cy + dz)
+      if c and c.kind ~= "void" and (cluttered(c) or c.kind == "blocked") then
+        s = s + (dx == 0 and W.front or W.frontSide)
       end
     end
   end
@@ -641,6 +673,7 @@ function Stage.search(Camera, grid, opts)
       s = s + footScore(grid.at(pf.cx, pf.cy), want.player, groundT)
         + footScore(grid.at(ef.cx, ef.cy), want.enemy, groundT)
       s = s + neighbourScore(grid, pf.cx, pf.cy, want.player) + neighbourScore(grid, ef.cx, ef.cy, want.enemy)
+      if want.enemy == "clear" then s = s + frontScore(grid, ef.cx, ef.cy) end
     end
     -- (what is left only takes away: a target already behind the best is not looked at closely;
     -- the best is ranked with the pulled-back view's void, `rank`, but `score` leaves it out: a

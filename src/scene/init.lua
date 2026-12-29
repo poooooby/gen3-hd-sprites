@@ -759,7 +759,53 @@ return function(deps)
     if r == nil then return nil, "not in the table" end
     return r
   end
+
+  -- ── the battle spots worked out ahead (src/scene/spots.lua) ──
+  -- A battle stands at the spot of its class nearest the player where its map has one: its world
+  -- built round the cell the spot was searched from, the stage read, not searched - and so the
+  -- same scene for every battle there. Not for a double battle, nor a map battled on another
+  -- (Scene.STAND_IN); a window any script changed since (its hash) is searched live.
+  -- Scene.noSpots (dev): never.
+  -- (in one table, the scene's: the module's locals are at Lua's limit)
+  Scene._spotK = { Spots = deps.Spots }
+  do
+  local SpotK = Scene._spotK
+  local Spots, spotBytes = deps.Spots, deps.spotBytes
+  local spotsOf = {}
+  function SpotK.table(game)
+    if not (Spots and spotBytes and game) then return nil end
+    local t = spotsOf[game]
+    if t == nil then
+      t = false
+      local bytes = spotBytes(game)
+      if bytes then
+        local r, why = Spots.read(bytes)
+        if r then t = r else hd.stats.sceneSpotsError = tostring(why) end
+      end
+      spotsOf[game] = t
+    end
+    return t or nil
+  end
+  Scene._spotTable = SpotK.table
+  Scene.spotsHash = Spots and Spots.hash
+  -- the spot of `class` nearest the player at (px, py): the spot and the cell (the battle map's)
+  -- it was searched from, or nil
+  function SpotK.near(T, env, px, py, class)
+    if not (T and World and env.where) then return nil end
+    local _, lx, ly, mapId = env.where(px, py)
+    local L = mapId and World.layout(mapId)
+    if not (L and L.name and lx) then return nil end
+    local s = Spots.nearest(T, L.name, class, lx, ly)
+    if not s then return nil end
+    return s, s.x + (px - lx), s.y + (py - ly)
+  end
+  end
+
   local placeComponents
+  -- (a build run ahead - through the battle's transition, or while the player stands about - a
+  -- pause between its slices, Scene.preStep; set only while that build runs, nil otherwise)
+  local preSlice
+  local function slice(what) if preSlice then preSlice(what) end end
 
   -- the game's tileset family (src/scene/family.lua: Emerald's or FireRed's cuts; nil without it),
   -- for the game being played now
@@ -1084,14 +1130,47 @@ return function(deps)
     out[#out + 1] = "}"
     return table.concat(out)
   end
+  -- a cached model's source read a piece at a time, for a build run a slice a frame: a big
+  -- model (FireRed's Cinnabar Lab, 15 MB parsed) took 50-80 ms in one go with the JIT off, and
+  -- load() cannot pause. Its triangles (serialize: "tris={" .. "{{..},{..},{..},shade=..}," ..
+  -- "}") are read MODEL_PIECE bytes at a time, cut between two triangles ("},{{" stands nowhere
+  -- else), the rest of it with none. The same table; nil (read it whole) if it is not as written.
+  Scene.MODEL_PIECE = 65536
+  function Scene._modelInPieces(src)
+    local a = src:find("tris={", 1, true)
+    local z = a and src:find("},}", a, true)
+    if not z then return nil end
+    local okH, md = pcall(assert(load(src:sub(1, a + 5) .. src:sub(z + 2), "=model", "t", {})))
+    if not (okH and type(md) == "table" and type(md.tris) == "table" and #md.tris == 0) then return nil end
+    local tris, at, stop = md.tris, a + 6, z + 1
+    while at < stop do
+      local cut = stop
+      if stop - at > Scene.MODEL_PIECE then
+        local b = src:find("},{{", at + Scene.MODEL_PIECE, true)
+        if b and b < stop then cut = b + 2 end
+      end
+      local chunk = load("return {" .. src:sub(at, cut - 1) .. "}", "=model", "t", {})
+      local ok, part = pcall(chunk or error)
+      if not (ok and type(part) == "table") then return nil end
+      for i = 1, #part do tris[#tris + 1] = part[i] end
+      at = cut
+      slice("model " .. #tris)
+    end
+    return md
+  end
   local function cachedModel(spec)
     local c = Scene.cacheModels and Scene.modelCache
     if not c then return nil end
     local src = c.read(spec.name .. ".lua")
     local rgba = src and c.read(spec.name .. ".rgba")
     if not (src and rgba) then return nil end
-    local chunk = load(src, "=model", "t", {})
-    local ok, md = pcall(chunk or error)
+    slice("model read " .. spec.name)
+    local md = preSlice and Scene._modelInPieces(src)
+    local ok = md ~= nil
+    if not md then
+      ok, md = pcall(load(src, "=model", "t", {}) or error)
+    end
+    src = nil
     if not (ok and type(md) == "table" and md.tris and md.texW and #rgba == md.texW * md.texH * 4) then return nil end
     local okI, img, data = pcall(function()
       local data = love.image.newImageData(md.texW, md.texH, "rgba8", rgba)
@@ -1166,10 +1245,20 @@ return function(deps)
     local P = L and World.pretArt(L)
     if not P then return src end
     local s = layerSources[P]
-    if s then return s end
+    -- (one made without the engine's tiles - a building's anchor, read off pret's art alone -
+    -- takes them from the first caller that has them)
+    if s then
+      if not s.ts and src then s.ts = src.ts end
+      return s
+    end
     local floor = math.floor
+    -- (whether the metatile is in its table, once each: P.entries makes a table a call, and a
+    -- pixel read a call made megabytes painting a building's cell)
+    local known = {}
     local function at(m, layer, x, y)
-      if not P.entries(m) then return nil end
+      local k0 = known[m]
+      if k0 == nil then k0 = P.entries(m) ~= nil; known[m] = k0 end
+      if not k0 then return nil end
       local blk = P.subtiles(m, layer)[floor(y / 8) * 2 + floor(x / 8)]
       local k = (y % 8) * 8 + x % 8
       return blk[k], blk[64 + k]
@@ -1200,10 +1289,19 @@ return function(deps)
     if spec._model ~= nil then return spec._model end
     local ref = Buildings.reference(spec, ctx)
     if not ref then return false end
-    local src = pixelSource(NativeTileset, ref.pair)
-    if not src then return false end
+    -- (a model the cache keeps needs no tiles of its town where pret's art draws its drawing: the
+    -- engine's tiles of another town are megabytes read in, a model to build needs them)
+    local src = nil
+    local hit = layerSource(spec.layout, nil) and cachedModel(spec) or nil
+    if not hit then
+      src = pixelSource(NativeTileset, ref.pair)
+      if not src then return false end
+      -- (its town's tiles read in, if they were not: a pause after)
+      slice("tiles " .. spec.name)
+      if spec._model ~= nil then return spec._model end
+      hit = cachedModel(spec)
+    end
     spec._model = false
-    local hit = cachedModel(spec)
     if hit then
       -- (its drawing - the ground a battle lays under it - read the first time a placement asks:
       -- reading every town's off the tilesets as a save opens took most of its first seconds)
@@ -1597,6 +1695,7 @@ return function(deps)
           return World.subtiles(LL, function(m) return propMid(pair, m) end)
         end, World.neighbours)
         propFinds[L.id] = list
+        slice("props: find")
       end
       -- (the quarters every prop here leaves out of each cell's drawing: a cell two props share -
       -- a log fence's two posts - lays neither of them flat)
@@ -1611,6 +1710,7 @@ return function(deps)
           if not g or not g.mid then ok = false end
         end
         local md = ok and propModel(sp, f, cells, gx0, gy0, w, h, grid, L)
+        if md then slice("props: model") end
         prepared[n] = { cells, x0, y0, w, h, gx0, gy0, md, f }
         if md then
           for _, c in ipairs(cells) do
@@ -1627,6 +1727,7 @@ return function(deps)
       for n in ipairs(list or {}) do
         local cells, x0, y0, w, h, gx0, gy0, md, f = unpack(prepared[n], 1, 9)
         if md then
+          slice("props: ground")
           local pl = { model = md, cx = gx0, cy = gy0 }
           local tops = Buildings.tops(md)
           for _, c in ipairs(cells) do
@@ -3095,7 +3196,8 @@ return function(deps)
       if water[RP.behaviour(g)] then groundWater = true end
     end
     return setmetatable({ px = lx - i, py = ly - j, groundWater = groundWater, odd = md.ref.template ~= nil,
-                          refP = RP }, { __index = G })
+                          refP = RP, tick = preSlice and function() slice("ground plan") end or nil },
+                        { __index = G })
   end
 
   -- the runs of hedges, fences, curbs and railings in the grid, each its own model, added to
@@ -3133,6 +3235,7 @@ return function(deps)
       local _, lx, ly = where(cx, cy)
       return lx, ly
     end)
+    slice("components: runs")
     local report = {}
     local mid = function(x, y) local c = grid.at(x, y); return c and c.mid end
     -- identical blocks (the same cells round them, the same seams): one model, placed at each
@@ -3238,6 +3341,7 @@ return function(deps)
         end
         pl.ground = imageOf(run.w * 16, run.h * 16, function(data)
           for _, c in ipairs(run.cells) do
+            slice("components: ground")
             local i, j = c.cx - run.x0, c.cy - run.y0
             local k = j * run.w + i
             local whole = plan and plan.chosen[k]
@@ -3272,6 +3376,7 @@ return function(deps)
         end)
         found[#found + 1] = pl
       end
+      slice("components: " .. run.spec.name)
     end
     hd.stats.sceneRuns = #runs .. " " .. table.concat(report, " ")
   end
@@ -3333,13 +3438,13 @@ return function(deps)
   -- readied, see below
   -- (dev: Scene.wideStage - a stage-only build readies every spec the maps draw, as ours does;
   -- tests/drivers/stage_narrow.lua compares the two)
-  -- (a build run ahead through the battle's transition, Scene.preStep: a pause between its slices,
-  -- set only while that build runs; nil otherwise)
-  local preSlice
-  local function slice(what) if preSlice then preSlice(what) end end
-
   -- (dev: false to read every building that may stand in a battle's window, placeBuildings)
   Scene.TRIM_CANDIDATES = true
+  -- (each building's anchor, as placeBuildings' anchorFits finds it: { pair, a } by spec, and
+  -- its drawing of that cell - one cell's, a few tens of KB: kept, the look-alikes ask it again
+  -- in every window)
+  Scene._anchors = setmetatable({}, { __mode = "k" })
+  Scene._anchorArt = setmetatable({}, { __mode = "k" })
   local function placeBuildings(grid, NativeTileset, where, stageOnly)
     if not (Buildings and Kernel and Specs) then return {} end
     local ctx = layoutCtx()
@@ -3384,9 +3489,9 @@ return function(deps)
     local alike = alikeOf(NativeTileset, where and function(c) return select(4, where(c.cx, c.cy)) end)
     -- (the window's cells, once: the metatiles each primary tileset draws there, and one cell of
     -- each pair, metatile and layout a look-alike may be - a pair with a secondary tileset)
-    local drawnIn, looks
+    local drawnIn, looks, lookKey
     local function windowCells()
-      drawnIn, looks = {}, {}
+      drawnIn, looks, lookKey = {}, {}, {}
       local seenLook = {}
       for j = 0, grid.h - 1 do
         local row = grid.rows[j]
@@ -3408,6 +3513,7 @@ return function(deps)
                 local l = looks[primary]
                 if not l then l = {}; looks[primary] = l end
                 l[#l + 1] = o
+                lookKey[o] = o.pair .. ":" .. o.mid .. ":" .. tostring(layout)
               end
             end
           end
@@ -3416,23 +3522,45 @@ return function(deps)
     end
     local function anchorFits(spec, ref)
       if spec.parts_art then return true end
-      local src = pixelSource(NativeTileset, ref.pair)
-      if not src then return true end
-      if not drawnIn then windowCells() end
-      local lsrc = layerSource(spec.layout, src)
-      local cells = Buildings.core(spec, ref)
-      local a, art = cells[1], nil
-      for _, c in ipairs(cells) do
-        local ca = Buildings.cellsArt(spec, ref, lsrc, { c })
-        local drawn = false
-        for y = 0, 15 do
-          for x = 0, 15 do
-            if ca.px[((c[2] * 16 + y) * ca.w + c[1] * 16 + x) * 4 + 4] >= 0.5 then drawn = true; break end
-          end
-          if drawn then break end
+      local K0 = Scene._anchors[spec]
+      local src, lsrc
+      if not (K0 and K0.pair == ref.pair) then
+        -- (the first time: its drawing off pret's art where the game's maps have it - the
+        -- engine's tiles of another town are megabytes read in - else off those tiles, a pause
+        -- after)
+        lsrc = layerSource(spec.layout, nil)
+        if not lsrc then
+          src = pixelSource(NativeTileset, ref.pair)
+          if not src then return true end
+          slice("tiles " .. spec.name)
+          lsrc = layerSource(spec.layout, src)
         end
-        if drawn then a, art = c, ca; break end
       end
+      if not drawnIn then windowCells() end
+      -- (its anchor - the first core cell its drawing has pixels in - is the building's and the
+      -- tiles' alone: worked out once a session, a cell a pause, Scene._anchors, its art in
+      -- Scene._anchorArt)
+      local K = K0
+      if not (K and K.pair == ref.pair) then
+        local cells = Buildings.core(spec, ref)
+        local a, art = cells[1], nil
+        for _, c in ipairs(cells) do
+          local ca = Buildings.cellsArt(spec, ref, lsrc, { c })
+          slice("anchor " .. spec.name)
+          local drawn = false
+          for y = 0, 15 do
+            for x = 0, 15 do
+              if ca.px[((c[2] * 16 + y) * ca.w + c[1] * 16 + x) * 4 + 4] >= 0.5 then drawn = true; break end
+            end
+            if drawn then break end
+          end
+          if drawn then a, art = c, ca; break end
+        end
+        K = { pair = ref.pair, a = a, alike = {} }
+        Scene._anchors[spec] = K
+        Scene._anchorArt[spec] = art
+      end
+      local a, art = K.a, Scene._anchorArt[spec]
       if not a then return true end
       local want = ref.template[a[2] * ref.w + a[1] + 1]
       local primary = Buildings.primaryOf(ref.pair)
@@ -3442,15 +3570,35 @@ return function(deps)
       local md
       for _, o in ipairs(looks[primary] or {}) do
         if o.mid ~= want then
-          md = md or { spec = spec, ref = ref, texPx = art or Buildings.cellsArt(spec, ref, lsrc, { a }) }
-          if alike(md, o, a[1], a[2]) == true then return true end
+          -- (the answer kept, by the cell's pair, metatile and layout: the building's anchor
+          -- against that drawing, the same in every window)
+          local lk = lookKey[o]
+          local got = K.alike[lk]
+          if got == nil then
+            slice("alike " .. spec.name)
+            if not md then
+              if not art then
+                src = src or pixelSource(NativeTileset, ref.pair)
+                if not src then return true end
+                art = Buildings.cellsArt(spec, ref, lsrc or layerSource(spec.layout, src), { a })
+                Scene._anchorArt[spec] = art
+              end
+              md = { spec = spec, ref = ref, texPx = art }
+            end
+            got = alike(md, o, a[1], a[2]) == true
+            K.alike[lk] = got
+          end
+          if got then return true end
         end
       end
       return false
     end
     slice("window")
     for _, spec in ipairs(Specs) do
+      -- (the first time a session, its map's drawing read: a pause after)
+      local first = spec._ref == nil
       local ref = Buildings.reference(spec, ctx)
+      if first then slice("reference " .. spec.name) end
       local seen = false
       if ref then
         for _, m in ipairs(ref.template) do
@@ -3486,8 +3634,10 @@ return function(deps)
       if seen then
         local md = ready(spec, NativeTileset, ctx)
         if md then models[#models + 1] = md end
-        slice(spec.name)
       end
+      -- (a pause after every spec, readied or not: a build ahead while the player walks takes
+      -- a couple of milliseconds a frame)
+      slice(spec.name)
     end
     local layoutOf = where and function(c) return select(4, where(c.cx, c.cy)) end
     local found = Buildings.find(grid, models, alikeOf(NativeTileset, layoutOf), where and function(cx, cy)
@@ -3559,6 +3709,7 @@ return function(deps)
       if src then
         local gctx = groundCtx(md, anchor, a[1], a[2], where)
         local plan = gctx and Buildings.groundPlan(md, gctx)
+        slice("ground plan " .. tostring(md.spec.name))
         local g
         if plan then g = plan.ground
         else g = Buildings.groundOf(grid, pl, function(m) return src.ts.midToSlot[m] ~= nil end) end
@@ -3577,6 +3728,7 @@ return function(deps)
         end
         pl.ground = imageOf(w * 16, h * 16, function(data)
           for j = 0, h - 1 do
+            slice("ground " .. tostring(md.spec.name))
             for i = 0, w - 1 do
               local c = grid.at(pl.cx + i, pl.cy + j)
               local own = c and c.model == pl
@@ -4284,6 +4436,7 @@ return function(deps)
     if Scene.reliefRun and Scene.reliefRun.clear then Scene.reliefRun.clear() end
     Scene.setReliefBytes(nil)
     for _, spec in ipairs(Specs or {}) do spec._model = nil end
+    Scene._kept = nil
     for k in pairs(warmed) do warmed[k] = nil end
     for k in pairs(bridges) do bridges[k] = nil end
     for i = #warmQueue, 1, -1 do warmQueue[i] = nil end
@@ -4463,6 +4616,7 @@ return function(deps)
     -- the casters' ceiling: no ray climbs past the tallest of them
     local ceiling = H + 2
     for j = 0, grid.h - 1 do
+      slice("light: casters")
       for i = 0, grid.w - 1 do
         local c = grid.rows[j][i]
         local o = cell(c.cx, c.cy)
@@ -4487,6 +4641,7 @@ return function(deps)
       end
     end
     for j = 0, grid.h - 1 do
+      slice("relief: rows")
       for i = 0, grid.w - 1 do
         local c = grid.rows[j][i]
         local d, lx, ly, id, ox, oy = env.where(c.cx, c.cy)
@@ -4909,14 +5064,16 @@ return function(deps)
       phases[#phases + 1] = name .. " " .. math.floor((t - t0) * 1000 + 0.5)
       t0 = t
     end
-    local grid = Cells.build(env, px - Scene.WEST, py - Scene.NORTH,
-      Scene.WEST + Scene.EAST + 1, Scene.NORTH + Scene.SOUTH + 1)
-    local here = grid.at(px, py)
-    local hereKind = here and STAND[here.kind] and here.kind or nil
+    local function window(x, y)
+      return Cells.build(env, x - Scene.WEST, y - Scene.NORTH, Scene.WEST + Scene.EAST + 1, Scene.NORTH + Scene.SOUTH + 1)
+    end
+    -- what the battle wants of the ground (Stage.search's want), off grid `g` round the player
     local d = AHEAD[tostring(facing)] or AHEAD.up
-    local ahead = grid.at(px + d[1], py + d[2])
-    local aheadKind = ahead and STAND[ahead.kind] and ahead.kind or nil
-    local function wantOf(st)
+    local realX, realY = px, py
+    local function wantOf(st, g)
+      local here, ahead = g.at(realX, realY), g.at(realX + d[1], realY + d[2])
+      local hereKind = here and STAND[here.kind] and here.kind or nil
+      local aheadKind = ahead and STAND[ahead.kind] and ahead.kind or nil
       local want = { player = Player.surfing and "water" or hereKind }
       if Player.surfing then
         want.enemy = "water"
@@ -4929,13 +5086,60 @@ return function(deps)
       end
       return want
     end
-    local want = wantOf(st)
+    -- (the spot of its class nearest the player, Scene.spotNow: the window round the cell it was
+    -- searched from)
+    local Spots = Scene._spotK.Spots
+    local spot, grid, want
+    hd.stats.sceneSpot = nil
+    local s, sx, sy
+    if not alt and not Scene.forceWant then s, sx, sy = Scene.spotNow(st) end
+    if s then
+      grid = window(sx, sy)
+      if Spots.hash(grid) == s.hash then
+        spot, px, py = s, sx, sy
+        local w = Spots.WANT[s.class]
+        want = { player = w.player, enemy = w.enemy }
+        hd.stats.sceneSpot = ("%s at %d,%d"):format(s.class, sx, sy)
+      else
+        grid = nil
+        hd.stats.sceneSpot = "changed: searched live"
+      end
+    end
+    grid = grid or window(px, py)
+    -- (dev: Scene.forceWant, the spots' search - tests/drivers/stage_table.lua's spots)
+    local fw = Scene.forceWant
+    want = want or (fw and { player = fw.player, enemy = fw.enemy }) or wantOf(st, grid)
     phase("cells")
     slice("cells")
+    -- (the spot's stage: as its search found it from this cell)
+    local spotStage
+    if spot then
+      local rest = Camera.pose(0, 0)
+      local fx, fz = Camera.ground(rest, Scene.FEET.player[1], Scene.FEET.player[2])
+      local ex, ez = Camera.ground(rest, Scene.FEET.enemy[1], Scene.FEET.enemy[2])
+      if fx and ex then
+        local tx, tz = px + 0.5 - fx + spot.dx, py + 0.5 - fz + spot.dz
+        spotStage = { tx = tx, tz = tz, ty = spot.ty, tier = spot.tier, why = "spot", score = 0,
+                      moved = math.sqrt(spot.dx * spot.dx + spot.dz * spot.dz),
+                      feet = { player = { tx + fx, tz + fz }, enemy = { tx + ex, tz + ez } } }
+      end
+    end
+    if spotStage and stageOnly then
+      phase("spot")
+      hd.stats.scenePhases = table.concat(phases, ", ")
+      shadows = shadows or { enemy = shadow(Scene.SHADOW.enemy), player = shadow(Scene.SHADOW.player) }
+      return {
+        key = key, stageOnly = true, fromTable = true, spot = spot, ox = px, oz = py, stage = spotStage, want = want,
+        cards = 0, from = Camera.pose(px + 0.5, py + 0.5, Camera.FIELD_PITCH, Camera.FIELD_DIST),
+        to = Camera.pose(spotStage.tx, spotStage.tz + (spotStage.ty or 0), nil, nil, spotStage.ty),
+        progress = 0, frames = 0, walled = env.walled, indoor = env.indoor, frameH = spot.frameH,
+        shadows = shadows, live = {}, grid = grid, where = env.where, game = famGame,
+      }
+    end
     -- (stage-only, the stage worked out ahead where the table holds it: nothing of ours readied,
     -- no search - tableStage)
     hd.stats.sceneTable = nil
-    if stageOnly and not alt and not (st and st.double == true) and not Scene.noTable then
+    if stageOnly and not spot and not alt and not (st and st.double == true) and not Scene.noTable then
       local r, why = tableStage(gameId, env, grid, px, py, want)
       -- (a stage the table has none for: the search, as sure of it as when the table was made)
       hd.stats.sceneTable = r and "read" or r == false and "none read: searched" or tostring(why)
@@ -4988,8 +5192,10 @@ return function(deps)
       -- the game's sign metatiles, and their upper layers: a primary tileset's read through a
       -- pair of the window with the same primary (the same drawing), a secondary's through its own
       -- pair where the window has it
+      slice("signs: layers")
       local okP, posts = pcall(signPosts, env)
       posts = okP and posts or {}
+      slice("signs: posts")
       local windowPairs, byPrimary = {}, {}
       for j = 0, grid.h - 1 do
         for i = 0, grid.w - 1 do
@@ -5010,6 +5216,7 @@ return function(deps)
           if up then uppers[Signs.upperKey(up)] = true end
         end
       end
+      slice("signs: uppers")
       local okS, found = pcall(Signs.find, grid, {
         isWall = env.isWall, stands = env.stands, layers = layersOf,
         signAt = env.signAt, doorAt = env.doorAt, isHouseDoor = env.isHouseDoor,
@@ -5050,6 +5257,7 @@ return function(deps)
     slice("signs")
     -- the relief: each cell's heights and how high what stands on it is (src/scene/relief.lua)
     local R = Relief and Scene.reliefData()
+    slice("relief: read")
     hd.stats.sceneReliefError = nil
     if Scene.reliefRun then
       local st, why = Scene.reliefRun.state()
@@ -5120,6 +5328,7 @@ return function(deps)
       end
       local function liftOf(o) return o and o.liftT or base end
       for j = 0, grid.h - 1 do
+        slice("relief: border")
         for i = 0, grid.w - 1 do
           local c = grid.rows[j][i]
           if not c.rmap and c.coll == nil and not env.where(c.cx, c.cy) then
@@ -5381,7 +5590,7 @@ return function(deps)
       end
       hd.stats.sceneBlank = blank
     end
-    local stage = Stage.search(Camera, grid, {
+    local stage = spotStage or Stage.search(Camera, grid, {
       player = { cx = px, cy = py }, want = want, feet = Scene.FEET, sprites = Scene.SPRITES,
       -- (a double battle: its four spots checked where its Pokemon stand)
       spots = st.double == true and Scene.DOUBLE_SPOTS or nil,
@@ -5526,7 +5735,7 @@ return function(deps)
       end
       hd.stats.sceneVerts = table.concat(parts, ", ") .. ("; past the view's reach %d"):format(lists.dropped or 0)
     end
-    local meshes = Render.meshes(G, lists)
+    local meshes = Render.meshes(G, lists, preSlice and function() slice("meshes") end or nil)
     phase("render")
     hd.stats.scenePhases = table.concat(phases, ", ")
     if not meshes or #meshes == 0 then return nil, "no meshes" end
@@ -5546,20 +5755,31 @@ return function(deps)
       -- (Emerald 3DS's indoor, no haze: MAP_TYPE_INDOOR or SECRET_BASE; a cave's fog goes dark)
       walled = env.walled, cave = not env.outdoor and tonumber(env.def and env.def.mapType) == 4, frameH = grid.frameH,
       indoor = indoor,
+      -- (its haze off the battle's wallpaper, where it takes it: a kept scene's each battle)
+      hazeOff = not indoor and not env.outdoor,
       shadows = shadows, live = live,
       -- (for the Scene Workshop, tests/drivers/workshop.lua: what stands where, and each cell's map)
-      grid = grid, where = env.where, game = famGame,
+      grid = grid, where = env.where, game = famGame, spot = spot,
     }
     -- (built ahead: here it waits for the battle - its scene drawn once meanwhile, Scene.warmDraw
     -- - and is kept if the battle's ground is the one guessed; its haze then off the battle's
     -- wallpaper, where it takes it)
+    -- (built a slice at a time - ahead of a battle, or while the player stands about: the light's
+    -- dapple pattern, made once a session, here a stretch at a time before the scene's first draw
+    -- asks it whole)
+    slice("made")
+    if preSlice and Scene._dappleImage then pcall(Scene._dappleImage) end
     if early then
       local real
       real, wallpaper = coroutine.yield("ready", made)
-      local w = type(real) == "table" and wantOf(real) or nil
-      if not (w and w.player == want.player and w.enemy == want.enemy and (real.double == true) == (st.double == true)) then
-        return nil, "guessed wrong"
+      local same = type(real) == "table" and (real.double == true) == (st.double == true)
+      if same and spot then
+        same = Scene.spotNow(real) == spot
+      elseif same then
+        local w = wantOf(real, grid)
+        same = w.player == want.player and w.enemy == want.enemy
       end
+      if not same then return nil, "guessed wrong" end
       if not indoor and not env.outdoor then made.haze = topColour(wallpaper) or Scene.HAZE.outdoor end
     end
     return made
@@ -5826,6 +6046,89 @@ return function(deps)
     p.tag, p.made, p.why = tag, a, b
     return true
   end
+  -- ── the spot's scene built while the player walks, and kept ──
+  -- With the battle spots (src/scene/spots.lua), the scene a battle here would have is known
+  -- before any battle comes: the nearest spot's. While the player walks it is built a small slice
+  -- a frame (Scene.WALK_SLICE) and kept; a battle at that spot takes a copy of it (its own
+  -- progress, frames, haze) - nothing built through its transition, and the same scene for every
+  -- battle there. Kept until a spot further on is built; checked against the map at each battle
+  -- (its window's hash: a tree cut there since, built again). Scene.WALK_AHEAD (dev): false, never.
+  Scene.WALK_SLICE = 0.002
+  Scene.SLOW_LOG = 0.03
+  Scene.WALK_AHEAD = true
+  -- (frames the player stands still before it builds)
+  Scene.WALK_STILL = 8
+  -- { spot, scene, warmed } or nil
+  Scene._kept = nil
+  -- (in one table, the scene's: the module's locals are at Lua's limit)
+  Scene._keptK = {}
+  do
+    -- (the last answer for a wild battle, by where the player stands)
+    local spotNowAt, spotNowWas = nil, nil
+    --- The spot a battle `st` (nil: a wild one) would stand at now - its class off the player's
+    --- cell and the one ahead, as the live search would ask it - and the cell of the battle's map
+    --- it was searched from; nil where none is (no file, none near, a double battle, a map battled
+    --- on another, diving, Scene.noSpots).
+    function Scene.spotNow(st)
+      if Scene.noSpots or (st and st.double == true) or standIn() then return nil end
+      local Player, Profile = req("src.core.game3.player"), req("src.core.game3.profile")
+      -- (diving: the seabed has no spots - its battles search as ever)
+      if not (Player and Profile) or Player.underwater then return nil end
+      local okV, gameId = pcall(function() return Profile.active().id end)
+      local SpotK = Scene._spotK
+      local T = okV and SpotK.table(gameId)
+      if not T then return nil end
+      local wild = st == nil or (st.trainerId == nil)
+      local k = wild and standKey() or nil
+      if k and k == spotNowAt then return spotNowWas[1], spotNowWas[2], spotNowWas[3] end
+      local env = engineEnv(nil)
+      if not env then return nil end
+      local px, py = tonumber(Player.cellX) or 0, tonumber(Player.cellY) or 0
+      if Player.moving and Player.targetX then px, py = Player.targetX, Player.targetY end
+      local d = AHEAD[tostring(Player.facing)] or AHEAD.up
+      local probe = Cells.build(env, px - 1, py - 1, 3, 3)
+      local here, ahead = probe.at(px, py), probe.at(px + d[1], py + d[2])
+      local hereKind = here and STAND[here.kind] and here.kind or nil
+      local aheadKind = ahead and STAND[ahead.kind] and ahead.kind or nil
+      local want = { player = Player.surfing and "water" or hereKind }
+      if Player.surfing then
+        want.enemy = "water"
+      elseif st and st.trainerId ~= nil then
+        want.enemy = aheadKind
+      elseif hereKind ~= "grass" and aheadKind == "water" then
+        want.enemy = "water"
+      else
+        want.enemy = hereKind
+      end
+      local s, sx, sy = SpotK.near(T, env, px, py, SpotK.Spots.classOf(want, Player.surfing))
+      if k then spotNowAt, spotNowWas = k, { s, sx, sy } end
+      return s, sx, sy
+    end
+    -- whether the kept scene still stands as the map draws it now (its window's hash)
+    local function keptHolds(kept)
+      local env = engineEnv(nil)
+      local s = kept.scene
+      if not (env and s and s.grid) then return false end
+      local g = s.grid
+      local x0, y0 = g.rows[0][0].cx, g.rows[0][0].cy
+      return Scene._spotK.Spots.hashWith(g.w, g.h, function(i, j) return (env.mid(x0 + i, y0 + j)) end) == kept.spot.hash
+    end
+    -- a battle's own copy of the kept scene
+    local function keptCopy(kept, key, wallpaper)
+      local c = {}
+      for k, v in pairs(kept.scene) do c[k] = v end
+      c.progress, c.frames, c.key, c.keptCopy = 0, 0, key, true
+      c.projKept, c.depthKept, c.poseKept, c.look = nil, nil, nil, nil
+      if c.hazeOff then c.haze = topColour(wallpaper) or Scene.HAZE.outdoor end
+      return c
+    end
+    local function battleOn()
+      local B = req("src.core.game3.battle")
+      local ok, on = pcall(function() return B and B.isActive and B.isActive() end)
+      return ok and on == true
+    end
+    Scene._keptK.holds, Scene._keptK.copy, Scene._keptK.battleOn = keptHolds, keptCopy, battleOn
+  end
   --- (from the frame hook) Whether the warm-up waits this frame: through a battle's transition,
   --- its world built ahead meanwhile a slice a frame, and through the battle's swoop
   --- (Scene.INTRO_HOLD seconds past its last frame drawn, Scene.render), a model read a frame
@@ -5868,19 +6171,52 @@ return function(deps)
       pcall(Scene.holdEngineWarm)
     end
     local BT = req("src.core.game3.battle_transition")
+    local wanted = Scene.enabled and not Scene.noAhead and not (Scene.preWanted and not Scene.preWanted())
     if not (BT and BT.isActive and BT.isActive() == true) then
       -- (one no battle came for: dropped after a while)
-      if pre then
+      if pre and not pre.walking then
         pre.idle = (pre.idle or 0) + 1
         if pre.idle > 600 then pre = nil end
       end
-      return Scene.swooping()
-    end
-    if not pre or pre.transition ~= BT._opts then
-      pre = nil
-      if not Scene.enabled or Scene.noAhead or (Scene.preWanted and not Scene.preWanted()) then return true end
-      local k = standKey()
-      if not k then return true end
+      if Scene.swooping() then return true end
+      -- (walking: the nearest spot's scene built and kept, a small slice a frame)
+      if not (wanted and Scene.WALK_AHEAD) or Scene._keptK.battleOn() then return false end
+      -- (only once the player has stood still a moment: a slice can't always stop at its couple
+      -- of milliseconds - a town's art read the first time is tens of them - and a stutter shows
+      -- while the map scrolls, or between two steps)
+      local Player = req("src.core.game3.player")
+      local K = Scene._keptK
+      if not Player or Player.moving then K.still = 0; return false end
+      K.still = (K.still or 0) + 1
+      if K.still < Scene.WALK_STILL then return false end
+      local s = Scene.spotNow(nil)
+      local kept = Scene._kept
+      if not s then return false end
+      if kept and kept.spot == s then
+        -- (built: drawn once off the screen, its canvases made and shaders compiled - no battle's
+        -- transition does it)
+        if not kept.warmed then
+          kept.warmed = true
+          if Scene.warmDraw then pcall(Scene.warmDraw, kept.scene) end
+          return true
+        end
+        return false
+      end
+      if not (pre and pre.walking and pre.spot == s) then
+        pre = { walking = true, spot = s, frames = 0, co = coroutine.create(function()
+          return "done", build({}, nil, nil, false, false)
+        end) }
+      end
+      if pre.tag == "done" then
+        if pre.made and not pre.failed and pre.made.spot == pre.spot then
+          Scene._kept = { spot = pre.spot, scene = pre.made }
+          hd.stats.sceneKept = ("%s, built in %d frames"):format(tostring(pre.made.spot and pre.made.spot.class), pre.frames)
+        end
+        pre = nil
+        return false
+      end
+      if pre.failed then return false end
+    else
       -- (the battle guessed: a trainer's if the transition names one, a double if that trainer's
       -- data says so)
       local opts = BT._opts
@@ -5890,11 +6226,40 @@ return function(deps)
         local okT, t = pcall(function() return Trainers and Trainers.get(guess.trainerId) end)
         guess.double = okT and type(t) == "table" and t.doubleBattle == true or nil
       end
-      pre = { transition = opts, at = k, frames = 0, co = coroutine.create(function()
-        return "done", build(guess, nil, nil, false, true)
-      end) }
+      -- (the spot this battle stands at: its kept scene - nothing to build, drawn once off the
+      -- screen if it never was - or its build carried on at the transition's pace)
+      local here = wanted and Scene.spotNow(guess) or nil
+      local kept = Scene._kept
+      if here and kept and kept.spot == here then
+        if pre and pre.walking then pre = nil end
+        if not kept.warmed then
+          kept.warmed = true
+          if Scene.warmDraw then pcall(Scene.warmDraw, kept.scene) end
+        end
+        return true
+      end
+      if pre and pre.walking then
+        if here and pre.spot == here then pre.walking, pre.transition = false, opts else pre = nil end
+      end
+      if not pre or pre.transition ~= opts then
+        pre = nil
+        if not wanted then return true end
+        local k = standKey()
+        if not k then return true end
+        pre = { transition = opts, at = k, frames = 0, co = coroutine.create(function()
+          return "done", build(guess, nil, nil, false, true)
+        end) }
+      end
+      if pre.failed then return true end
+      -- (a spot's build, done: drawn once off the screen, as a battle's built ahead is)
+      if pre.tag == "done" then
+        if pre.spot and pre.made and not pre.warmed then
+          pre.warmed = true
+          if Scene.warmDraw then pcall(Scene.warmDraw, pre.made) end
+        end
+        return true
+      end
     end
-    if pre.failed or pre.tag == "done" then return true end
     -- (built: drawn once, off the screen, the frame after - the canvases made and the shaders
     -- compiled before the battle's first frame needs them)
     if pre.tag == "ready" then
@@ -5909,13 +6274,14 @@ return function(deps)
     local last, lastKB = t0, collectgarbage("count")
     preSlice = function(what)
       local now, kb = clock(), collectgarbage("count")
-      -- (dev: the stretches between two pauses over 30 ms or 4 MB made, Scene._ahead().slow)
-      if now - last > 0.03 or kb - lastKB > 4096 then
+      -- (dev: the stretches between two pauses over Scene.SLOW_LOG (30 ms) or 4 MB made,
+      -- Scene._ahead().slow)
+      if now - last > Scene.SLOW_LOG or kb - lastKB > 4096 then
         pre.slow = pre.slow or {}
         pre.slow[#pre.slow + 1] = ("%s %.0f ms %+.0f KB"):format(tostring(what), (now - last) * 1000, kb - lastKB)
       end
       last, lastKB = now, kb
-      if now - t0 >= Scene.PRE_SLICE then
+      if now - t0 >= (pre.walking and Scene.WALK_SLICE or Scene.PRE_SLICE) then
         coroutine.yield("slice")
         t0 = clock()
         last, lastKB = t0, collectgarbage("count")
@@ -5946,8 +6312,33 @@ return function(deps)
         -- (stage-only: what it reads may come from the cache, nothing it makes goes into it)
         local keep = Scene.keepNone
         Scene.keepNone = keep or stageOnly == true
+        -- (the spot this battle stands at: its scene's build finished here, then kept; and a copy
+        -- of the kept scene this battle's own - nothing built, where the map still draws it so)
+        local here = not stageOnly and Scene.spotNow(st) or nil
+        if p and p.spot and not p.failed and here == p.spot then
+          preSlice = nil
+          local okR = true
+          while okR and (p.tag == nil or p.tag == "slice") do okR = resume(p) end
+          if okR and p.tag == "done" and p.made and p.made.spot == p.spot then
+            Scene._kept = { spot = p.spot, scene = p.made, warmed = p.warmed }
+            hd.stats.sceneAhead = ("built ahead in %d frames"):format(p.frames)
+            hd.stats.sceneAheadSlow = p.slow and table.concat(p.slow, ", ") or nil
+          else
+            hd.stats.sceneAhead = "dropped: " .. tostring(p.failed or p.why or p.tag)
+          end
+          p = nil
+        end
+        local kept = Scene._kept
+        if here and kept and kept.spot == here then
+          if Scene._keptK.holds(kept) then
+            ok, made = true, Scene._keptK.copy(kept, key, wallpaper)
+            hd.stats.sceneAhead = hd.stats.sceneAhead or "kept"
+          else
+            Scene._kept = nil
+            hd.stats.sceneAhead = "kept: the map changed since"
+          end
         -- (built ahead through the transition: finished here, the player where it began)
-        if p and not stageOnly and not p.failed and p.at == standKey() then
+        elseif p and not p.spot and not stageOnly and not p.failed and p.at == standKey() then
           preSlice = nil
           local okR = true
           while okR and (p.tag == nil or p.tag == "slice") do okR = resume(p) end
@@ -5963,10 +6354,17 @@ return function(deps)
         elseif p then
           hd.stats.sceneAhead = "dropped: " .. (stageOnly and "stage-only" or p.failed or "moved")
         end
-        if not (hd.stats.sceneAhead and hd.stats.sceneAhead:find("^built")) then
+        if not ok then
           ok, made, why = pcall(build, st, key, wallpaper, stageOnly == true)
         end
         Scene.keepNone = keep
+        -- (built at a spot, ahead or here: kept for the battles after it, this one a copy as
+        -- theirs are)
+        if ok and made and made.spot and not stageOnly and not made.keptCopy then
+          local kept = { spot = made.spot, scene = made, warmed = true }
+          Scene._kept = kept
+          made = Scene._keptK.copy(kept, key, wallpaper)
+        end
       end
       hd.stats.sceneMs = love.timer and math.floor((love.timer.getTime() - t0) * 1000 + 0.5) or nil
       if not ok then
@@ -6043,22 +6441,32 @@ return function(deps)
   local dappleImg
   local function dappleImage()
     if dappleImg == nil then
-      dappleImg = false
+      -- (no mark while it is made: a build ahead pauses in it, and may be dropped; whoever ends
+      -- first keeps theirs)
+      local img0 = false
       if Light and Light.makeDapple then
         local ok, img = pcall(function()
           local D = Light.DAPPLE_DIM
           local data = love.image.newImageData(D, D)
-          Light.makeDapple(function(x, y, v) data:setPixel(x, y, v / 255, v / 255, v / 255, 1) end)
+          -- (in a build ahead, a pause every 1024 pixels)
+          local n = 0
+          Light.makeDapple(function(x, y, v)
+            data:setPixel(x, y, v / 255, v / 255, v / 255, 1)
+            n = n + 1
+            if n % 1024 == 0 then slice("dapple") end
+          end)
           local im = G.newImage(data)
           im:setFilter("linear", "linear")
           im:setWrap("repeat", "repeat")
           return im
         end)
-        if ok and img then dappleImg = img end
+        if ok and img then img0 = img end
       end
+      if dappleImg == nil then dappleImg = img0 end
     end
     return dappleImg or nil
   end
+  Scene._dappleImage = dappleImage
 
   -- the light for a pose (src/scene/light.lua: Emerald 3DS's, by the game's weather as it is
   -- this frame, as SetGrade sets it each frame): the haze's colour, the render's fog, the sky

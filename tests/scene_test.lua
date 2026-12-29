@@ -1884,6 +1884,12 @@ do
   local A2 = f2.layouts.LAYOUT_A
   check(dropped2 == 4 and A2.base == 16 and A2.terraces["0,0"] and A2.terraces["9,8"] == nil and next(A2.behind) == nil
     and #o2[A2.terraces] == 1, "one mostly redrawn keeps its marks only where its block is Emerald's")
+  -- (the open-air list: only the game's own layouts - Ruby has no Navel Rock, and applyFixes
+  -- stops at a name it doesn't know, the whole relief with it)
+  local f3, o3 = Post.json('{"open_air":["LAYOUT_A","LAYOUT_GONE"],"layouts":{}}')
+  local dropped3 = Post.trustedFixes(f3, o3, function(name) return name == "LAYOUT_A" and r or nil end)
+  check(dropped3 == 1 and #f3.open_air == 1 and f3.open_air[1] == "LAYOUT_A",
+    "the open-air list keeps only the layouts the game has")
 end
 
 -- the game's tileset family (src/scene/family.lua): Emerald's cuts and FireRed's
@@ -2485,8 +2491,8 @@ do
     end
   end
   -- (only what a cache is built from: the camera, the light, the weather, the screen effects, the
-  -- drawing, the trees and their art, the workshop's tuning, the Battle Camera and the stages
-  -- worked out ahead are read fresh every session)
+  -- drawing, the trees and their art, the workshop's tuning, the Battle Camera, the stages and
+  -- the battle spots worked out ahead are read fresh every session)
   local FRESH = { camera = true, stage = true, render = true, light = true, lighting = true, sunfx = true,
                   weather = true, screenfx = true, tune = true, cache = true, trees = true, trees_game = true,
                   battle_weather = true, orbit = true, sv69 = true, papermon = true, stages = true,
@@ -2495,7 +2501,7 @@ do
   table.sort(files)
   for _, path in ipairs(files) do
     local base = path:match("([^/]+)%.%w+$")
-    if base and not FRESH[base] and not base:find("_tune$") then
+    if base and not FRESH[base] and not base:find("_tune$") and not base:find("^spots") then
       local f = io.open(path, "rb")
       local s = f and f:read("*a") or ""
       if f then f:close() end
@@ -2539,8 +2545,8 @@ do
   end
   check(want == line, "cache guard: the 3D cache's inputs match their recorded versions (tests/cache_guard.txt)")
 
-  -- The stages worked out ahead (assets/scene/stages_firered.bin, src/scene/stages.lua) are the
-  -- search's over the world the cache's inputs make, through the stage search and the camera: a
+  -- The stages worked out ahead (assets/scene/stages_firered.bin, src/scene/stages.lua) and the
+  -- battle spots (assets/scene/spots_<game>.bin) are the search's over the world the cache's inputs make, through the stage search and the camera: a
   -- change to any of those may move a battle's stage, and the table must be made again (or the
   -- change found to move none). tests/stage_guard.txt keeps their hash; STAGE_GUARD_WRITE=1
   -- writes it.
@@ -2567,7 +2573,7 @@ do
   end
   if swant ~= sline then
     print("  what the battle stages worked out ahead come from changed (" .. swant .. " -> " .. sline .. "):")
-    print("  if a battle's stage may move, make the table again (DEVELOPMENT.md, the stage table); then")
+    print("  if a battle's stage may move, make the table and the spots again (DEVELOPMENT.md); then")
     print("  (or if none moves) run STAGE_GUARD_WRITE=1 luajit tests/scene_test.lua to record it.")
   end
   check(swant == sline, "stage guard: the stage table's inputs match their recorded hash (tests/stage_guard.txt)")
@@ -3433,6 +3439,102 @@ do
   Scene.introAt = nil
   for _, n in ipairs(names) do package.loaded[n] = saved[n] end
   love = savedLove
+end
+
+-- -------------------------------------------------------------------- battle spots
+do
+  local Spots = dofile("src/scene/spots.lua")()
+  local text = table.concat({
+    "WVSP 1",
+    "L LAYOUT_A 40 30",
+    "P land 10 10 0 -3 0 3 160 10.5 10.5 1a2b",
+    "P land 30 20 1 -3 0 3 160 30.5 20.5 3c4d",
+    "P fish 12 25 0 -4 0 2 160 12.5 25.5 5e6f",
+    "L LAYOUT_B 10 10",
+    "P land 5 5 0 -3 0 3 160 5.5 5.5 7a8b",
+  }, "\n")
+  local t = Spots.read(text)
+  check(t and t.layouts.LAYOUT_A and #t.layouts.LAYOUT_A.spots == 3 and #t.layouts.LAYOUT_B.spots == 1,
+    "spots: a file reads into its layouts")
+  local s = t.layouts.LAYOUT_A.spots[2]
+  check(s.class == "land" and s.x == 30 and s.dz == -3 and s.frameH == 160 and s.hash == "3c4d",
+    "...every field of a spot")
+  check(Spots.read("WVSP 9\n") == nil and Spots.read(nil) == nil, "...another version or no file: no table")
+  check(Spots.nearest(t, "LAYOUT_A", "land", 12, 11) == t.layouts.LAYOUT_A.spots[1], "the nearest spot of the class")
+  check(Spots.nearest(t, "LAYOUT_A", "land", 27, 18) == t.layouts.LAYOUT_A.spots[2], "...the other one nearer it")
+  check(Spots.nearest(t, "LAYOUT_A", "fish", 12, 11) == t.layouts.LAYOUT_A.spots[3], "...of its class only")
+  check(Spots.nearest(t, "LAYOUT_A", "surf", 12, 11) == nil, "...none of the class: searched live")
+  check(Spots.nearest(t, "LAYOUT_A", "land", 10 + Spots.REACH + 2, 10) == nil
+    or Spots.nearest(t, "LAYOUT_A", "land", 10 + Spots.REACH + 2, 10) ~= t.layouts.LAYOUT_A.spots[1],
+    "...one out of reach is not used")
+  check(Spots.nearest(t, "LAYOUT_B", "land", 5 + Spots.REACH + 1, 5) == nil, "...out of every spot's reach: none")
+  check(Spots.nearest(t, "LAYOUT_C", "land", 1, 1) == nil, "...a map with no spots: none")
+  check(Spots.classOf({ player = "grass", enemy = "grass" }) == "land" and Spots.classOf({ enemy = "water" }) == "fish"
+    and Spots.classOf({ enemy = "water" }, true) == "surf", "a battle's class from its want")
+  local mids = { [0] = { [0] = 1, 2 }, { [0] = 3, 4 } }
+  local function midAt(i, j) return mids[j][i] end
+  local h1 = Spots.hashWith(2, 2, midAt)
+  check(h1 == Spots.hashWith(2, 2, midAt), "a window's hash is the same for the same cells")
+  mids[1][1] = 5
+  check(h1 ~= Spots.hashWith(2, 2, midAt), "...and changes when a cell does (a script set a tile)")
+  check(Spots.hashWith(2, 2, function() return nil end) ~= Spots.hashWith(2, 2, function() return 0 end),
+    "...no tile is not tile 0")
+
+  -- want "clear": both on open ground, not in the grass beside it
+  local map = field(60, 60, "g")
+  for y = 1, 60 do map[y] = string.rep("g", 34) .. string.rep(".", 26) end
+  local grid = Cells.build(fakeEnv(map), 0, 0, 60, 60)
+  local best = Stage.search(Camera, grid, { player = { cx = 34, cy = 40 }, want = { player = "clear", enemy = "clear" },
+    feet = FEET, sprites = SPRITES })
+  local a = best and grid.at(math.floor(best.feet.player[1]), math.floor(best.feet.player[2]))
+  local e = best and grid.at(math.floor(best.feet.enemy[1]), math.floor(best.feet.enemy[2]))
+  check(a and e and a.kind ~= "grass" and e.kind ~= "grass", "want clear: both Pokemon off the grass ("
+    .. tostring(a and a.kind) .. ", " .. tostring(e and e.kind) .. ")")
+  local grassy = Stage.search(Camera, grid, { player = { cx = 34, cy = 40 }, want = { player = "grass", enemy = "grass" },
+    feet = FEET, sprites = SPRITES })
+  local ga = grassy and grid.at(math.floor(grassy.feet.player[1]), math.floor(grassy.feet.player[2]))
+  check(ga and ga.kind == "grass", "...where want grass keeps them in it")
+end
+
+do
+  -- a battle at a spot gets its own copy of the scene kept there: its swoop from the start, its
+  -- camera and look its own, the built world (grid, meshes) shared
+  local Scene = dofile("src/scene/init.lua")({ Camera = Camera, hd = { real = {}, stats = {} } })
+  local grid = {}
+  local scene = { progress = 1, frames = 40, key = "old", projKept = {}, poseKept = {}, look = {}, grid = grid,
+    hazeOff = true, haze = { 1, 1, 1 } }
+  local c = Scene._keptK.copy({ scene = scene, spot = {} }, "new", nil)
+  check(c ~= scene and c.progress == 0 and c.frames == 0 and c.key == "new" and c.keptCopy == true,
+    "kept scene: a battle's copy starts its swoop afresh")
+  check(c.projKept == nil and c.poseKept == nil and c.look == nil and c.grid == grid,
+    "...its camera its own, the world shared")
+  check(c.haze ~= scene.haze and type(c.haze) == "table", "...a haze off the battle's own wallpaper where the map has none")
+  check(scene.progress == 1 and scene.projKept ~= nil and scene.look ~= nil, "...the kept scene untouched")
+end
+
+do
+  -- a cached model read a piece at a time (a build run a slice a frame): the same table as read
+  -- whole, cut between two triangles however small the pieces
+  local Scene = dofile("src/scene/init.lua")({ Camera = Camera, hd = { real = {}, stats = {} } })
+  local parts = { "return {primaryOnly=false,texW=4,texH=2,core={{0,1},{2,3},},tris={" }
+  for i = 1, 40 do
+    parts[#parts + 1] = ("{{%d,0.5,-1,0.25,1},{%d,1,2,0,0},{3,%d,4,1,0.5},shade=%g},"):format(i, -i, i * 2, i / 40)
+  end
+  parts[#parts + 1] = "},live={pair=\"a/b\",mid=7,frames=2,texels={1,0.5,}}}"
+  local src = table.concat(parts)
+  local whole = assert(load(src))()
+  local function same(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+  end
+  for _, piece in ipairs({ 1, 50, 300, 1e9 }) do
+    Scene.MODEL_PIECE = piece
+    local md = Scene._modelInPieces(src)
+    check(md and #md.tris == 40 and same(md, whole), "model in pieces of " .. piece .. ": the same table as read whole")
+  end
+  check(Scene._modelInPieces("return {texW=1}") == nil, "...a source not as written: nil, read whole")
 end
 
 print(("%d/%d checks passed (battle scene)"):format(passed, passed + failed))

@@ -55,8 +55,10 @@ Pokémon evolves and when an egg hatches.
 ### 🏞️ Battles in a 3D world
 
 Set **Battle Scene** to **Overworld** and battles leave the flat backdrop behind. The camera
-swoops down from the overworld, and you fight on open ground near where you stand. The 3D world
-is put together while the screen wipes into the battle, so the fight starts without a pause. Around you
+swoops down from the overworld, and you fight on the most open ground nearby: every place has a
+few battle spots picked ahead, off the tall grass so both Pokémon stand in plain view. The 3D world
+is built ahead while you stand about, or as the screen wipes into the battle, so the fight starts
+without a pause. Around you
 are the towns, gyms, trees and buildings, rebuilt in 3D from the game's own art and lit by the
 time of day and the weather. Hoenn's caves rise and fall in 3D too, with their ledges, bridges and
 loose rocks. A battle's own weather fills the world too, from a Rain Dance to a

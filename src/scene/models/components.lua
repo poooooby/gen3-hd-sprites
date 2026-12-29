@@ -181,28 +181,37 @@ return function(K, Fence)
   --- south, north = { { i, j } } (cells whose neighbour that way is the run's, another block's),
   --- east, west = { [j] = true } (rows the run goes on in past that side) } (piece_spec). A run
   --- reaching past the grid ends at its edge.
+  local DIRS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
   function C.find(grid, specs, at)
     specs = specs or C.SPECS
     local runs = {}
-    local seen = {}
+    -- (the cells each spec's runs took, by its name: a grid's cells are its own tables; and its
+    -- tiles by pair, asked once - a key string a cell a spec made megabytes a window)
+    local seenBy = {}
     for _, spec in ipairs(specs) do
+      local seen = seenBy[spec.name]
+      if not seen then seen = {}; seenBy[spec.name] = seen end
+      local tilesBy = {}
       for j = 0, grid.h - 1 do
         for i = 0, grid.w - 1 do
           local cell = grid.rows[j][i]
-          local k = spec.name .. ":" .. cell.cx .. "," .. cell.cy
-          local tiles = cell.mid and not seen[k] and tilesIn(spec, cell.pair)
+          local tiles
+          if cell.mid and not seen[cell] then
+            local p = cell.pair
+            tiles = tilesBy[p or false]
+            if tiles == nil then tiles = tilesIn(spec, p) or false; tilesBy[p or false] = tiles end
+          end
           if tiles and tiles[cell.mid] then
             local pair = cell.pair
             local todo, cells = { cell }, {}
-            seen[k] = true
+            seen[cell] = true
             while #todo > 0 do
               local c = table.remove(todo)
               cells[#cells + 1] = c
-              for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+              for _, d in ipairs(DIRS) do
                 local n = grid.at(c.cx + d[1], c.cy + d[2])
-                local nk = n and (spec.name .. ":" .. n.cx .. "," .. n.cy)
-                if n and not seen[nk] and n.pair == pair and n.mid and tiles[n.mid] then
-                  seen[nk] = true
+                if n and not seen[n] and n.pair == pair and n.mid and tiles[n.mid] then
+                  seen[n] = true
                   todo[#todo + 1] = n
                 end
               end
