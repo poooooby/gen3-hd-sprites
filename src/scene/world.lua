@@ -481,6 +481,12 @@ return function(deps)
     return p
   end
 
+  --- The tilesets' drawings read so far let go of (caches alone: read again when next asked).
+  function World.releaseArt()
+    local s = load()
+    if s then s.arts, s.pretPairs, s.pretTilesets = {}, {}, {} end
+  end
+
   --- A layout's roles (Roles.new over its adapter, cached), or nil.
   function World.roles(L)
     local s = load()

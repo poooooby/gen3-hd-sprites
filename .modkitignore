@@ -56,3 +56,4 @@ tests/drivers/papermon_battle.lua
 tests/drivers/stage_narrow.lua
 tests/drivers/stage_table.lua
 tools/stage_pack.py
+tools/spots_pick.py

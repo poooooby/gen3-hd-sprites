@@ -3513,6 +3513,23 @@ do
 end
 
 do
+  -- the rooms just built let go of once the cache keeps them, once a session
+  local released, kept = 0, true
+  local Scene = dofile("src/scene/init.lua")({ Camera = Camera, hd = { real = {}, stats = {} },
+    World = { releaseArt = function() released = released + 1 end } })
+  Scene.cacheModels = true
+  Scene.modelCache = { exists = function(n) return kept and n == "rooms.index" end }
+  local function st(t) t.errors = t.errors or {}; return t end
+  kept = false
+  check(not Scene._releaseRooms(st({ done = true })), "rooms built but not on disk: held")
+  kept = true
+  check(not Scene._releaseRooms(st({})), "...nor while they are being built")
+  check(not Scene._releaseRooms(st({ done = true, cached = true })), "...nor those read off the cache")
+  check(not Scene._releaseRooms(st({ done = true, errors = { "x" } })), "...nor with an error")
+  check(Scene._releaseRooms(st({ done = true })) and released == 1, "built and kept: let go of, the art with them")
+  check(not Scene._releaseRooms(st({ done = true })) and released == 1, "...once a session")
+end
+do
   -- a cached model read a piece at a time (a build run a slice a frame): the same table as read
   -- whole, cut between two triangles however small the pieces
   local Scene = dofile("src/scene/init.lua")({ Camera = Camera, hd = { real = {}, stats = {} } })

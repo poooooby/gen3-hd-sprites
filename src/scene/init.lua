@@ -2765,10 +2765,28 @@ return function(deps)
         st.error, st.co = tostring(err), nil
       elseif coroutine.status(st.co) == "dead" then
         st.co, st.done = nil, true
+        Scene._releaseRooms(st)
       end
       if budget then break end
     end
     return st
+  end
+  --- The rooms just built and kept on disk, let go of: every room's pieces and the tilesets read
+  --- for them were some 350 MB held the rest of the session (FireRed), each of the engine's full
+  --- collections (Game3.stepGC) 150-290 ms over them. The next battle indoors reads them back off
+  --- the cache, as every later session does. Once a session: a cache that does not read back is
+  --- built again, and that one stays. Returns whether it let go.
+  function Scene._releaseRooms(st)
+    local c = Scene.cacheModels and not Scene.keepNone and Scene.modelCache
+    if Scene._roomsReleased or Scene.roomsBuildAfresh or st.cached or not st.done or #st.errors > 0
+        or not (c and c.exists and c.exists("rooms.index")) then return false end
+    Scene._roomsReleased = true
+    if roomRun == st then roomRun = nil end
+    if World and World.releaseArt then World.releaseArt() end
+    -- (LuaJIT's compiled traces keep the tables they were compiled over: dropped with them)
+    local J = rawget(_G, "jit")
+    if J and J.flush then pcall(J.flush) end
+    return true
   end
   -- (dev: the rooms' job, afresh with `fresh`, run a slice of `budget` seconds: its state)
   function Scene._roomsJob(budget, fresh, watch)
@@ -4442,6 +4460,7 @@ return function(deps)
     for i = #warmQueue, 1, -1 do warmQueue[i] = nil end
     warmedAll = false
     roomRun = nil
+    Scene._roomsReleased = nil
     Scene.modelsFromCache, Scene.modelsBuilt = 0, 0
   end
 

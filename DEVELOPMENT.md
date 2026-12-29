@@ -1940,8 +1940,15 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
     after setting off worst 13 against 9 ms; standing frames worst 19 against 5 ms (three over 16.7).
     FireRed's Pallet Town, the same walk: walking frames' median 6.9 against 7.1 ms, worst 19 against
     31 ms, standing worst 24 against 39 ms; its longest stretches 16-19 ms (the cells, the vertices).
-    Left out of those: one frame of 120-180 ms a run, build or no build, where `Game3.stepGC` collects
-    in full as the heap first passes 256 MB (the engine's; the next is at twice what is left).
+    Left out of those: one frame of 120-180 ms a run where `Game3.stepGC` collects in full past
+    256 MB (then at twice what is left): those sessions were building the rooms, next.
+  - **The rooms let go of (`Scene._releaseRooms`):** the session that first builds a game's rooms held
+    every piece, the registry and the tilesets read for them until it closed: FireRed 566 MB in use
+    against 109 with Battle Scene on Classic, and a full collection of 150-290 ms each time the heap
+    doubled. Once `rooms.index` is written they are dropped (once a session), with
+    `World.releaseArt` and `jit.flush` (compiled traces keep the tables they were compiled over):
+    178 MB, as a later session's. The next battle indoors reads the index back (25 ms). While they are
+    being built the heap still grows, and the engine still collects in full.
 - **When a game's cache moves on (`relief_run.lua`, `src/prompt.lua`):** a version bump
   (`Run.VERSION`, `Run.RULES`, `Scene.MODELS_VERSION`) or new map data gives a game a new key, and
   the old cache is never read again.
