@@ -419,6 +419,8 @@ return function(mod)
         end,
         -- (built only while the battle scene is on: a player who keeps Classic never pays for it)
         wanted = function() return Engine.Scene.enabled == true end,
+        -- (Papermon's field on: a relief already kept is read for the stage search, none is built)
+        cacheOnly = function() return Engine.papermonField and Engine.papermonField() == true end,
       })
       if okR and type(run) == "table" then
         reliefRun = run
@@ -561,6 +563,9 @@ return function(mod)
   if Engine.Scene then
     mod.events:on("map.entered", function(ev)
       if not (ev and ev.mapId and Engine.Scene.enabled) then return end
+      -- (Papermon's field on: its world is the battles', never ours - nothing of ours is readied
+      -- or cached; a battle's stage search readies only what it looks at, src/gen3.lua's sceneFor)
+      if Engine.papermonField and Engine.papermonField() then return end
       -- (this map's models first; then, Scene Cache on, every town's built and kept that the
       -- cache does not hold yet)
       pcall(Engine.Scene.warm, ev.mapId)
@@ -611,7 +616,9 @@ return function(mod)
   local Prompt
   if Engine.Scene then
     local promptOf = loadSibling(mod, "src/prompt.lua")
-    local okP, p = pcall(function() return type(promptOf) == "function" and promptOf({ mod = mod, Scene = Engine.Scene }) end)
+    local okP, p = pcall(function() return type(promptOf) == "function" and promptOf({ mod = mod, Scene = Engine.Scene,
+      -- (no 3D question or build offer while Papermon's field is on: its world is the battles')
+      aside = function() return Engine.papermonField and Engine.papermonField() == true end }) end)
     if okP and type(p) == "table" then
       Prompt = p
       hd.prompt = p

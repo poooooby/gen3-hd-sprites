@@ -380,6 +380,8 @@ return function(deps)
     return pruneN - pruneAt + 1
   end
 
+  -- (the cache key last looked in while only the cache was wanted: deps.cacheOnly)
+  local lookedIn
   function Run.start()
     if state == "running" or state == "ready" then return end
     clock = (love and love.timer and love.timer.getTime) or os.clock
@@ -387,11 +389,20 @@ return function(deps)
     if not k then state, detail = "idle", "no game"; return end
     key, game = k, id
     noteKey()
+    -- (cache only, and this game's cache was looked in already: not again every frame)
+    local only = deps.cacheOnly and deps.cacheOnly() == true
+    if only and lookedIn == k then state, detail = "idle", "cache only"; return end
     local okR, cached = pcall(function() return deps.cache and deps.cache:read(key) end)
     local M = okR and type(cached) == "string" and #cached > 16 and Relief.decode(cached) or nil
     if M then
       ready(cached, "cached", M)
       log("%s: relief read from the cache (%d KiB)", game, math.floor(#cached / 1024))
+      return
+    end
+    -- (deps.cacheOnly(): another mod's world is the battles' - Papermon's - so none is built)
+    if only then
+      lookedIn = k
+      state, detail = "idle", "cache only"
       return
     end
     if not (Terraces and WorldMaps) then

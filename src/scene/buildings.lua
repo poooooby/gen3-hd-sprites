@@ -80,13 +80,8 @@ local function key3(r, g, b)
   return floor(r * 255 + 0.5) * 65536 + floor(g * 255 + 0.5) * 256 + floor(b * 255 + 0.5)
 end
 
---- The spec's drawing, ground transparent: { w, h (pixels), px = { r, g, b, a, ... } } or nil.
---- src.under(mid, x, y) / src.over(mid, x, y) -> r, g, b, a (0..1) of a metatile's lower and
---- upper layers in the reference's tileset pair, or nil when it has no such metatile.
-function Buildings.art(spec, ref, src)
-  local w, h = ref.w, ref.h
-  local W, H = w * 16, h * 16
-  -- the ground's lower-layer quarters, and pixels
+-- the spec's ground: its lower-layer quarters (as keys) and pixels
+local function groundsOf(spec, src)
   local quarters, grounds = {}, {}
   for _, g in ipairs(spec.ground or {}) do
     if src.under(g, 0, 0) ~= nil then
@@ -105,72 +100,127 @@ function Buildings.art(spec, ref, src)
       grounds[#grounds + 1] = pix
     end
   end
+  return quarters, grounds
+end
+
+-- cell (cx, cy)'s pixels of the drawing into px (W pixels a row), as Buildings.art paints them
+local function paintCell(spec, ref, src, quarters, grounds, px, W, cx, cy)
+  if not owns(spec, cx, cy) then return end
+  local m = ref.template[cy * ref.w + cx + 1]
+  if src.under(m, 0, 0) == nil then return end
+  for q = 0, 3 do
+    local parts = {}
+    for k = 0, 63 do
+      local lx, ly = (q % 2) * 8 + k % 8, floor(q / 2) * 8 + floor(k / 8)
+      local r, g, b = src.under(m, lx, ly)
+      parts[k + 1] = key3(r, g, b)
+    end
+    local isGround = quarters[table.concat(parts, ",")] == true
+    for k = 0, 63 do
+      local lx, ly = (q % 2) * 8 + k % 8, floor(q / 2) * 8 + floor(k / 8)
+      local X, Y = cx * 16 + lx, cy * 16 + ly
+      local o = (Y * W + X) * 4
+      local r1, g1, b1, a1 = src.over(m, lx, ly)
+      if a1 and a1 > 0.5 then
+        px[o + 1], px[o + 2], px[o + 3], px[o + 4] = r1, g1, b1, 1
+      elseif not isGround then
+        local r0, g0, b0 = src.under(m, lx, ly)
+        local keep = true
+        if spec.ground_px then
+          local c = parts[k + 1]
+          for _, gp in ipairs(grounds) do
+            if gp[ly * 16 + lx] == c then keep = false; break end
+          end
+        end
+        if keep then px[o + 1], px[o + 2], px[o + 3], px[o + 4] = r0, g0, b0, 1 end
+      end
+    end
+  end
+end
+
+-- the colours a building never has (ground_rgb), as the game stores them (5 bits a channel)
+local function groundColours(spec)
+  local set = {}
+  for _, c in ipairs(spec.ground_rgb) do
+    set[floor(c[1] * 31 / 255 + 0.5) * 1024 + floor(c[2] * 31 / 255 + 0.5) * 32 + floor(c[3] * 31 / 255 + 0.5)] = true
+  end
+  return set
+end
+
+-- the last passes over pixel X, Y (o its offset): the ground's colours cleared, and what lies
+-- outside the spec's `keep` boxes
+local function finishPixel(spec, set, px, o, X, Y)
+  if set and px[o + 4] >= 0.5 and set[floor(px[o + 1] * 31 + 0.5) * 1024 + floor(px[o + 2] * 31 + 0.5) * 32
+      + floor(px[o + 3] * 31 + 0.5)] then
+    px[o + 1], px[o + 2], px[o + 3], px[o + 4] = 0, 0, 0, 0
+  end
+  if spec.keep then
+    local inside = false
+    for _, r in ipairs(spec.keep) do
+      if X >= r[1] and X < r[3] and Y >= r[2] and Y < r[4] then inside = true; break end
+    end
+    if not inside then px[o + 4] = 0 end
+  end
+end
+
+--- The spec's drawing, ground transparent: { w, h (pixels), px = { r, g, b, a, ... } } or nil.
+--- src.under(mid, x, y) / src.over(mid, x, y) -> r, g, b, a (0..1) of a metatile's lower and
+--- upper layers in the reference's tileset pair, or nil when it has no such metatile.
+function Buildings.art(spec, ref, src)
+  local w, h = ref.w, ref.h
+  local W, H = w * 16, h * 16
+  local quarters, grounds = groundsOf(spec, src)
   local px = {}
   for i = 1, W * H * 4 do px[i] = 0 end
   for cy = 0, h - 1 do
-    for cx = 0, w - 1 do
-      if owns(spec, cx, cy) then
-        local m = ref.template[cy * w + cx + 1]
-        if src.under(m, 0, 0) ~= nil then
-          for q = 0, 3 do
-            local parts = {}
-            for k = 0, 63 do
-              local lx, ly = (q % 2) * 8 + k % 8, floor(q / 2) * 8 + floor(k / 8)
-              local r, g, b = src.under(m, lx, ly)
-              parts[k + 1] = key3(r, g, b)
-            end
-            local isGround = quarters[table.concat(parts, ",")] == true
-            for k = 0, 63 do
-              local lx, ly = (q % 2) * 8 + k % 8, floor(q / 2) * 8 + floor(k / 8)
-              local X, Y = cx * 16 + lx, cy * 16 + ly
-              local o = (Y * W + X) * 4
-              local r1, g1, b1, a1 = src.over(m, lx, ly)
-              if a1 and a1 > 0.5 then
-                px[o + 1], px[o + 2], px[o + 3], px[o + 4] = r1, g1, b1, 1
-              elseif not isGround then
-                local r0, g0, b0 = src.under(m, lx, ly)
-                local keep = true
-                if spec.ground_px then
-                  local c = parts[k + 1]
-                  for _, gp in ipairs(grounds) do
-                    if gp[ly * 16 + lx] == c then keep = false; break end
-                  end
-                end
-                if keep then px[o + 1], px[o + 2], px[o + 3], px[o + 4] = r0, g0, b0, 1 end
-              end
-            end
-          end
-        end
-      end
+    for cx = 0, w - 1 do paintCell(spec, ref, src, quarters, grounds, px, W, cx, cy) end
+  end
+  -- (colours the building never has: the ground painted in its own cells - a parasol's shadow on
+  -- the sand)
+  local set = spec.ground_rgb and groundColours(spec) or nil
+  if set or spec.keep then
+    for Y = 0, H - 1 do
+      for X = 0, W - 1 do finishPixel(spec, set, px, (Y * W + X) * 4, X, Y) end
     end
   end
-  if spec.ground_rgb then
-    -- colours the building never has: the ground painted in its own cells (a parasol's shadow on
-    -- the sand), compared as the game stores them (5 bits a channel)
-    local set = {}
-    for _, c in ipairs(spec.ground_rgb) do
-      set[floor(c[1] * 31 / 255 + 0.5) * 1024 + floor(c[2] * 31 / 255 + 0.5) * 32 + floor(c[3] * 31 / 255 + 0.5)] = true
-    end
-    for i = 0, W * H - 1 do
-      local o = i * 4
-      if px[o + 4] >= 0.5 and set[floor(px[o + 1] * 31 + 0.5) * 1024 + floor(px[o + 2] * 31 + 0.5) * 32
-          + floor(px[o + 3] * 31 + 0.5)] then
+  return { w = W, h = H, px = px }
+end
+
+--- One cell's part of the drawing alone: the cells `cells` ({ { cx, cy }, ... }) as Buildings.art
+--- draws them, the rest of px unset - { w, h, px } at the whole drawing's size, for looking at a
+--- few cells without the rest (the stage-only build's anchor check, src/scene/init.lua).
+function Buildings.cellsArt(spec, ref, src, cells)
+  local W, H = ref.w * 16, ref.h * 16
+  local quarters, grounds = groundsOf(spec, src)
+  local set = spec.ground_rgb and groundColours(spec) or nil
+  local px = {}
+  for _, c in ipairs(cells) do
+    local cx, cy = c[1], c[2]
+    for y = 0, 15 do
+      for x = 0, 15 do
+        local o = ((cy * 16 + y) * W + cx * 16 + x) * 4
         px[o + 1], px[o + 2], px[o + 3], px[o + 4] = 0, 0, 0, 0
       end
     end
-  end
-  if spec.keep then
-    for Y = 0, H - 1 do
-      for X = 0, W - 1 do
-        local inside = false
-        for _, r in ipairs(spec.keep) do
-          if X >= r[1] and X < r[3] and Y >= r[2] and Y < r[4] then inside = true; break end
-        end
-        if not inside then px[(Y * W + X) * 4 + 4] = 0 end
+    paintCell(spec, ref, src, quarters, grounds, px, W, cx, cy)
+    for y = 0, 15 do
+      for x = 0, 15 do
+        local X, Y = cx * 16 + x, cy * 16 + y
+        finishPixel(spec, set, px, (Y * W + X) * 4, X, Y)
       end
     end
   end
   return { w = W, h = H, px = px }
+end
+
+--- Whether a tileset pair has a secondary tileset (where Buildings.find looks for look-alikes).
+function Buildings.hasSecondary(pair)
+  local sec = type(pair) == "string" and pair:match("__(.+)$")
+  -- (a pair the engine names otherwise: FireRed's "pallet_outdoor")
+  if not sec and type(pair) == "string" and Buildings.family and Buildings.family.namespace then
+    sec = select(2, Buildings.family.pairNames(pair))
+  end
+  return sec ~= nil and sec ~= "0" and sec ~= "NULL"
 end
 
 --- The cells (i, j; 0-based) that must repeat for the building to stand: the owned cells of the
@@ -215,8 +265,16 @@ end
 --- A spec with `owned` cells stands only where it was drawn, or at its `repeat_at` places (its
 --- map's own cells { x, y }; Fortree's houses): at(cx, cy) -> the cell's place in its map and its
 --- layout's name (the grid's own cells if nil).
-function Buildings.find(grid, models, alike, at)
+--- also (optional): specs left out of `models` whose own copies still keep look-alikes off.
+function Buildings.find(grid, models, alike, at, also)
   local byAnchor, loose, order, canonical = {}, {}, {}, {}
+  for _, s in ipairs(also or {}) do
+    if s.layout and s.rect then
+      local k = s.layout .. ":" .. s.rect[1] .. "," .. s.rect[2]
+      canonical[k] = canonical[k] or {}
+      canonical[k][s.name] = true
+    end
+  end
   for n, md in ipairs(models) do
     local a = md.core[1]
     local m = md.ref.template[a[2] * md.ref.w + a[1] + 1]
@@ -244,14 +302,7 @@ function Buildings.find(grid, models, alike, at)
     end
     return false
   end
-  local function hasSecondary(pair)
-    local sec = type(pair) == "string" and pair:match("__(.+)$")
-    -- (a pair the engine names otherwise: FireRed's "pallet_outdoor")
-    if not sec and type(pair) == "string" and Buildings.family and Buildings.family.namespace then
-      sec = select(2, Buildings.family.pairNames(pair))
-    end
-    return sec ~= nil and sec ~= "0" and sec ~= "NULL"
-  end
+  local hasSecondary = Buildings.hasSecondary
   -- the look-alike check, once per model, cell of it, metatile and pair
   local memo = {}
   local function matches(md, o, i, j)

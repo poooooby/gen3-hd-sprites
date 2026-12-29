@@ -140,7 +140,8 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
   sets in scenes of its own are its own: WoobleView steps aside for them. With the add-on off,
   and for the battles it leaves such as double battles, WoobleView's battle takes over, and with
   **Battle Scene** on it takes place in Papermon's own 3D world (with a Papermon version that
-  shares its world for battles; otherwise on the game's backdrop), never in WoobleView's.
+  shares its world for battles; otherwise on the game's backdrop), never in WoobleView's, so
+  WoobleView builds no 3D world of its own and doesn't ask about one.
 
 ## 📌 Good to Know
 

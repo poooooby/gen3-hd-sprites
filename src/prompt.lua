@@ -11,7 +11,8 @@
 -- (src.mods.ManagerState.setOption, as the Gen 3 manager calls it), and "asked already" is a
 -- file in the mod's cache for each game (P.flagFor), kept apart from what Clear 3D Cache deletes.
 --
--- deps = { mod, Scene (src/scene/init.lua: cacheJob, cacheClear) }.
+-- deps = { mod, Scene (src/scene/init.lua: cacheJob, cacheClear), aside (optional: () -> true while
+-- another mod's world is the battles' - Papermon's field on - when no question is asked) }.
 
 return function(deps)
   local mod, Scene = deps.mod, deps.Scene
@@ -616,6 +617,9 @@ return function(deps)
     if option("scene_build", "idle") == "go" then
       quiet = 0
       startBuild()
+    elseif deps.aside and deps.aside() then
+      -- (Papermon's field on: no question, none marked asked - it comes once Papermon is off)
+      return
     elseif not asked() then
       quiet = 0
       if option("battle_scene", "classic") == "classic" then
