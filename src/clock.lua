@@ -12,9 +12,16 @@ return function(mod)
   Clock.DEX = "national_dex_gen3"
   Clock.EVERY = 1.0
 
+  -- (kept once loaded: the sandbox's require scans and allocates on every call from a mod)
+  local reqKept = {}
   local function engine(name)
-    local ok, m = pcall(require, name)
-    return ok and type(m) == "table" and m or nil
+    local m = reqKept[name]
+    if m then return m end
+    local ok
+    ok, m = pcall(require, name)
+    m = ok and type(m) == "table" and m or nil
+    reqKept[name] = m
+    return m
   end
 
   local function dexOption(key)

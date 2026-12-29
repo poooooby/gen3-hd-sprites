@@ -266,7 +266,8 @@ end
 --- map's own cells { x, y }; Fortree's houses): at(cx, cy) -> the cell's place in its map and its
 --- layout's name (the grid's own cells if nil).
 --- also (optional): specs left out of `models` whose own copies still keep look-alikes off.
-function Buildings.find(grid, models, alike, at, also)
+--- tick (optional): called after each cell of the grid (a build run a slice at a time pauses there).
+function Buildings.find(grid, models, alike, at, also, tick)
   local byAnchor, loose, order, canonical = {}, {}, {}, {}
   for _, s in ipairs(also or {}) do
     if s.layout and s.rect then
@@ -376,6 +377,7 @@ function Buildings.find(grid, models, alike, at, also)
           end
         end
       end
+      if tick then tick() end
     end
   end
   -- (FireRed's own specs, read off look-alike tiles - its towns draw one kit in several sizes: one
@@ -608,6 +610,37 @@ function Buildings.texPixels(md)
   end
   md.texPx = out
   return out
+end
+
+--- The model's texture over its cell (i, j), as texPixels has it there: 16 x 16 texels, 4 numbers a
+--- texel (1-based, row by row; none past the texture: clear). Kept a cell at a time - the look-alike
+--- check reads a cell or two of a model, and a whole texture as numbers is megabytes.
+function Buildings.cellPixels(md, i, j)
+  local cells = md.cellPx
+  if not cells then cells = {}; md.cellPx = cells end
+  local k = j * 4096 + i
+  local px = cells[k]
+  if px then return px end
+  px = {}
+  local data = not md.texPx and md._data
+  local art = not (data and data.getPixel) and Buildings.texPixels(md) or nil
+  local w, h
+  if art then w, h = art.w, art.h else w, h = data:getWidth(), data:getHeight() end
+  for y = 0, 15 do
+    for x = 0, 15 do
+      local X, Y, o = i * 16 + x, j * 16 + y, (y * 16 + x) * 4
+      if X < 0 or Y < 0 or X >= w or Y >= h then
+        px[o + 1], px[o + 2], px[o + 3], px[o + 4] = 0, 0, 0, 0
+      elseif art then
+        local q = (Y * w + X) * 4
+        px[o + 1], px[o + 2], px[o + 3], px[o + 4] = art.px[q + 1], art.px[q + 2], art.px[q + 3], art.px[q + 4]
+      else
+        px[o + 1], px[o + 2], px[o + 3], px[o + 4] = data:getPixel(X, Y)
+      end
+    end
+  end
+  cells[k] = px
+  return px
 end
 
 --- Whether the model's texture draws texel (X, Y).

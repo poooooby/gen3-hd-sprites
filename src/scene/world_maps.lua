@@ -17,9 +17,16 @@
 return function(deps)
   local WorldMaps = {}
 
+  -- (kept once loaded: the sandbox's require scans and allocates on every call from a mod)
+  local reqKept = {}
   local function req(name)
-    local ok, m = pcall(require, name)
-    return ok and type(m) == "table" and m or nil
+    local m = reqKept[name]
+    if m then return m end
+    local ok
+    ok, m = pcall(require, name)
+    m = ok and type(m) == "table" and m or nil
+    reqKept[name] = m
+    return m
   end
 
   function WorldMaps.input(tick)

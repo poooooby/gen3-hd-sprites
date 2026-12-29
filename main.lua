@@ -308,6 +308,8 @@ return function(mod)
     if ok and type(Scene) == "table" then
       Engine.Scene = Scene
       hd.scene = Scene
+      -- (no battle built ahead while Papermon's field is on: its battles are stage-only)
+      Scene.preWanted = function() return not (Engine.papermonField and Engine.papermonField()) end
       hd.sceneRenderer = Scene.render
       hd.sceneOverlay = Scene.overlay
     end
@@ -428,7 +430,10 @@ return function(mod)
         models = function(name, tick) return Engine.Scene.modelCells(name, tick) end,
         -- (Ruby's and Sapphire's check of their maps against Emerald's prints: src/scene/prints.lua)
         prints = function() return Engine.Scene.prints and Engine.Scene.prints() or nil end,
-        onFrame = function() Engine.Scene.warmStep() end,
+        -- (a battle's transition on: its world built ahead instead, Scene.preStep)
+        onFrame = function()
+          if not (Engine.Scene.preStep and Engine.Scene.preStep()) then Engine.Scene.warmStep() end
+        end,
         -- (a game key's models folder, and the files an older one can hold: its cache's record, and
         -- the pruning of an old one once the cache moves on, relief_run.lua)
         modelsDir = function(k) return "models/v" .. Engine.Scene.MODELS_VERSION .. "/" .. k end,

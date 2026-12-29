@@ -1792,8 +1792,8 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
     every town back: that took a phone's first 5-10 seconds.
   - **A cached model's `art`** (its drawing off the tilesets, the ground a placement lays under
     it) is read the first time something asks `md.art` (a metatable on the model, dropped once
-    read). Look-alike matching uses the texture's data (`Buildings.texPixels` / `texCover`) and
-    must not touch `md.art` where `md._data` is there. Reading every model's art at warm-up was
+    read). Look-alike matching uses the texture's data (`Buildings.cellPixels`, a cell at a time,
+    and `texCover`) and must not touch `md.art` where `md._data` is there. Reading every model's art at warm-up was
     about 70% of the cost.
   - **The relief** is decoded once: `Run.start` hands its decode to `onReady`, and
     `Scene.setReliefBytes(bytes, M)` views it.
@@ -1803,6 +1803,36 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
     on Android. Emerald, cache built, JIT off: 126 frames and 4.1 s of work before, 38 frames and
     0.35 s after. Still left: the first `Scene.warm` loads the World (about 0.2 s), and the relief
     is read (about 0.14 s).
+  - **A battle's world built through its transition (`Scene.preStep`):** the frame hook
+    (main.lua's `onFrame`) calls `Scene.preStep` before the warm-up, which waits while it works.
+    While `battle_transition.isActive()`, it runs `build` in a coroutine, `Scene.PRE_SLICE` (8 ms)
+    a frame. The build pauses at its `slice(what)` calls: after each spec readied, each cell of
+    `Buildings.find` and each row and building of `Render.vertices` (their `tick`), each row of
+    the trees' cells and of the relief art, and between phases. `slice` does nothing outside a
+    build ahead.
+    - **The guess:** the battle isn't there yet, so the build takes the transition's
+      `_opts.trainerId` (a trainer's ground is the cell the player faces) and that trainer's
+      `doubleBattle`. It yields "ready" just before the haze, which needs the wallpaper.
+      `forBattle` finishes it (all at once if the transition ran out) and keeps it if the player
+      still stands where it began (`standKey`) and `wantOf(st)` and `st.double` are as guessed.
+      Otherwise it is "dropped: ..." and the battle builds as ever.
+    - **Never** for a stage-only build (Papermon's field: `Scene.preWanted` false) or with
+      `Scene.noAhead`. One no battle claims is dropped 600 idle calls after its transition.
+      `hd.stats.sceneAhead` says what happened; `Scene._ahead().slow` (dev) lists the stretches
+      between pauses over 30 ms or 4 MB made.
+    - **Numbers** (first battle straight after loading, cache built): Emerald Route 101, the
+      battle's first frame 700 ms to 80-90 ms (the game's own start), built in 46-54 of the
+      transition's 88 frames, a trainer's and a double trainer's alike. FireRed Route 1, 1,050 +
+      200 ms to about 100 ms, the rest of a build that needs all 72 frames. Transition frames
+      mostly stay under 80 ms (a cached spec's read is 15-50 ms and can't be split), plus one
+      full collection of about 140 ms: the engine's `Game3.stepGC` collects in full past
+      `GC_CEILING_KB`, and the build's garbage gets there. Stepping the collector from
+      `preStep` made it worse.
+    - **Ahead of it:** `Scene.warm` queues the trees' art (`treesArt`, 100-120 ms once a game)
+      first. Kanto's art only comes off a map drawn with the General tileset, since an indoor
+      pair would keep `false`. The look-alike check reads a cell of a model's texture
+      (`Buildings.cellPixels`); `texPixels` of every loose model made about 56 MB of garbage in
+      one frame.
 - **When a game's cache moves on (`relief_run.lua`, `src/prompt.lua`):** a version bump
   (`Run.VERSION`, `Run.RULES`, `Scene.MODELS_VERSION`) or new map data gives a game a new key, and
   the old cache is never read again.

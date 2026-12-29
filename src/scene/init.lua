@@ -3283,25 +3283,25 @@ return function(deps)
   -- pret composes it (layerSource: the upper layer where it draws, the lower under it); of a
   -- metatile its layout draws a signpost with (World.signMetatiles) the lower layer alone, the
   -- signpost standing for its upper (gen_voxel_buildings.same_building_pixels). The model's
-  -- texture as it is built (Buildings.texPixels). layoutOf(cell) -> the cell's layout.
+  -- texture as it is built (Buildings.cellPixels). layoutOf(cell) -> the cell's layout.
   local function alikeOf(NativeTileset, layoutOf)
     return function(md, cell, i, j)
       local src0 = pixelSource(NativeTileset, cell.pair)
       local src = src0 and layoutOf and layerSource(layoutOf(cell), src0) or src0
       if not src or src.under(cell.mid, 0, 0) == nil then return false end
-      local art = Buildings.texPixels(md)
+      local px = Buildings.cellPixels(md, i, j)
       local L = World and layoutOf and World.layout(layoutOf(cell))
       local lowerOnly = L and World.signMetatiles(L)[cell.mid] == true
       local owned = 0
       for y = 0, 15 do
         for x = 0, 15 do
-          local o = ((j * 16 + y) * art.w + i * 16 + x) * 4
-          if art.px[o + 4] >= 0.5 then
+          local o = (y * 16 + x) * 4
+          if px[o + 4] >= 0.5 then
             owned = owned + 1
             local r, g, b, a
             if not lowerOnly then r, g, b, a = src.over(cell.mid, x, y) end
             if not (a and a > 0.5) then r, g, b = src.under(cell.mid, x, y) end
-            if not r or key5(r, g, b) ~= key5(art.px[o + 1], art.px[o + 2], art.px[o + 3]) then return false end
+            if not r or key5(r, g, b) ~= key5(px[o + 1], px[o + 2], px[o + 3]) then return false end
           end
         end
       end
@@ -3326,6 +3326,11 @@ return function(deps)
   -- readied, see below
   -- (dev: Scene.wideStage - a stage-only build readies every spec the maps draw, as ours does;
   -- tests/drivers/stage_narrow.lua compares the two)
+  -- (a build run ahead through the battle's transition, Scene.preStep: a pause between its slices,
+  -- set only while that build runs; nil otherwise)
+  local preSlice
+  local function slice(what) if preSlice then preSlice(what) end end
+
   local function placeBuildings(grid, NativeTileset, where, stageOnly)
     if not (Buildings and Kernel and Specs) then return {} end
     local ctx = layoutCtx()
@@ -3430,6 +3435,7 @@ return function(deps)
       end
       return false
     end
+    slice("window")
     for _, spec in ipairs(Specs) do
       local ref = Buildings.reference(spec, ctx)
       local seen = false
@@ -3467,6 +3473,7 @@ return function(deps)
       if seen then
         local md = ready(spec, NativeTileset, ctx)
         if md then models[#models + 1] = md end
+        slice(spec.name)
       end
     end
     local layoutOf = where and function(c) return select(4, where(c.cx, c.cy)) end
@@ -3474,7 +3481,8 @@ return function(deps)
       local _, lx, ly, id = where(cx, cy)
       local L = id and World and World.layout(id)
       return lx, ly, L and L.name or nil
-    end, also)
+    end, also, preSlice and function() slice("find") end)
+    slice("find")
     -- the kits' blocks (Rustboro's), each modelled from its own drawing where it stands
     local secondaryOf = function(pair)
       if not Components then return nil end
@@ -3584,18 +3592,21 @@ return function(deps)
           end
         end)
       end
+      slice("ground " .. tostring(md.spec.name))
     end
     -- the rooms' walls and furniture (src/scene/models/interiors.lua)
     if Interiors and World and where then
       local okR, err = pcall(placeRooms, grid, found, where)
       if not okR then hd.stats.sceneRoomError = tostring(err) end
     end
+    slice("rooms")
     -- the objects drawn as a block of upper-layer subtiles wherever they land (sea rocks,
     -- boulders, sea stacks: src/scene/props.lua)
     if Props and World and where then
       local okP, err = pcall(placeProps, grid, NativeTileset, found, where)
       if not okP then hd.stats.sceneBuildingError = "props: " .. tostring(err) end
     end
+    slice("props")
     -- the cable car's poles and cable (src/scene/models/cable.lua)
     if Cable and World and where and Components and hoennTilesets() then
       local okK, err = pcall(placeCable, grid, NativeTileset, found, where)
@@ -3606,6 +3617,7 @@ return function(deps)
       local okB, err = pcall(placeBridges, grid, NativeTileset, found, where)
       if not okB then hd.stats.sceneBridgeError = tostring(err) end
     end
+    slice("cable, bridges")
     -- the objects of no fixed shape (hedges, fences, curbs, railings), found by their runs
     if Components then
       local okC, extra = pcall(placeComponents, grid, NativeTileset, found, where)
@@ -3695,6 +3707,18 @@ return function(deps)
     end
     local ctx = layoutCtx()
     local n = 0
+    -- (the trees' art, read once a game - first, so a battle's world built through its
+    -- transition, Scene.preStep, finds it ready; Kanto's off the map's own tiles, where they are
+    -- the General tileset's)
+    if Trees then
+      local Lw = World and World.layout(mapId)
+      local pair = Lw and Lw.pair
+      if not Trees.kanto or (pair and select(2, Trees.tilesets(pair))) then
+        table.insert(warmQueue, 1, function()
+          treesArt(NativeTileset, Trees.kanto and { w = 1, h = 1, rows = { [0] = { [0] = { pair = pair } } } } or nil)
+        end)
+      end
+    end
     -- (and the game's sign posts and this map's roles, read once a game: src/scene/world.lua)
     if World then
       warmQueue[#warmQueue + 1] = function()
@@ -4771,6 +4795,7 @@ return function(deps)
             end
           end
         end
+        slice("relief art")
       end
     end
     pass()
@@ -4785,6 +4810,7 @@ return function(deps)
             if p then data:setPixel(sx + x, sy + y, p[1], p[2], p[3], 1) end
           end
         end
+        slice("relief art's atlas")
       end
     end)
     if not image then return nil end
@@ -4802,7 +4828,11 @@ return function(deps)
   local built = setmetatable({}, { __mode = "k" })
   Scene.last = nil
 
-  local function build(st, key, wallpaper, stageOnly)
+  -- `early`: run through the battle's transition (Scene.preStep), in a coroutine - a slice at a time,
+  -- for `st` as guessed off the transition (a trainer's or a wild battle, single or double); at its end it
+  -- yields "ready" and waits for the battle's state and wallpaper, and keeps nothing if it guessed
+  -- the battle's ground wrong (a double, say)
+  local function build(st, key, wallpaper, stageOnly, early)
     -- (a map battled on another, Scene.STAND_IN: the Abandoned Ship's cabins on its deck)
     local alt, altX, altY, altFacing = standIn()
     local env = engineEnv(alt)
@@ -4871,17 +4901,22 @@ return function(deps)
     local d = AHEAD[tostring(facing)] or AHEAD.up
     local ahead = grid.at(px + d[1], py + d[2])
     local aheadKind = ahead and STAND[ahead.kind] and ahead.kind or nil
-    local want = { player = Player.surfing and "water" or hereKind }
-    if Player.surfing then
-      want.enemy = "water"
-    elseif st and st.trainerId ~= nil then
-      want.enemy = aheadKind
-    elseif hereKind ~= "grass" and aheadKind == "water" then
-      want.enemy = "water"          -- fishing
-    else
-      want.enemy = hereKind
+    local function wantOf(st)
+      local want = { player = Player.surfing and "water" or hereKind }
+      if Player.surfing then
+        want.enemy = "water"
+      elseif st and st.trainerId ~= nil then
+        want.enemy = aheadKind
+      elseif hereKind ~= "grass" and aheadKind == "water" then
+        want.enemy = "water"          -- fishing
+      else
+        want.enemy = hereKind
+      end
+      return want
     end
+    local want = wantOf(st)
     phase("cells")
+    slice("cells")
     -- (stage-only, the stage worked out ahead where the table holds it: nothing of ours readied,
     -- no search - tableStage)
     hd.stats.sceneTable = nil
@@ -4917,6 +4952,7 @@ return function(deps)
     -- (the trees' art, read before any tree part is: a tree whose art the game cannot supply is
     -- none, Trees.missing)
     if Trees then treesArt(NativeTileset, grid) end
+    slice("trees")
     -- (a cell's place in its own map: a spec with owned cells stands only where it is drawn)
     local okB, placed = pcall(placeBuildings, grid, NativeTileset, env.where, stageOnly and not Scene.wideStage)
     if not okB then
@@ -4929,6 +4965,7 @@ return function(deps)
       hd.stats.sceneBuildings = table.concat(names, " ")
     end
     phase("buildings")
+    slice("components")
     -- the signposts: signs, lamps, posts and boulders as thin solids of their own pixels
     local signs = {}
     if Signs and not env.indoor then
@@ -4995,6 +5032,7 @@ return function(deps)
       end
     end
     phase("signs")
+    slice("signs")
     -- the relief: each cell's heights and how high what stands on it is (src/scene/relief.lua)
     local R = Relief and Scene.reliefData()
     hd.stats.sceneReliefError = nil
@@ -5116,6 +5154,7 @@ return function(deps)
       end
     end
     phase("relief")
+    slice("relief")
     -- the trees' cells (Emerald 3DS's voxel_battle.c ReadCell, voxel_tree.c AgainstRock and
     -- EmitGround), on an outdoor map drawn with the General tileset:
     --   * for the stage search, a small tree's trunk 1.8 tiles tall, a 2x2 tree's cells and a
@@ -5269,6 +5308,7 @@ return function(deps)
             end
           end
         end
+        slice("trees' cells")
       end
     end
     -- the rest of ReadCell's heights, by VoxelWorld_ClassifyTile's shape (a tree's cell is flat
@@ -5361,16 +5401,19 @@ return function(deps)
     local okLt, light = pcall(sceneLighting, grid, env, maps, signs)
     if not okLt then hd.stats.sceneLightError, light = tostring(light), nil else hd.stats.sceneLightError = nil end
     phase("light")
+    slice("light")
     -- (Kanto's trees in less detail the further they stand from the battle: Trees.DETAIL)
     if Trees then Trees.detailAt = { stage.tx, stage.tz } end
     local VR = Scene.VIEW_RANGE
     local range = VR and { VR[2] + Scene.VIEW_MARGIN, px + 0.5, py + 0.5, stage.tx, stage.tz } or nil
     local okV, lists = pcall(Render.vertices, grid, tilesFor(NativeTileset), px, py,
       { Trees = Trees, image = treesArt(NativeTileset, grid), outdoor = env.trees == true },
-      { Buildings = Buildings, placements = placed, solids = solidColours() }, light, range)
+      { Buildings = Buildings, placements = placed, solids = solidColours() }, light, range,
+      preSlice and function() slice("vertices") end)
     if Trees then Trees.detailAt = nil end
     if not okV then error(lists, 0) end
     phase("vertices")
+    slice("vertices")
     if lists.skirts and hd.stats.sceneRelief then
       local k = lists.skirts
       hd.stats.sceneRelief = hd.stats.sceneRelief .. ("; skirts: belt %d, seam %d, gap %d (%s)"):format(k.belt, k.seam, k.gap,
@@ -5457,6 +5500,7 @@ return function(deps)
     -- (models whose texels follow a tile animation, in this scene)
     hd.stats.sceneLive = #live
     phase("relief art")
+    slice("relief art")
     -- (the scene's vertices by layer: what its build and upload cost scale with)
     do
       local parts = {}
@@ -5471,6 +5515,15 @@ return function(deps)
     phase("render")
     hd.stats.scenePhases = table.concat(phases, ", ")
     if not meshes or #meshes == 0 then return nil, "no meshes" end
+    -- (built ahead: here it waits for the battle - kept if its ground is the one guessed)
+    if early then
+      local real
+      real, wallpaper = coroutine.yield("ready")
+      local w = type(real) == "table" and wantOf(real) or nil
+      if not (w and w.player == want.player and w.enemy == want.enemy and (real.double == true) == (st.double == true)) then
+        return nil, "guessed wrong"
+      end
+    end
     shadows = shadows or { enemy = shadow(Scene.SHADOW.enemy), player = shadow(Scene.SHADOW.player) }
     local indoor = env.indoor
     -- (a stand-in shown outdoors, the battle's wallpaper an indoor one: the outdoor sky)
@@ -5728,6 +5781,89 @@ return function(deps)
   --- mod gave a world (Scene.setWorld) is built as that world, not the map. `stageOnly`: the
   --- battle drawn in another mod's world (src/scene/papermon.lua) - only the stage and the
   --- camera's poses are made (scene.stageOnly, no meshes). It holds for the battle state's scene.
+  -- ── the battle built ahead, through its transition ──
+  -- A wild or trainer battle opens with its transition (the swirl, about 1.5 s). From its first
+  -- frames the battle's world is built a slice a frame (Scene.PRE_SLICE seconds of work, from the
+  -- frame hook: main.lua's onFrame, the warm-up waiting meanwhile), up to the stage search, which
+  -- waits for the battle itself; the battle then finishes it (forBattle): its stage, light and
+  -- meshes. Only where the player still stands as when it began (map, cell, facing, surfing); a
+  -- mod's battle world, a stage-only build or an error and it is dropped, the battle built as
+  -- ever. Scene.preWanted() (main.lua): not while Papermon's field is on. Scene.noAhead (dev):
+  -- never.
+  Scene.PRE_SLICE = 0.008
+  local pre
+  local function standKey()
+    local Player, Runtime = req("src.core.game3.player"), req("src.core.game3.runtime")
+    local sess = Runtime and Runtime.getSession and Runtime.getSession()
+    if not (Player and sess) then return nil end
+    local px, py = Player.cellX, Player.cellY
+    if Player.moving and Player.targetX then px, py = Player.targetX, Player.targetY end
+    return ("%s:%s:%s:%s:%s"):format(tostring(sess.map), tostring(px), tostring(py), tostring(Player.facing),
+      tostring(Player.surfing == true))
+  end
+  local function resume(p, ...)
+    local ok, tag, a, b = coroutine.resume(p.co, ...)
+    if not ok then p.failed = tostring(tag); return false end
+    p.tag, p.made, p.why = tag, a, b
+    return true
+  end
+  --- (from the frame hook) Whether a battle's transition is on: its world is built ahead meanwhile,
+  --- a slice a frame (the warm-up waits).
+  function Scene.preStep()
+    local BT = req("src.core.game3.battle_transition")
+    if not (BT and BT.isActive and BT.isActive() == true) then
+      -- (one no battle came for: dropped after a while)
+      if pre then
+        pre.idle = (pre.idle or 0) + 1
+        if pre.idle > 600 then pre = nil end
+      end
+      return false
+    end
+    if not pre or pre.transition ~= BT._opts then
+      pre = nil
+      if not Scene.enabled or Scene.noAhead or (Scene.preWanted and not Scene.preWanted()) then return true end
+      local k = standKey()
+      if not k then return true end
+      -- (the battle guessed: a trainer's if the transition names one, a double if that trainer's
+      -- data says so)
+      local opts = BT._opts
+      local guess = { trainerId = type(opts) == "table" and opts.trainerId or nil }
+      if guess.trainerId ~= nil then
+        local Trainers = req("src.core.game3.scripting.trainers")
+        local okT, t = pcall(function() return Trainers and Trainers.get(guess.trainerId) end)
+        guess.double = okT and type(t) == "table" and t.doubleBattle == true or nil
+      end
+      pre = { transition = opts, at = k, frames = 0, co = coroutine.create(function()
+        return "done", build(guess, nil, nil, false, true)
+      end) }
+    end
+    if pre.failed or pre.tag == "ready" or pre.tag == "done" then return true end
+    local clock = love and love.timer and love.timer.getTime or os.clock
+    local t0 = clock()
+    local last, lastKB = t0, collectgarbage("count")
+    preSlice = function(what)
+      local now, kb = clock(), collectgarbage("count")
+      -- (dev: the stretches between two pauses over 30 ms or 4 MB made, Scene._ahead().slow)
+      if now - last > 0.03 or kb - lastKB > 4096 then
+        pre.slow = pre.slow or {}
+        pre.slow[#pre.slow + 1] = ("%s %.0f ms %+.0f KB"):format(tostring(what), (now - last) * 1000, kb - lastKB)
+      end
+      last, lastKB = now, kb
+      if now - t0 >= Scene.PRE_SLICE then
+        coroutine.yield("slice")
+        t0 = clock()
+        last, lastKB = t0, collectgarbage("count")
+      end
+    end
+    pre.frames = pre.frames + 1
+    resume(pre)
+    preSlice = nil
+    return true
+  end
+
+  -- (dev: the build ahead's state, for the drivers)
+  function Scene._ahead() return pre end
+
   function Scene.forBattle(st, key, wallpaper, stageOnly)
     if not Scene.enabled or type(st) ~= "table" then return nil end
     local s = built[st]
@@ -5735,13 +5871,35 @@ return function(deps)
       local t0 = love.timer and love.timer.getTime() or 0
       local w = key ~= nil and Scene.worlds[key] or nil
       local ok, made, why
+      local p = pre
+      pre = nil
+      hd.stats.sceneAhead = nil
       if w then
         ok, made, why = pcall(buildWorld, key, w)
       else
         -- (stage-only: what it reads may come from the cache, nothing it makes goes into it)
         local keep = Scene.keepNone
         Scene.keepNone = keep or stageOnly == true
-        ok, made, why = pcall(build, st, key, wallpaper, stageOnly == true)
+        -- (built ahead through the transition: finished here, the player where it began)
+        if p and not stageOnly and not p.failed and p.at == standKey() then
+          preSlice = nil
+          local okR = true
+          while okR and (p.tag == nil or p.tag == "slice") do okR = resume(p) end
+          if okR and p.tag == "ready" then okR = resume(p, st, wallpaper) end
+          if okR and p.tag == "done" and p.made then
+            ok, made, why = true, p.made, p.why
+            if made then made.key = key end
+            hd.stats.sceneAhead = ("built ahead in %d frames"):format(p.frames)
+            hd.stats.sceneAheadSlow = p.slow and table.concat(p.slow, ", ") or nil
+          else
+            hd.stats.sceneAhead = "dropped: " .. tostring(p.failed or p.why or p.tag)
+          end
+        elseif p then
+          hd.stats.sceneAhead = "dropped: " .. (stageOnly and "stage-only" or p.failed or "moved")
+        end
+        if not (hd.stats.sceneAhead and hd.stats.sceneAhead:find("^built")) then
+          ok, made, why = pcall(build, st, key, wallpaper, stageOnly == true)
+        end
         Scene.keepNone = keep
       end
       hd.stats.sceneMs = love.timer and math.floor((love.timer.getTime() - t0) * 1000 + 0.5) or nil

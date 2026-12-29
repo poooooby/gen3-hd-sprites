@@ -206,7 +206,9 @@ end
 --- (src/scene/buildings.lua); the cells it covers (cell.model) lay its ground and nothing else.
 --- light (optional) = { L = a src/scene/lighting.lua lighting, H = how far the mesh's frame lies
 --- under Emerald 3DS's world, in height and rows }: every face lit by the sun as theirs is.
-function Render.vertices(grid, tiles, ox, oz, trees, buildings, light, range)
+--- tick (optional): called after each row of the grid and each building (a build run a slice at a
+--- time pauses there).
+function Render.vertices(grid, tiles, ox, oz, trees, buildings, light, range, tick)
   -- (tufts: long grass's cards, drawn last and leaving no depth - Render.draw)
   local out = { lower = {}, upper = {}, trees = {}, models = {}, tufts = {} }
   -- (the view's reach, Scene.VIEW_RANGE: { keep, x1, z1, x2, z2 } in map cells - a cell whose
@@ -842,6 +844,7 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light, range)
         end
       end
     end
+    if tick then tick() end
   end
   -- the buildings: their models, and their cells' ground (one quad a cell, from the placement's
   -- ground image)
@@ -913,6 +916,7 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light, range)
       end
     end
     end
+    if tick then tick() end
   end
   return out
 end

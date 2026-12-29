@@ -3316,5 +3316,92 @@ do
     "... no table, no table's bytes, or a table cut short: none")
 end
 
+-- a model's texture a cell at a time (Buildings.cellPixels): as texPixels has it there, off the
+-- image data or the texture's numbers; Buildings.find's tick after each cell
+do
+  local Buildings = dofile("src/scene/buildings.lua")
+  local W, H = 32, 16
+  local data = { getWidth = function() return W end, getHeight = function() return H end,
+                 getPixel = function(_, x, y) return x / 64, y / 64, (x + y) / 128, (x + y) % 2 end }
+  local md = { _data = data }
+  local whole = Buildings.texPixels({ _data = data })
+  local px = Buildings.cellPixels(md, 1, 0)
+  local same = #px == 1024
+  for y = 0, 15 do
+    for x = 0, 15 do
+      local o, q = (y * 16 + x) * 4, (y * W + 16 + x) * 4
+      for k = 1, 4 do if px[o + k] ~= whole.px[q + k] then same = false end end
+    end
+  end
+  check(same and md.texPx == nil, "a model's cell read off its image data as texPixels has it, the whole never kept")
+  check(Buildings.cellPixels(md, 1, 0) == px, "... kept a cell at a time")
+  local past = Buildings.cellPixels(md, 2, 0)
+  check(past[4] == 0 and past[1024] == 0, "... past the texture: clear")
+  local art = { _data = data, texPx = { w = W, h = H, px = whole.px } }
+  local fromArt = Buildings.cellPixels(art, 1, 0)
+  check(fromArt[5] == px[5] and fromArt[1023] == px[1023], "... or off the texture's numbers where the model has them")
+  local rows = {}
+  for j = 0, 1 do
+    rows[j] = {}
+    for i = 0, 2 do rows[j][i] = { cx = i, cy = j, mid = 5, pair = "general__a" } end
+  end
+  local g = { w = 3, h = 2, rows = rows, at = function(x, y) return rows[y] and rows[y][x] end }
+  local ticks = 0
+  Buildings.find(g, {}, nil, nil, nil, function() ticks = ticks + 1 end)
+  check(ticks == 6, "Buildings.find: its tick called after each cell (" .. ticks .. ")")
+end
+
+-- a battle's world built through its transition (Scene.preStep, a slice a frame), finished as the
+-- battle asks for it, or dropped
+do
+  local saved = {}
+  local names = { "src.core.game3.battle_transition", "src.core.game3.player", "src.core.game3.runtime" }
+  for _, n in ipairs(names) do saved[n] = package.loaded[n] end
+  local BT = { on = false, _opts = { wild = true } }
+  function BT.isActive() return BT.on end
+  local Player = { cellX = 4, cellY = 7, facing = "up" }
+  package.loaded["src.core.game3.battle_transition"] = BT
+  package.loaded["src.core.game3.player"] = Player
+  package.loaded["src.core.game3.runtime"] = { getSession = function() return { map = "ROUTE" } end }
+  local stats = {}
+  local savedLove = love
+  love = { timer = { getTime = os.clock } }
+  local Scene = dofile("src/scene/init.lua")({ Camera = Camera, hd = { real = {}, stats = stats } })
+  Scene.enabled = true
+  check(Scene.preStep() == false and Scene._ahead() == nil, "no transition: no build ahead (the warm-up's frame)")
+  BT.on = true
+  Scene.noAhead = true
+  check(Scene.preStep() == true and Scene._ahead() == nil, "... Scene.noAhead: none, the warm-up still waits")
+  Scene.noAhead = nil
+  Scene.preWanted = function() return false end
+  check(Scene.preStep() == true and Scene._ahead() == nil, "... none where another mod draws the battle (preWanted)")
+  Scene.preWanted = nil
+  check(Scene.preStep() == true and Scene._ahead() and Scene._ahead().at == "ROUTE:4:7:up:false"
+    and Scene._ahead().frames == 1, "... one started for the transition, where the player stands")
+  local p = Scene._ahead()
+  Scene.preStep()
+  check(Scene._ahead() == p, "... the same transition: the same build")
+  BT._opts = { wild = true }
+  Scene.preStep()
+  check(Scene._ahead() ~= p, "... another transition: another build")
+  -- (no engine map here: the build finds none, and the battle builds as it would have)
+  Player.cellX = 5
+  Scene.forBattle({}, nil, nil)
+  check(Scene._ahead() == nil and stats.sceneAhead == "dropped: moved", "... dropped when the player stands elsewhere")
+  Player.cellX = 4
+  Scene.preStep()
+  Scene.forBattle({}, nil, nil)
+  check(stats.sceneAhead and stats.sceneAhead:find("^dropped: ") and stats.scene == "no map",
+    "... a build that made nothing: dropped, the battle built as ever (" .. tostring(stats.sceneAhead) .. ")")
+  Scene.preStep()
+  Scene.forBattle({}, nil, nil, true)
+  check(stats.sceneAhead == "dropped: stage-only", "... never for a stage-only battle (another mod's world)")
+  BT.on = false
+  Scene.preStep()
+  check(Scene._ahead() == nil, "... none kept past the battle")
+  for _, n in ipairs(names) do package.loaded[n] = saved[n] end
+  love = savedLove
+end
+
 print(("%d/%d checks passed (battle scene)"):format(passed, passed + failed))
 if failed > 0 then os.exit(1) end

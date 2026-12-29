@@ -19,7 +19,9 @@ with **Clear 3D Cache**. When an update improves the 3D world, WoobleView asks o
 rebuild it now or while you play. While Papermon's 3D overworld is on, it doesn't ask, and
 doesn't build a 3D world of its own (see [With Papermon](#with-papermon-)).
 
-With **Scene Cache** on, built towns and rooms are kept so battles load straight away.
+Each battle's surroundings are put together during the screen wipe that opens it, so the battle
+starts without a pause. With **Scene Cache** on, built towns and rooms are kept, so that goes
+quicker still.
 
 ## Where battles happen 🗺️
 
