@@ -1856,6 +1856,23 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
     - **The swoop:** `Scene.render` notes when it draws an intro not yet landed (`Scene.introAt`),
       and `preStep` keeps the warm-up waiting `Scene.INTRO_HOLD` (0.5 s) past it. A model read or
       built a frame (Build as I play) would stutter the flight.
+    - **The engine's warm queue held too** (`Scene.holdEngineWarm`, installed by the first
+      `preStep`): `src/core/game3/warm.lua`'s `step` is wrapped to do nothing while
+      `Scene.swooping()`. Its jobs run whole, one a frame past its 2 ms budget, and
+      `battle.started` queues a dozen: WoobleDex's move sounds (decoded, then made stereo a sample
+      at a time) and the engine's baked sound effects, 5-15 ms each with the JIT off on a PC.
+      Measured at 1920x1080, JIT off: 29 swoop frames of 7-20 ms before, none over 9 ms after
+      (the battle's first frame, the game's own, aside). `Scene.HOLD_ENGINE_WARM = false` (dev)
+      lets them run. Each renderer notes its swoop (`Scene.noteSwoop`): ours, and main.lua's
+      dispatch for Papermon's and SuperVoxel69's scenes (`s.ours.progress`), so their sweeps are
+      held clear too.
+    - **Fewer models read:** every build trims its candidates as stage-only builds did
+      (`Scene.TRIM_CANDIDATES`): a spec is readied only if its core's metatiles are drawn in the
+      window and its anchor matches a cell there (`anchorFits`); the rest go to `Buildings.find`
+      as `also`. Each read from the cache is 16-24 ms and 4-9 MB of garbage with the JIT off, and
+      a first battle on Route 101 read a dozen standing nowhere near it (the Battle Frontier's,
+      the Space Center) through its wipe. `tests/drivers/stage_table.lua` STAGE_MODE=trim builds
+      battles both ways and compares what stands.
     - **Ahead of it:** `Scene.warm` queues the trees' art (`treesArt`, 100-120 ms once a game)
       first. Kanto's art only comes off a map drawn with the General tileset, since an indoor
       pair would keep `false`. The look-alike check reads a cell of a model's texture

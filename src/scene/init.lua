@@ -3338,6 +3338,8 @@ return function(deps)
   local preSlice
   local function slice(what) if preSlice then preSlice(what) end end
 
+  -- (dev: false to read every building that may stand in a battle's window, placeBuildings)
+  Scene.TRIM_CANDIDATES = true
   local function placeBuildings(grid, NativeTileset, where, stageOnly)
     if not (Buildings and Kernel and Specs) then return {} end
     local ctx = layoutCtx()
@@ -3364,13 +3366,17 @@ return function(deps)
     -- look-alike anchor: no `owned` cells, the window's primary tileset, and its secondary too
     -- unless it stands `anywhere` or its core is drawn in the primary's tiles alone - the battle
     -- tent in Fallarbor's own tiles)
-    -- Stage-only, a spec the maps draw is readied only when its match rows' owned cells - its
-    -- core's, before its drawing tells which of them it draws in (Buildings.core without art) -
-    -- draw a metatile in the window itself: a building stands only with every core cell in the
-    -- window, matching (Buildings.find), so the rest stand nowhere here. The look-alikes below
-    -- are as ever. Those left out are passed to Buildings.find as `also`, so that their own copies
-    -- keep look-alikes off as before: what stands is what stands in our world.
-    local models, also = {}, stageOnly and {} or nil
+    -- A spec the maps draw is readied only when its match rows' owned cells - its core's, before
+    -- its drawing tells which of them it draws in (Buildings.core without art) - draw a metatile
+    -- in the window itself: a building stands only with every core cell in the window, matching
+    -- (Buildings.find), so the rest stand nowhere here. The look-alikes below are as ever. Those
+    -- left out are passed to Buildings.find as `also`, so that their own copies keep look-alikes
+    -- off as before: what stands is what stands without them. (Each read from the cache is
+    -- 16-24 ms and 4-9 MB of garbage with the JIT off; a first battle on Route 101 read a dozen
+    -- that stand nowhere near it, in the transition's wipe. Scene.TRIM_CANDIDATES = false (dev):
+    -- every candidate read, as stage-only builds alone trimmed before)
+    local trim = stageOnly or Scene.TRIM_CANDIDATES
+    local models, also = {}, trim and {} or nil
     -- (whether a spec's anchor matches a cell of the window: as Buildings.find's anchors match -
     -- the same metatile, or, for a spec with no `owned` cells, a look-alike in a pair with a
     -- secondary tileset - in the spec's primary tileset. Specs drawing their own texture
@@ -3450,7 +3456,7 @@ return function(deps)
         for _, m in ipairs(ref.template) do
           if mids[m] then
             seen = true
-            if stageOnly then
+            if trim then
               seen = false
               for _, c in ipairs(Buildings.core(spec, ref)) do
                 if here[ref.template[c[2] * ref.w + c[1] + 1]] then seen = true; break end
@@ -3473,7 +3479,7 @@ return function(deps)
       -- (stage-only, a spec not yet readied whose anchor - its core's first cell, read off its
       -- drawing's cells alone - matches no cell of the window, by metatile or as a look-alike,
       -- stands nowhere in it: Buildings.find tries a building only where its anchor matches)
-      if seen and stageOnly and spec._model == nil and not anchorFits(spec, ref) then
+      if seen and trim and (spec._model == nil or Scene._trimAll) and not anchorFits(spec, ref) then
         seen = false
         also[#also + 1] = spec
       end
@@ -3489,6 +3495,8 @@ return function(deps)
       local L = id and World and World.layout(id)
       return lx, ly, L and L.name or nil
     end, also, preSlice and function() slice("find") end)
+    -- (dev: what stands, for the trim's check, tests/drivers/stage_table.lua)
+    if Scene.recordFound then Scene.lastFound = found end
     slice("find")
     -- the kits' blocks (Rustboro's), each modelled from its own drawing where it stands
     local secondaryOf = function(pair)
@@ -5823,7 +5831,42 @@ return function(deps)
   --- (Scene.INTRO_HOLD seconds past its last frame drawn, Scene.render), a model read a frame
   --- making it stutter.
   Scene.INTRO_HOLD = 0.5
+  --- Whether the battle's swoop is on (or ended under Scene.INTRO_HOLD seconds ago).
+  function Scene.swooping()
+    local clock = love and love.timer and love.timer.getTime or os.clock
+    return Scene.introAt ~= nil and clock() - Scene.introAt < Scene.INTRO_HOLD
+  end
+  --- (from each renderer: ours, Papermon's, SuperVoxel69's) Scene `s` drawn this frame: its swoop
+  --- noted while it runs (Scene.swooping).
+  function Scene.noteSwoop(s)
+    if type(s) == "table" and (s.progress or 1) < 1 then
+      local clock = love and love.timer and love.timer.getTime or os.clock
+      Scene.introAt = clock()
+    end
+  end
+  --- The engine's warm queue (src/core/game3/warm.lua) is held through the swoop too: its jobs run
+  --- whole, one a frame past its 2 ms budget, and battle.started queues a dozen (WoobleDex's move
+  --- sounds, decoded and made stereo a sample at a time; the engine's sound effects baked), each
+  --- 5-15 ms with the JIT off on a PC and more on a handheld: the swoop stuttered through them.
+  --- They run once it has landed (a sound wanted sooner is made when it plays, as without them).
+  Scene.HOLD_ENGINE_WARM = true
+  function Scene.holdEngineWarm()
+    local W = req("src.core.game3.warm")
+    if type(W) ~= "table" or type(W.step) ~= "function" or W.woobleHeld then return false end
+    local step = W.step
+    W.step = function(...)
+      if Scene.HOLD_ENGINE_WARM and Scene.swooping() then return end
+      return step(...)
+    end
+    W.woobleHeld = true
+    return true
+  end
+  local warmHeld = false
   function Scene.preStep()
+    if not warmHeld then
+      warmHeld = true
+      pcall(Scene.holdEngineWarm)
+    end
     local BT = req("src.core.game3.battle_transition")
     if not (BT and BT.isActive and BT.isActive() == true) then
       -- (one no battle came for: dropped after a while)
@@ -5831,8 +5874,7 @@ return function(deps)
         pre.idle = (pre.idle or 0) + 1
         if pre.idle > 600 then pre = nil end
       end
-      local clock = love and love.timer and love.timer.getTime or os.clock
-      return Scene.introAt ~= nil and clock() - Scene.introAt < Scene.INTRO_HOLD
+      return Scene.swooping()
     end
     if not pre or pre.transition ~= BT._opts then
       pre = nil
@@ -6306,7 +6348,7 @@ return function(deps)
     local x, y, w, h = box[1], box[2], box[3], box[4]
     boxSeen[1], boxSeen[2] = w, h
     -- (the swoop on: the warm-up waits, Scene.preStep)
-    if (s.progress or 1) < 1 then Scene.introAt = love.timer.getTime() end
+    Scene.noteSwoop(s)
     local u0, v0 = (x - bx) / bsx - shx, (y - by) / bsy - shy
     -- (the frame's projection and pose in the scene's kept tables)
     s.projKept, s.depthKept, s.poseKept = s.projKept or {}, s.depthKept or {}, s.poseKept or {}

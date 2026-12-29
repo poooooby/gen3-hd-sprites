@@ -333,7 +333,11 @@ return function(mod)
         local sceneRender, sceneOverlay = hd.sceneRenderer, hd.sceneOverlay
         hd.sceneRenderer = function(item, ...)
           local s = type(item) == "table" and item.scene
-          if type(s) == "table" and s.sv69 then return Sv.render(item, ...) end
+          if type(s) == "table" and s.sv69 then
+            -- (its swoop held clear of the warm-ups as ours is, Scene.preStep)
+            if Engine.Scene.noteSwoop then Engine.Scene.noteSwoop(s.ours) end
+            return Sv.render(item, ...)
+          end
           if sceneRender then return sceneRender(item, ...) end
           return nil
         end
@@ -370,7 +374,11 @@ return function(mod)
         local sceneRender, sceneOverlay = hd.sceneRenderer, hd.sceneOverlay
         hd.sceneRenderer = function(item, ...)
           local s = type(item) == "table" and item.scene
-          if type(s) == "table" and s.papermon then return Pm.render(item, ...) end
+          if type(s) == "table" and s.papermon then
+            -- (its sweep held clear of the warm-ups as ours is, Scene.preStep)
+            if Engine.Scene.noteSwoop then Engine.Scene.noteSwoop(s.ours) end
+            return Pm.render(item, ...)
+          end
           if sceneRender then return sceneRender(item, ...) end
           return nil
         end

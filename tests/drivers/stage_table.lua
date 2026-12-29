@@ -17,8 +17,12 @@
 --             battle facing each way and a trainer's, built both ways - the stages must be the
 --             same wherever the table is read. Logs the hits, the misses by why, and the time
 --             each way.
+--   trim      the buildings a full battle build finds (Scene.lastFound) with its candidates
+--             trimmed (Scene.TRIM_CANDIDATES, every spec gated, readied or not) and without, at
+--             every STAGE_STEP-th walkable cell (default 3; STAGE_SLICE, STAGE_LAYOUTS as check's):
+--             they must be the same.
 --
--- STAGE_SKIP (generate, layouts, check): layouts left out (comma separated) - a map another mod
+-- STAGE_SKIP (generate, layouts, check, trim): layouts left out (comma separated) - a map another mod
 -- cannot draw (its art missing) ends the game.
 --
 -- The file: per layout a line "L <name> <first map> <fingerprint> <width>", then per cell and want
@@ -250,6 +254,93 @@ local function body(game, log)
     out:close()
     log(("generated: %d layouts, %d cells, %d builds, %d entries in %.0f s"):format(layoutsDone, cellsDone, builds,
       entries, love.timer.getTime() - t0))
+  end
+  if mode == "trim" then
+    if not relief() then log("FAIL no relief") return end
+    local Map = require("src.core.game3.map")
+    local Player = require("src.core.game3.player")
+    local Runtime = require("src.core.game3.runtime")
+    local step = tonumber(env("STAGE_STEP") or "3")
+    local only
+    if env("STAGE_LAYOUTS") then
+      only = {}
+      for n in env("STAGE_LAYOUTS"):gmatch("[^,]+") do only[n] = true end
+    end
+    local function stand(x, y, facing)
+      local sess = Runtime.getSession()
+      if sess then sess.x, sess.y = x, y end
+      Player.cellX, Player.cellY, Player.px, Player.py = x, y, x * 16, y * 16
+      Player.targetX, Player.targetY, Player.facing, Player.moving = x, y, facing, false
+      Player.surfing = false
+    end
+    local function digest(found)
+      local out = {}
+      for _, pl in ipairs(found or {}) do
+        out[#out + 1] = tostring(pl.model and pl.model.spec and pl.model.spec.name) .. "@" .. tostring(pl.cx) .. "," .. tostring(pl.cy)
+      end
+      table.sort(out)
+      return table.concat(out, " "), #out
+    end
+    Sc.recordFound, Sc._trimAll = true, true
+    local n, differ, placed, tOn, tOff = 0, 0, 0, 0, 0
+    local cell, k = 0, 0
+    local slice, of = (env("STAGE_SLICE") or "1/1"):match("(%d+)/(%d+)")
+    slice, of = tonumber(slice), tonumber(of)
+    for _, id in ipairs(World.layoutIds()) do
+      local L = World.layout(id)
+      local mine = false
+      if L and L.grid and not L.alternateOf and #(L.maps or {}) > 0 and (not only or only[L.name])
+          and not tostring(L.name):find("PROTOTYPE", 1, true) then
+        k = k + 1
+        mine = (k - 1) % of == slice - 1 and not skip[L.name]
+      end
+      if mine then
+        table.sort(L.maps)
+        -- (named first: a map whose art is missing ends the game, STAGE_SKIP it)
+        log("loading " .. tostring(L.name))
+        if pcall(Map.load, nil, game, L.maps[1], { x = 1, y = 1, facing = "up" }) then
+          U.wait(1)
+          local here = 0
+          for y = 0, L.h - 1 do
+            for x = 0, L.w - 1 do
+              local v = L.grid:byte((y * L.w + x) * 2 + 1) + L.grid:byte((y * L.w + x) * 2 + 2) * 256
+              if math.floor(v / 1024) % 4 == 0 then
+                cell = cell + 1
+                if cell % step == 0 then
+                  stand(x, y, ({ "up", "down", "left", "right" })[cell % 4 + 1])
+                  Sc.TRIM_CANDIDATES, Sc.lastFound = true, nil
+                  local t = love.timer.getTime()
+                  local a = Sc.forBattle({}, nil, nil, false)
+                  tOn = tOn + love.timer.getTime() - t
+                  local da, na = digest(Sc.lastFound)
+                  Sc.TRIM_CANDIDATES, Sc.lastFound = false, nil
+                  t = love.timer.getTime()
+                  local b = Sc.forBattle({}, nil, nil, false)
+                  tOff = tOff + love.timer.getTime() - t
+                  local db = digest(Sc.lastFound)
+                  Sc.TRIM_CANDIDATES = true
+                  n, here, placed = n + 1, here + 1, placed + na
+                  if (a == nil) ~= (b == nil) or da ~= db then
+                    differ = differ + 1
+                    if differ <= 30 then
+                      log(("DIFFER %s %d,%d: trimmed [%s] / every [%s]"):format(L.name, x, y, da, db))
+                    end
+                  end
+                  collectgarbage()
+                end
+              end
+            end
+          end
+          log(("%s: %d built, %d differ so far"):format(L.name, here, differ))
+        else
+          log("not loaded", L.name)
+        end
+      end
+    end
+    Sc.recordFound, Sc._trimAll, Sc.TRIM_CANDIDATES = nil, nil, true
+    log(("trim: %d builds, %d buildings found, %d differ; trimmed %.1f s, every %.1f s"):format(n, placed, differ, tOn, tOff))
+    log(differ == 0 and n > 0 and "PASS" or "FAIL")
+    return
   end
   if mode == "check" then
     if not relief() then log("FAIL no relief") return end
