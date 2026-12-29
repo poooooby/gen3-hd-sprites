@@ -272,6 +272,7 @@ function Signs.find(grid, opt)
   local houses = {}
   if opt.doorAt and opt.isHouseDoor then
     for j = 1, H - 1 do
+      if opt.tick then opt.tick() end
       for i = 0, W - 1 do
         local d = rows[j][i]
         if opt.doorAt(d.cx, d.cy) and opt.isHouseDoor(d.beh) and blocked(i, j - 1) then
@@ -341,6 +342,7 @@ function Signs.find(grid, opt)
   -- cell north; one drawn so against a house's wall (on one side, walkable south) is a lamp too
   local lamps = {}
   for j = 1, H - 1 do
+    if opt.tick then opt.tick() end
     for i = 0, W - 1 do
       local c, n = rows[j][i], rows[j - 1][i]
       if not signEvent(c) and not off(i, j - 1) and not blocked(i, j - 1) and hasUpper(n) and free(i, j) then

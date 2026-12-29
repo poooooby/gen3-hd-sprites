@@ -3530,6 +3530,25 @@ do
   check(not Scene._releaseRooms(st({ done = true })) and released == 1, "...once a session")
 end
 do
+  -- the garbage of what is built ahead: collected near the engine's ceiling only, in full only
+  -- behind a black screen and once enough is made
+  local G3 = { GC_CEILING_KB = 1e9 }
+  local was = package.loaded["src.core.Game3"]
+  package.loaded["src.core.Game3"] = G3
+  local Scene = dofile("src/scene/init.lua")({ Camera = Camera, hd = { real = {}, stats = {} } })
+  check(not Scene._tidy() and not Scene._tidyHidden("warp"), "tidy: far from the ceiling, nothing")
+  G3.GC_CEILING_KB = collectgarbage("count")
+  check(Scene._tidy() == true, "...near it, a little")
+  for _ = 1, 1e5 do if G3._gcNextKB then break end Scene._tidy() end
+  check(G3._gcNextKB and G3._gcNextKB >= G3.GC_CEILING_KB, "...a cycle done: the ceiling as the engine sets it")
+  G3.GC_CEILING_KB, G3._gcNextKB, Scene.TIDY_NEW_KB = collectgarbage("count"), nil, 0
+  check(not Scene._tidyHidden("connection") and not Scene._tidyHidden(nil), "...in full never across a border")
+  check(Scene._tidyHidden("warp") == true, "...but through a door")
+  Scene.TIDY_NEW_KB = 1e9
+  check(not Scene._tidyHidden("warp"), "...and not again until enough is made")
+  package.loaded["src.core.Game3"] = was
+end
+do
   -- a cached model read a piece at a time (a build run a slice a frame): the same table as read
   -- whole, cut between two triangles however small the pieces
   local Scene = dofile("src/scene/init.lua")({ Camera = Camera, hd = { real = {}, stats = {} } })

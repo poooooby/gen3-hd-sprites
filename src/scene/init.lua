@@ -1162,6 +1162,8 @@ return function(deps)
     local c = Scene.cacheModels and Scene.modelCache
     if not c then return nil end
     local src = c.read(spec.name .. ".lua")
+    -- (a file not read since the machine started is slow off the disk: a pause between the two)
+    if src then slice("model file " .. spec.name) end
     local rgba = src and c.read(spec.name .. ".rgba")
     if not (src and rgba) then return nil end
     slice("model read " .. spec.name)
@@ -1301,6 +1303,8 @@ return function(deps)
       if spec._model ~= nil then return spec._model end
       hit = cachedModel(spec)
     end
+    -- (read a piece at a time, another build may have readied it meanwhile: that one stands)
+    if spec._model ~= nil then return spec._model end
     spec._model = false
     if hit then
       -- (its drawing - the ground a battle lays under it - read the first time a placement asks:
@@ -3856,6 +3860,7 @@ return function(deps)
             end
           end
         end
+        slice("signs: posts of a map")
       end
     end
     postIndex[maps] = found
@@ -4313,6 +4318,28 @@ return function(deps)
   --- warmAll's whole is there to fill the cache: what the cache keeps already is not read now but
   --- left to the map that shows it (Scene.warm) and the battle that needs it - reading every
   --- town's models, rooms and bridges back as a save opened made a phone's first seconds crawl.
+  -- (a model: WARM_SLICE of it a frame, and back to the head of the queue until it is done - a
+  -- big one off the cache whole was a 20-60 ms frame while walking. Returns whether more is left)
+  Scene.WARM_SLICE = 0.002
+  function Scene._warmModel(spec)
+    local NativeTileset = req("src.core.game3.tileset_native")
+    if not NativeTileset then return false end
+    local job = Scene._warmJob
+    if not (job and job.spec == spec) then
+      job = { spec = spec, co = coroutine.create(function() ready(spec, NativeTileset, layoutCtx()) end) }
+      Scene._warmJob = job
+    end
+    local clock = love.timer and love.timer.getTime or os.clock
+    local t0, was = clock(), preSlice
+    preSlice = function()
+      if clock() - t0 >= Scene.WARM_SLICE then coroutine.yield() end
+    end
+    local ok = coroutine.resume(job.co)
+    preSlice = was
+    if ok and coroutine.status(job.co) ~= "dead" then return true end
+    Scene._warmJob = nil
+    return false
+  end
   function Scene.warmStep()
     local spec = table.remove(warmQueue, 1)
     local looked = 0
@@ -4338,8 +4365,7 @@ return function(deps)
       local ok, st = pcall(bridgeStep, spec.bridge, Scene.BRIDGE_SLICE)
       if ok and st.co then table.insert(warmQueue, 1, spec) end
     elseif spec then
-      local NativeTileset = req("src.core.game3.tileset_native")
-      if NativeTileset then pcall(ready, spec, NativeTileset, layoutCtx()) end
+      if Scene._warmModel(spec) then table.insert(warmQueue, 1, spec) end
     end
     return #warmQueue
   end
@@ -4460,7 +4486,7 @@ return function(deps)
     for i = #warmQueue, 1, -1 do warmQueue[i] = nil end
     warmedAll = false
     roomRun = nil
-    Scene._roomsReleased = nil
+    Scene._roomsReleased, Scene._warmJob = nil, nil
     Scene.modelsFromCache, Scene.modelsBuilt = 0, 0
   end
 
@@ -5238,6 +5264,7 @@ return function(deps)
       slice("signs: uppers")
       local okS, found = pcall(Signs.find, grid, {
         isWall = env.isWall, stands = env.stands, layers = layersOf,
+        tick = preSlice and function() slice("signs: find") end or nil,
         signAt = env.signAt, doorAt = env.doorAt, isHouseDoor = env.isHouseDoor,
         postAt = function(mid, pair) return mid ~= nil and pair ~= nil and posts[postKey(mid, pair)] ~= nil end,
         postUpper = function(k) return uppers[k] == true end,
@@ -6183,6 +6210,40 @@ return function(deps)
     W.woobleHeld = true
     return true
   end
+  --- The garbage of what is built ahead collected bit by bit in the field: past the engine's
+  --- ceiling (Game3.stepGC: 256 MB, then twice what is left) it collects in full, a 120-190 ms
+  --- frame. TIDY_SEC a frame at most, from TIDY_KB below that ceiling up. A cycle done, the
+  --- ceiling is set as the engine sets it after its own: twice what is left (Emerald's world is
+  --- some 220 MB in use, so 256 was always met).
+  Scene.TIDY_SEC, Scene.TIDY_KB = 0.002, 96 * 1024
+  function Scene._tidied(G3)
+    if G3.GC_CEILING_KB then G3._gcNextKB = math.max(G3.GC_CEILING_KB, collectgarbage("count") * 2) end
+  end
+  function Scene._tidy()
+    local G3 = req("src.core.Game3")
+    local top = type(G3) == "table" and (G3._gcNextKB or G3.GC_CEILING_KB)
+    if not (top and Scene.TIDY_SEC > 0) or collectgarbage("count") < top - Scene.TIDY_KB then return false end
+    local clock = love and love.timer and love.timer.getTime or os.clock
+    local t0 = clock()
+    repeat
+      if collectgarbage("step", 8) then Scene._tidied(G3); break end
+    until clock() - t0 >= Scene.TIDY_SEC
+    return true
+  end
+  --- And in full while a door's or a load's black screen hides it (main.lua's map.entered, via:
+  --- not across a border): near that ceiling, and TIDY_NEW_KB made since the last one here.
+  Scene.TIDY_NEW_KB = 40 * 1024
+  function Scene._tidyHidden(via)
+    local G3 = req("src.core.Game3")
+    local top = type(G3) == "table" and (G3._gcNextKB or G3.GC_CEILING_KB)
+    local kb = collectgarbage("count")
+    if not top or via == nil or via == "connection" or Scene.TIDY_SEC <= 0 or kb < top - Scene.TIDY_KB
+        or kb < (Scene._tidyLeft or 0) + Scene.TIDY_NEW_KB then return false end
+    collectgarbage("collect")
+    Scene._tidied(G3)
+    Scene._tidyLeft = collectgarbage("count")
+    return true
+  end
   local warmHeld = false
   function Scene.preStep()
     if not warmHeld then
@@ -6200,6 +6261,7 @@ return function(deps)
       if Scene.swooping() then return true end
       -- (walking: the nearest spot's scene built and kept, a small slice a frame)
       if not (wanted and Scene.WALK_AHEAD) or Scene._keptK.battleOn() then return false end
+      Scene._tidy()
       -- (only once the player has stood still a moment: a slice can't always stop at its couple
       -- of milliseconds - a town's art read the first time is tens of them - and a stutter shows
       -- while the map scrolls, or between two steps)

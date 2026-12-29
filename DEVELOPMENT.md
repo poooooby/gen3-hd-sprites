@@ -1948,7 +1948,19 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
     doubled. Once `rooms.index` is written they are dropped (once a session), with
     `World.releaseArt` and `jit.flush` (compiled traces keep the tables they were compiled over):
     178 MB, as a later session's. The next battle indoors reads the index back (25 ms). While they are
-    being built the heap still grows, and the engine still collects in full.
+    being built the heap still grows.
+  - **The engine's full collections (`Scene._tidy`, `_tidyHidden`):** `Game3.stepGC` collects in full
+    past `_gcNextKB` (256 MB, then twice what is left): one 120-190 ms frame. Emerald's 3D world is some
+    220 MB in use, so it was met within a second of play. In the field, from `TIDY_KB` below that
+    ceiling, `preStep` steps the collector up to `TIDY_SEC` (2 ms) a frame; a cycle done, it sets the
+    ceiling by the engine's own rule. Behind a door's or a load's black screen (`map.entered`, any via
+    but "connection") it collects in full, if near the ceiling and `TIDY_NEW_KB` was made since.
+    Not in a transition: stepping there made it worse. JIT off, 7 walks and stops: Emerald's Littleroot
+    worst frame 152-194 ms to 24-28, FireRed's Pallet Town 152-175 to 37.
+  - **Models warmed on entering a map** are read `WARM_SLICE` (2 ms) a frame (`Scene._warmModel`; whole,
+    Cinnabar Lab was 59 ms), and the signs pause per map (`signPosts`) and per row (`Signs.find`'s
+    `tick`; 29-38 ms before). A model's files not yet read since the machine started are slow off the
+    disk (up to 88 ms for one, on a PC): that read cannot be split further than its two files.
 - **When a game's cache moves on (`relief_run.lua`, `src/prompt.lua`):** a version bump
   (`Run.VERSION`, `Run.RULES`, `Scene.MODELS_VERSION`) or new map data gives a game a new key, and
   the old cache is never read again.

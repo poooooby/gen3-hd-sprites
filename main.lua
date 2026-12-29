@@ -462,7 +462,10 @@ return function(mod)
         prints = function() return Engine.Scene.prints and Engine.Scene.prints() or nil end,
         -- (a battle's transition on: its world built ahead instead, Scene.preStep)
         onFrame = function()
-          if not (Engine.Scene.preStep and Engine.Scene.preStep()) then Engine.Scene.warmStep() end
+          if Engine.Scene.preStep and Engine.Scene.preStep() then return end
+          -- (Papermon's field turned on with models still queued: they wait until it is off)
+          if Engine.papermonField and Engine.papermonField() then return end
+          Engine.Scene.warmStep()
         end,
         -- (a game key's models folder, and the files an older one can hold: its cache's record, and
         -- the pruning of an old one once the cache moves on, relief_run.lua)
@@ -619,6 +622,7 @@ return function(mod)
       -- (Papermon's field on: its world is the battles', never ours - nothing of ours is readied
       -- or cached; a battle's stage search readies only what it looks at, src/gen3.lua's sceneFor)
       if Engine.papermonField and Engine.papermonField() then return end
+      if Engine.Scene._tidyHidden then pcall(Engine.Scene._tidyHidden, ev.via) end
       -- (this map's models first; then, Scene Cache on, every town's built and kept that the
       -- cache does not hold yet)
       pcall(Engine.Scene.warm, ev.mapId)
