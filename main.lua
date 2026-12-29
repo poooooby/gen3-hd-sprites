@@ -285,6 +285,24 @@ return function(mod)
                                               Input = loadSibling(mod, "src/scene/relief_input.lua") })
     if okW and type(world) == "table" then sceneDeps.World = world end
   end
+  -- the battle stages worked out ahead (src/scene/stages.lua): FireRed's, LeafGreen's too where
+  -- its maps are FireRed's (the table's fingerprints say), read the first time a battle asks
+  do
+    local stagesOf = loadSibling(mod, "src/scene/stages.lua", true)
+    if type(stagesOf) == "function" then
+      local okS, Stages = pcall(stagesOf, { decompress = function(bytes)
+        return love.data.decompress("string", "zlib", bytes)
+      end })
+      if okS and type(Stages) == "table" then
+        sceneDeps.Stages = Stages
+        sceneDeps.stageBytes = function(game)
+          if game ~= "firered" and game ~= "leafgreen" then return nil end
+          local okR, b = pcall(function() return mod:read("assets/scene/stages_firered.bin") end)
+          return okR and b or nil
+        end
+      end
+    end
+  end
   if SceneInit and sceneDeps.Camera and sceneDeps.Cells and sceneDeps.Stage and sceneDeps.Render then
     local ok, Scene = pcall(SceneInit, sceneDeps)
     if ok and type(Scene) == "table" then

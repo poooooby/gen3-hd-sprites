@@ -232,6 +232,47 @@ layout (gyms, Silph Co., the League, caves), and checks they place the same buil
 the same stage (927 and 5839 spots, all the same). Route 1's first battle: about 1.05 s with the models kept, 1.2 s without (1.1 s and 1.8 s
 before).
 
+#### The stage table (`src/scene/stages.lua`, `assets/scene/stages_firered.bin`)
+
+In FireRed and LeafGreen a stage-only build mostly reads its stage instead of searching: the table
+holds, for every walkable cell of every layout a map leads to, the stage `Stage.search` chose
+there for each `want` a battle there may have (wild facing each way, fishing, a trainer seen
+facing each way, surfing; deduplicated), made by the search itself over the shipped relief with
+every spec readied (`Scene.wideStage`). Numbers only: per record the target's whole-cell offset
+`dx, dz` (off the target that stands the player's Pokemon on the player's cell - the search's own
+grid of targets, so the stage comes back exact), `tier`, `ty` and `frameH` (1/256 tiles, checked
+exact when packed); the score and lack (stats only) are not kept. Records in byte-plane columns,
+zlib'd (303 layouts, 111,827 records: 106 KB); looked up by binary search on `cell * 32 + want`.
+
+`build` (`stageOnly`, not a double battle, no `standIn`) asks `tableStage` after the window's
+cells: every window cell in a map must show the metatile the table's stages saw - the battle's
+own map as its scripts set it as it loads (`Stages.setAt`: the Game Corner's poster, Silph Co.'s
+locked doors; 16 layouts), a neighbour as its layout - and every such
+layout's fingerprint (FNV over its grid and pair) must be the table's. Anything else (a cut tree,
+an opened door, a moved boulder, a mod's maps, a layout LeafGreen draws otherwise, a swapped-in
+layout) and the search runs as before; so does a cell or `want` the table lacks, or one it found
+no stage for. A read stage has `why = "read"`, no score, and the window's cells as `grid` for the
+Battle Camera (its trees; the models are not readied). `hd.stats.sceneTable` says what happened.
+`Scene.noTable` (dev) turns it off.
+
+Making it (each takes the scratch engine, Papermon not installed - its field on keeps no relief):
+`STAGE_MODE=relief` once, then `STAGE_MODE=generate STAGE_SLICE=i/6` in six games at once
+(about 1.5 hours), `STAGE_MODE=layouts` (widths and the cells set on load), then
+`python tools/stage_pack.py assets/scene/stages_firered.bin --layouts layouts.txt stages_*.txt`.
+`STAGE_SKIP` leaves out layouts a mod cannot draw (with national_dex_gen3, Celadon's department
+store 2F and 4F end the game; a slice's rest is made again with what it made skipped).
+`STAGE_MODE=check` builds sampled battles both ways and compares (STAGE_STEP, STAGE_LAYOUTS).
+The check over every fifth walkable cell of every layout (19,990 battles): 18,923 read, none
+different from the search; the rest searched (a trainer facing a wall, which the game never
+starts, and Seafoam B3F with its currents stopped, a swapped-in layout). A read build takes
+about 10-18 ms against 0.2-1 s searched; the session's first stage-only build about 150 ms more
+(the world's data read once). Route 1's first battle with Papermon on: 147 ms (1076 ms searched).
+LeafGreen is not checked (the test profile has no LeafGreen); it reads only layouts whose
+fingerprint is FireRed's.
+`tests/stage_guard.txt` keeps a hash of the cache's inputs plus `stage.lua` and `camera.lua`;
+`tests/scene_test.lua` fails when it changes: make the table again, or record the hash
+(`STAGE_GUARD_WRITE=1`) when no stage moves.
+
 `Pm.api()`: `mod:find("papermon").exports.battle` while `Pipelines.level("papermon:hd") == 1` (its
 3D view), `api == 1` and `tilt == true` (Papermon's `docs/Battle Views.md`, our PR's export):
 `draw(x, y, tall, pitch, fov, yaw)` draws its field without people around a cell's feet (cells as

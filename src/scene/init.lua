@@ -679,6 +679,72 @@ return function(deps)
   -- FireRed and LeafGreen - none for a game with neither; chosen with the family, useFamily)
   local EMERALD_SPECS = Specs
   local Signs, Relief, World = deps.Signs, deps.Relief, deps.World
+  -- (dev: the game's layouts, for the drivers that walk every map - tests/drivers/stage_table.lua)
+  Scene._world = World
+
+  -- ── the stages worked out ahead (src/scene/stages.lua) ──
+  -- A stage-only build (a battle drawn in another mod's world) reads its stage off the table where
+  -- the window is as the table's maps draw it: every window cell of a map is that map's own
+  -- metatile (a cut tree, a door a script opened, a moved block: the live search), and every such
+  -- map's layout is as the table had it (its fingerprint: a mod's maps, the live search). Not for
+  -- a double battle, nor a map battled on another (Scene.STAND_IN). Scene.noTable (dev): never.
+  local Stages, stageBytes = deps.Stages, deps.stageBytes
+  local tableOf, tableFps = {}, setmetatable({}, { __mode = "k" })
+  local function stageTable(game)
+    if not (Stages and stageBytes and game) then return nil end
+    local t = tableOf[game]
+    if t == nil then
+      t = false
+      local bytes = stageBytes(game)
+      if bytes then
+        local ok, why = Stages.load(bytes)
+        if ok then t = Stages else hd.stats.sceneTableError = tostring(why) end
+      end
+      tableOf[game] = t
+    end
+    return t or nil
+  end
+  -- the table's stage for the player at (px, py) with `want`: nil and why (no table here: the
+  -- search), false (it found no stage), or its record (Stages.lookup's)
+  local function tableStage(game, env, grid, px, py, want)
+    local T = stageTable(game)
+    if not (T and World and env.where) then return nil, "no table" end
+    local own, lx, ly, mapId = env.where(px, py)
+    local L = mapId and World.layout(mapId)
+    if not (L and L.name and lx) then return nil, "no layout" end
+    local known = {}
+    for j = 0, grid.h - 1 do
+      local row = grid.rows[j]
+      for i = 0, grid.w - 1 do
+        local c = row[i]
+        local d, cx, cy, id = env.where(c.cx, c.cy)
+        if id then
+          local CL = World.layout(id)
+          if not (CL and CL.grid and CL.name) then return nil, "no layout " .. tostring(id) end
+          local k = known[CL]
+          if k == nil then
+            local fp = tableFps[CL]
+            if not fp then
+              fp = T.fingerprint(CL.grid, CL.pair)
+              tableFps[CL] = fp
+            end
+            k = T.knows(CL.name, fp)
+            known[CL] = k
+          end
+          if not k then return nil, "not as the table's: " .. CL.name end
+          -- (the battle's own map as the table saw it loaded, a neighbour as its layout draws it)
+          local o = (cy * CL.w + cx) * 2 + 1
+          local m = d == own and T.setAt(CL.name, cx, cy) or (CL.grid:byte(o) + CL.grid:byte(o + 1) * 256) % 1024
+          if c.mid ~= m then
+            return nil, ("changed: %s %d,%d"):format(CL.name, cx, cy)
+          end
+        end
+      end
+    end
+    local r = T.lookup(L.name, lx, ly, want.player, want.enemy)
+    if r == nil then return nil, "not in the table" end
+    return r
+  end
   local placeComponents
 
   -- the game's tileset family (src/scene/family.lua: Emerald's or FireRed's cuts; nil without it),
@@ -4809,6 +4875,38 @@ return function(deps)
       want.enemy = hereKind
     end
     phase("cells")
+    -- (stage-only, the stage worked out ahead where the table holds it: nothing of ours readied,
+    -- no search - tableStage)
+    hd.stats.sceneTable = nil
+    if stageOnly and not alt and not (st and st.double == true) and not Scene.noTable then
+      local r, why = tableStage(gameId, env, grid, px, py, want)
+      -- (a stage the table has none for: the search, as sure of it as when the table was made)
+      hd.stats.sceneTable = r and "read" or r == false and "none read: searched" or tostring(why)
+      if r then
+        local rest = Camera.pose(0, 0)
+        local fx, fz = Camera.ground(rest, Scene.FEET.player[1], Scene.FEET.player[2])
+        local ex, ez = Camera.ground(rest, Scene.FEET.enemy[1], Scene.FEET.enemy[2])
+        if fx and ex then
+          local tx, tz = px + 0.5 - fx + r.dx, py + 0.5 - fz + r.dz
+          -- (no score: the search's, for the stats only, is not kept)
+          local stage = { tx = tx, tz = tz, ty = r.ty, tier = r.tier, why = "read",
+                          moved = math.sqrt(r.dx * r.dx + r.dz * r.dz),
+                          feet = { player = { tx + fx, tz + fz }, enemy = { tx + ex, tz + ez } } }
+          phase("table")
+          hd.stats.scenePhases = table.concat(phases, ", ")
+          shadows = shadows or { enemy = shadow(Scene.SHADOW.enemy), player = shadow(Scene.SHADOW.player) }
+          -- (the window's cells for the Battle Camera's checks of what stands in front: its trees
+          -- and walls of cells, none of the models this reads no building of)
+          return {
+            key = key, stageOnly = true, fromTable = true, ox = px, oz = py, stage = stage, want = want, cards = 0,
+            from = Camera.pose(px + 0.5, py + 0.5, Camera.FIELD_PITCH, Camera.FIELD_DIST),
+            to = Camera.pose(stage.tx, stage.tz + (stage.ty or 0), nil, nil, stage.ty),
+            progress = 0, frames = 0, walled = env.walled, indoor = env.indoor, frameH = r.frameH,
+            shadows = shadows, live = {}, grid = grid, where = env.where, game = famGame,
+          }
+        end
+      end
+    end
     -- (the trees' art, read before any tree part is: a tree whose art the game cannot supply is
     -- none, Trees.missing)
     if Trees then treesArt(NativeTileset, grid) end
@@ -5644,7 +5742,7 @@ return function(deps)
       if made then made.wallpaper = wallpaper end
       hd.stats.scene = made and "built" or tostring(why or "failed")
       if made then
-        hd.stats.sceneScore = math.floor(made.stage.score * 10 + 0.5) / 10
+        hd.stats.sceneScore = made.stage.score and math.floor(made.stage.score * 10 + 0.5) / 10 or nil
         local sg = made.stage
         hd.stats.sceneStage = ("tier %d%s, moved %.1f, lack %.1f"):format(sg.tier,
           sg.why and (" (" .. sg.why .. ")") or "", sg.moved or 0, sg.lack or 0)

@@ -2445,11 +2445,12 @@ do
     end
   end
   -- (only what a cache is built from: the camera, the light, the weather, the screen effects, the
-  -- drawing, the trees and their art, the workshop's tuning and the Battle Camera are read fresh
-  -- every session)
+  -- drawing, the trees and their art, the workshop's tuning, the Battle Camera and the stages
+  -- worked out ahead are read fresh every session)
   local FRESH = { camera = true, stage = true, render = true, light = true, lighting = true, sunfx = true,
                   weather = true, screenfx = true, tune = true, cache = true, trees = true, trees_game = true,
-                  battle_weather = true, orbit = true, sv69 = true, papermon = true }
+                  battle_weather = true, orbit = true, sv69 = true, papermon = true, stages = true,
+                  stages_firered = true }
   local h, n = 2166136261, 0
   table.sort(files)
   for _, path in ipairs(files) do
@@ -2497,6 +2498,39 @@ do
     print("  alters neither) run CACHE_GUARD_WRITE=1 luajit tests/scene_test.lua to record it.")
   end
   check(want == line, "cache guard: the 3D cache's inputs match their recorded versions (tests/cache_guard.txt)")
+
+  -- The stages worked out ahead (assets/scene/stages_firered.bin, src/scene/stages.lua) are the
+  -- search's over the world the cache's inputs make, through the stage search and the camera: a
+  -- change to any of those may move a battle's stage, and the table must be made again (or the
+  -- change found to move none). tests/stage_guard.txt keeps their hash; STAGE_GUARD_WRITE=1
+  -- writes it.
+  local hs = h
+  for _, path in ipairs({ "src/scene/stage.lua", "src/scene/camera.lua" }) do
+    local f = io.open(path, "rb")
+    local s = f and f:read("*a") or ""
+    if f then f:close() end
+    local kept = {}
+    for l in (s:gsub("\r\n", "\n") .. "\n"):gmatch("([^\n]*)\n") do
+      if not l:find("^%s*%-%-") and l:find("%S") then kept[#kept + 1] = l end
+    end
+    hs = Prints.fnv(path .. "\0" .. table.concat(kept, "\n") .. "\0", hs)
+  end
+  local sline = ("stages=%08x"):format(hs)
+  g = io.open("tests/stage_guard.txt", "rb")
+  local swant = g and g:read("*a"):match("[^\r\n]+") or ""
+  if g then g:close() end
+  if os.getenv("STAGE_GUARD_WRITE") == "1" then
+    local w = io.open("tests/stage_guard.txt", "wb")
+    w:write(sline, "\n")
+    w:close()
+    swant = sline
+  end
+  if swant ~= sline then
+    print("  what the battle stages worked out ahead come from changed (" .. swant .. " -> " .. sline .. "):")
+    print("  if a battle's stage may move, make the table again (DEVELOPMENT.md, the stage table); then")
+    print("  (or if none moves) run STAGE_GUARD_WRITE=1 luajit tests/scene_test.lua to record it.")
+  end
+  check(swant == sline, "stage guard: the stage table's inputs match their recorded hash (tests/stage_guard.txt)")
 end
 
 -- the time of day (src/scene/light.lua: Emerald 3DS's CtrDayNight_At / _Moonlight / LightFor)
@@ -3204,6 +3238,69 @@ do
     "... with one: our copy, exact (straight alpha kept), made once")
   real.newCanvas = function() error("no canvas") end
   love = savedLove
+end
+
+-- the stages worked out ahead (src/scene/stages.lua): a table as tools/stage_pack.py packs one
+do
+  local Stages = dofile("src/scene/stages.lua")({ decompress = function(b) return (b:gsub("^Z", "")) end })
+  local function le(n, v)
+    local s = {}
+    for i = 1, n do s[i] = string.char(v % 256); v = math.floor(v / 256) end
+    return table.concat(s)
+  end
+  local function s16(v) return le(2, v < 0 and v + 65536 or v) end
+  -- (the records in columns, a many-byte number's in byte planes)
+  local function columns(recs)
+    local planes = {}
+    local function put(c, bytes)
+      for k = 1, #bytes do
+        local p = c + k - 1
+        planes[p] = (planes[p] or "") .. bytes:sub(k, k)
+      end
+    end
+    for _, r in ipairs(recs) do
+      put(1, le(4, r[1])); put(5, string.char(r[2] % 256)); put(6, string.char(r[3] % 256))
+      put(7, string.char(r[4])); put(8, s16(r[5] * 256)); put(10, s16(r[6] * 256))
+    end
+    return le(4, #recs) .. table.concat(planes)
+  end
+  local fp = Stages.fingerprint("grid", "pair")
+  -- (two layouts, width 10 and 4, the room's map setting two cells as it loads; keys sorted: cell
+  -- * 32 + player kind * 5 + enemy kind)
+  local K = Stages.KIND
+  local head = "WVST" .. string.char(2) .. le(2, 2)
+    .. string.char(5) .. "ROUTE" .. le(4, fp) .. le(2, 10) .. le(4, 0) .. le(4, 3) .. le(2, 0)
+    .. string.char(4) .. "ROOM" .. le(4, 7) .. le(2, 4) .. le(4, 3) .. le(4, 1) .. le(2, 2)
+    .. le(4, 1 * 4 + 3) .. le(2, 0) .. le(4, 2 * 4 + 0) .. le(2, 1023)
+  local body = columns({
+    { (2 * 10 + 3) * 32 + K.grass * 5 + K.grass, -3, 6, 3, 1.25, 0.5 },
+    { (2 * 10 + 3) * 32 + K.grass * 5 + K.water, 0, 0, 255, 0, 0 },
+    { (5 * 10 + 1) * 32 + K.water * 5 + K.water, 2, -1, 2, -0.5, -2 },
+    { (1 * 4 + 2) * 32 + K.floor * 5 + K.floor, 1, 1, 3, 0, 0 },
+  })
+  check(Stages.load("Z" .. head .. body) == true and Stages.loaded(), "stage table: read (through its decompress)")
+  local r = Stages.lookup("ROUTE", 3, 2, "grass", "grass")
+  check(r and r.dx == -3 and r.dz == 6 and r.tier == 3 and r.ty == 1.25 and r.frameH == 0.5,
+    "... a cell's stage, negatives and fractions as packed")
+  check(Stages.lookup("ROUTE", 3, 2, "grass", "water") == false, "... a stage the search found none for: false")
+  r = Stages.lookup("ROUTE", 1, 5, "water", "water")
+  check(r and r.dx == 2 and r.dz == -1 and r.ty == -0.5 and r.frameH == -2, "... the last of a layout's records")
+  r = Stages.lookup("ROOM", 2, 1, "floor", "floor")
+  check(r and r.dx == 1 and r.dz == 1, "... another layout's, its own width")
+  check(Stages.lookup("ROUTE", 3, 2, "sand", "grass") == nil and Stages.lookup("ROUTE", 4, 2, "grass", "grass") == nil
+    and Stages.lookup("CAVE", 0, 0, "floor", "floor") == nil and Stages.lookup("ROUTE", 3, 2, "lava", "grass") == nil,
+    "... nothing it has: nil (the search)")
+  check(Stages.setAt("ROOM", 3, 1) == 0 and Stages.setAt("ROOM", 0, 2) == 1023 and Stages.setAt("ROOM", 1, 1) == nil
+    and Stages.setAt("ROUTE", 3, 2) == nil and Stages.setAt("CAVE", 0, 0) == nil,
+    "... the cells a map's scripts set as it loads, as the stages saw them (metatile 0 too)")
+  check(Stages.knows("ROUTE", fp) and not Stages.knows("ROUTE", fp + 1) and not Stages.knows("CAVE", fp),
+    "... a layout's stages held only where it is as the table's")
+  check(Stages.fingerprint("grid", "pair") == fp and Stages.fingerprint("grie", "pair") ~= fp and fp >= 0,
+    "... its fingerprint: the same for the same layout")
+  check(Stages.load(head:gsub("^WVST.", "WVST\1") .. body) == false and not Stages.loaded()
+    and Stages.lookup("ROUTE", 3, 2, "grass", "grass") == nil, "... another version's: none read")
+  check(Stages.load(nil) == false and Stages.load("garbage") == false and Stages.load(head .. le(4, 4)) == false,
+    "... no table, no table's bytes, or a table cut short: none")
 end
 
 print(("%d/%d checks passed (battle scene)"):format(passed, passed + failed))
