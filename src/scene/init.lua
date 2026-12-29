@@ -66,6 +66,13 @@ return function(deps)
   if Orbit then Orbit.Camera, Orbit.Stage, Orbit.FEET, Orbit.SPRITES = Camera, Stage, Scene.FEET, Scene.SPRITES end
   -- (without src/scene/light.lua: the haze from 14 to 48 tiles, 0.9 at most, indoors 6 to 22)
   Scene.FOG = { outdoor = { 14, 48, 0.9 }, indoor = { 6, 22, 1 } }
+  -- the view's reach (tiles along the ground from the player's cell or the battle's middle,
+  -- whichever is nearer): the world clear within [1], faded into the sky behind it by [2], and
+  -- nothing built past [2] + VIEW_MARGIN. Half a battle's window lies past it - its build, its
+  -- upload and its drawing every frame. The entrance's first view, the field as the player saw
+  -- it round them, lies within [1] (on a 21:9 window, 13 tiles to its corners). nil: all of it.
+  Scene.VIEW_RANGE = { 16, 22 }
+  Scene.VIEW_MARGIN = 1.5
   -- the sky behind the world (Emerald 3DS clears to the battle's backdrop colour: the wallpaper's
   -- top row here), and the haze's colour without light.lua
   Scene.HAZE = { outdoor = { 0.80, 0.87, 0.93 }, indoor = { 0, 0, 0 } }
@@ -5141,9 +5148,11 @@ return function(deps)
     phase("light")
     -- (Kanto's trees in less detail the further they stand from the battle: Trees.DETAIL)
     if Trees then Trees.detailAt = { stage.tx, stage.tz } end
+    local VR = Scene.VIEW_RANGE
+    local range = VR and { VR[2] + Scene.VIEW_MARGIN, px + 0.5, py + 0.5, stage.tx, stage.tz } or nil
     local okV, lists = pcall(Render.vertices, grid, tilesFor(NativeTileset), px, py,
       { Trees = Trees, image = treesArt(NativeTileset, grid), outdoor = env.trees == true },
-      { Buildings = Buildings, placements = placed, solids = solidColours() }, light)
+      { Buildings = Buildings, placements = placed, solids = solidColours() }, light, range)
     if Trees then Trees.detailAt = nil end
     if not okV then error(lists, 0) end
     phase("vertices")
@@ -5241,7 +5250,7 @@ return function(deps)
         for _, l in pairs(lists[layer] or {}) do n, k = n + #l, k + 1 end
         parts[#parts + 1] = ("%s %d/%d"):format(layer, n, k)
       end
-      hd.stats.sceneVerts = table.concat(parts, ", ")
+      hd.stats.sceneVerts = table.concat(parts, ", ") .. ("; past the view's reach %d"):format(lists.dropped or 0)
     end
     local meshes = Render.meshes(G, lists)
     phase("render")
@@ -5253,6 +5262,9 @@ return function(deps)
     local haze = indoor and Scene.HAZE.indoor or (not env.outdoor and topColour(wallpaper)) or Scene.HAZE.outdoor
     return {
       key = key, meshes = meshes, ox = px, oz = py, stage = stage, want = want, cards = cards,
+      -- (the view's reach in mesh units: Render.draw's uRange)
+      range = Scene.VIEW_RANGE and { Scene.VIEW_RANGE[1], Scene.VIEW_RANGE[2], 0.5, 0.5,
+        stage.tx - px, stage.tz - py } or nil,
       from = Camera.pose(px + 0.5, py + 0.5, Camera.FIELD_PITCH, Camera.FIELD_DIST),
       -- (on lifted ground: as high as it, and as far south again, src/scene/relief.lua)
       to = Camera.pose(stage.tx, stage.tz + (stage.ty or 0), nil, nil, stage.ty),

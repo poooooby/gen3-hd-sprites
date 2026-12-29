@@ -80,6 +80,12 @@
 --                         `who` (any key of the caller's) holds it - a Pokemon drawn giant for a
 --                         while (Galar Rising's Dynamax): the camera still pulls back for it, the
 --                         box stays; let go by every holder, it eases on from there.
+--   reserveBottom(who, y) on an upright screen, keep the battle (Fill Screen) above window row y:
+--                         `who` (any key of the caller's) draws from there down - a touch panel.
+--                         The picture docks on that row as on the touch controls' top, whatever the
+--                         Pokemon's sizes, instead of standing centred. Call it each frame it holds
+--                         (it lapses 10 frames after the last call); y nil lets go.
+--                         features.reserveBottom.
 --   giant(id, info)       a battle Pokemon drawn giant for a while (Galar Rising's Dynamax), by
 --                         battler id (0..3; singles 0 the player's, 1 the foe's); info = { scale =
 --                         its draw's scale over its own, dx =, dy = canvas px its centre moves, image
@@ -135,7 +141,7 @@ return function(mod, hd, state)
   exports.features = { quadPivots = true, dex = true, battleFit = true, tagOf = true, flip = true,
                        shades = true, uiMap = true, speciesSize = true, shadow = true, frame = true,
                        battlerRect = true, holdHud = true, giant = true, battleWeather = true,
-                       barTop = true, battleWorld = true }
+                       barTop = true, battleWorld = true, reserveBottom = true }
   exports.tag = function(image, spec) return hd.tag(image, spec) end
   exports.untag = function(image) return hd.untag(image) end
   exports.tagOf = function(image) return hd.tagOf(image) end
@@ -370,6 +376,7 @@ return function(mod, hd, state)
   end
   exports.uiMap = function() return hd.uiLive == true and hd.uiMap or nil end
   exports.holdHud = function(who, on) if hd.holdHud then hd.holdHud(who, on) end end
+  exports.reserveBottom = function(who, y) if hd.reserveBottom then hd.reserveBottom(who, y) end end
   exports.giant = function(id, info) if hd.setGiant then hd.setGiant(id, info) end end
   -- whether the 3D battle scene drew the battle's own weather and terrain this frame or the last
   -- (Battle Scene on, a battle up, the world drawn: src/scene/battle_weather.lua) - a mod that

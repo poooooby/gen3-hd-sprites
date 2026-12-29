@@ -70,7 +70,8 @@ only as far as it needs to keep every one of them in view.
 - **Following the battle:** A single battle opens at the camera's usual view, so the trainer is
   shown at their proper size. As the opponent's Pokémon comes out, the camera zooms out to fit a
   giant, then adjusts again when yours comes out. It comes in close when every Pokémon on the
-  field is small, and a little closer for a small opponent. One too big even for the widest view
+  field is small, and a little closer for a small opponent, always leaving the opponent some room
+  from the top and side of the screen. One too big even for the widest view
   is shrunk just enough to fit.
 - **Dynamax:** With [Galar Rising](https://github.com/poooooby/max-raids), a Dynamaxed Pokémon,
   yours or your opponent's, grows as tall as the tallest Pokémon stands outdoors (Eternatus
@@ -111,6 +112,9 @@ shadows under their feet.
 - **In the world:** A tree, a sign, a wall or a building that stands between the camera and a
   Pokémon is drawn in front of it, shadow and all, just as it would be in the world. Long grass
   never hides a Pokémon standing in it, however small.
+- **Far off:** About twenty steps from the battle, the world fades into the haze and then the
+  sky, so a low view across a route ends in a soft horizon. Leaving out what lies beyond keeps
+  battles quick to start and smooth to play, most of all on phones and tablets.
 - **Stays put:** The view stays where you leave it, through moves and turns. Each new battle
   starts at the usual view.
 - **Moves:** Move effects fly from where the attacker stands to where its target stands. Effects

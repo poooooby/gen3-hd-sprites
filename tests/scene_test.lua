@@ -481,6 +481,19 @@ do
     "the card stands on its cell's southern edge, a tile high, shaded")
   check(near(lo[1][1], -1) and near(lo[1][3], -1), "positions are relative to the origin")
   check(lo[1][4] > 0 and lo[1][4] < 1 / 256, "uvs are kept off the tile's edge")
+  -- the view's reach (Scene.VIEW_RANGE): a cell further than `keep` from both points is not built
+  local near1 = Render.vertices(grid, tiles, 1, 1, nil, nil, nil, { 0.9, 0.5, 0.5, 0.5, 0.5 })
+  local near2 = Render.vertices(grid, tiles, 1, 1, nil, nil, nil, { 0.9, 0.5, 0.5, 2.5, 2.5 })
+  check(#(near1.lower[under] or {}) == 6 and near1.dropped == 8 and #(near2.lower[under] or {}) == 12
+    and near2.dropped == 7, "past the view's reach of both the player and the battle: not built ("
+    .. tostring(near1.dropped) .. ", " .. tostring(near2.dropped) .. ")")
+  local built = 0
+  local placed = { cx = 2, cy = 2, model = { ref = { w = 1, h = 1 }, image = img("house") } }
+  local B = { Buildings = { emit = function() built = built + 1 end }, placements = { placed } }
+  Render.vertices(grid, tiles, 1, 1, nil, B, nil, { 0.9, 0.5, 0.5, 0.5, 0.5 })
+  local far = built
+  Render.vertices(grid, tiles, 1, 1, nil, B, nil, { 0.9, 0.5, 0.5, 2.5, 2.5 })
+  check(far == 0 and built == 1, "...nor a building wholly past it; one within it is")
   -- long grass's tufts: a layer of their own (drawn last, leaving no depth: a Pokemon standing in
   -- the grass is never cut out by it), laid north to south; a small tree's crown stays a tree's
   local Trees = dofile("src/scene/trees.lua")

@@ -1745,6 +1745,15 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   each vertex with its height taken off its row; `VertexFade`), so a mountain's rim carried on as
   the border (Mt Chimney's) does not stand as ridges out to the horizon. Water belts and a belt
   cell with a tree stay whole.
+  The view's reach (`Scene.VIEW_RANGE` {16, 22}, ours too): along the ground from the player's
+  cell or the battle's middle, whichever is nearer (`scene.range`, mesh units; the shader's
+  `uRange` / `uRangeAt`, `rangeD`), the world is clear to 16 tiles, wholly the haze by
+  22 - `Render.RANGE_MELT` x 6 and melts into the sky (alpha, discarded at 0) by 22, so nothing
+  far shows through what stands before it; past 22 + `VIEW_MARGIN` `Render.vertices` (its
+  `range` { keep, x1, z1, x2, z2 } in map cells) builds no cell, edge skirt or building
+  (`out.dropped`, in `sceneVerts`). About half a battle's window lay past it (its build, upload
+  and every frame's drawing); the entrance's first view (13 tiles to its corners on 21:9) and
+  the battle at rest stay clear, only a low, far Battle Camera sees the haze. nil: all of it.
 - `light.lua`: Emerald 3DS's light by the weather (ctr_voxel.c's VoxelLight, BaseLightFor,
   LightMix, FogLight, SetGrade; voxel_world.c's weather class, amount, fog density and lightning),
   read each frame from the game's weather (`R.state` of the engine's field_weather_rse,
@@ -2566,6 +2575,12 @@ image itself a real low-res picture: it is what shows whenever a frame falls bac
   and its place over the heads is not worked out again (fitStep's `fresh`); the camera still
   pulls back under it. Let go, the box stands there that frame too (no jump to where the anchor
   eased meanwhile) and eases on from the next.
+- `reserveBottom(who, y)`: on an upright screen, `who` draws from window row `y` down during a
+  battle (WoobOS's touch battle panel): `hd.reservedBottom` lowers `view.bottom` to it
+  (src/engine.lua), so the picture docks there as on the touch controls. Without it a free upright
+  picture is centred by the foe's HP box (`fit.raise`), so a big Pokemon, which raises the box,
+  sinks the text box toward the screen's foot. Asked each frame; lapses after 10.
+  `features.reserveBottom`.
 - `giant(id, info)`: how the battle draws battler `id` giant now: `scale` over its own draw,
   `dx`, `dy` its centre's move (canvas px), `image` the picture in its place (a Gigantamax
   form's: tagged, its `lowPivot` at its feet), `grow` 0..1; nil when it is back to its size.

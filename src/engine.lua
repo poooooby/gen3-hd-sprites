@@ -249,6 +249,8 @@ function Engine.install(hd)
               view[1], view[2], view[3], view[4] = R.vux, R.vuy, R.vuw, R.vuh
               view.top, view.bottom = nil, nil
               if not R.cut then view.top, view.bottom = Engine.usableRows(R.vuy, R.vuh, R.vuw) end
+              -- (an upright screen: the rows another mod's battle panel stands on)
+              if R.vuh > R.vuw then view.bottom = hd.reservedBottom(view.bottom) end
             end
           end
           local cur = hd.done[canvas]

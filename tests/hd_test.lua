@@ -67,7 +67,7 @@ local function fakeGraphics()
                           scissor = st.scissor, shader = st.shader, tx = st.tx, sx = st.sx }
   end
   function G.rectangle(mode, x, y, w, h)
-    G.log[#G.log + 1] = { op = "rect", target = st.canvas, args = { mode, x, y, w, h } }
+    G.log[#G.log + 1] = { op = "rect", target = st.canvas, args = { mode, x, y, w, h }, color = { unpack(st.color) } }
   end
   function G.newQuad(x, y, w, h, sw, sh)
     local q = quad(x, y, w, h)
@@ -332,6 +332,21 @@ do
     "features.uiMap is advertised; nil while the Renderer blits the UI itself")
   hd.uiLive = true
   check(mod.exports.uiMap() == hd.uiMap, "...and the live map once WoobleView placed it")
+  -- reserveBottom(): the rows a mod's battle panel stands on
+  local reserve = mod.exports.reserveBottom
+  local at = hd.frames
+  hd.frames = 100
+  check(mod.exports.features.reserveBottom == true and hd.reservedBottom(nil) == nil and hd.reservedBottom(900) == 900,
+    "features.reserveBottom is advertised; nothing reserved, the controls' row stands")
+  reserve("panel", 1500)
+  check(hd.reservedBottom(nil) == 1500 and hd.reservedBottom(900) == 900 and hd.reservedBottom(1800) == 1500,
+    "a reserved row is the battle's bottom, unless the controls stand higher")
+  hd.frames = 111
+  check(hd.reservedBottom(nil) == nil, "...lapsing when it isn't asked for again")
+  reserve("panel", 1500)
+  reserve("panel", nil)
+  check(hd.reservedBottom(nil) == nil, "...or let go")
+  hd.frames = at
   hd.uiLive = false
 end
 
@@ -1064,6 +1079,22 @@ do
     check(zi > 1 and zi <= want + 1e-6, "world: ...in (" .. tostring(zi) .. ", at most " .. want .. ")")
     local foeTop = 112 + (70 - 200 * size(pageE) - 112) * hd.stats.zoom
     check(foeTop >= -1e-6, "world: ...the foe's head still on the screen (" .. string.format("%.2f", foeTop) .. ")")
+    -- ... and room left round the foe (its art 100 frame px across about its feet at column
+    -- 176): its right side 15% of the screen's 240 columns inside the right edge, its top 15% of
+    -- the 112 rows under the screen's top, raised as the camera is, where the camera is heading;
+    -- without the room, further in
+    check(hd.fit.foeRoomX == 0.15 and hd.fit.foeRoomY == 0.15, "world: ...the foe left 15% room right and above")
+    local zr, kr = hd.stats.zoomTarget, size(pageE)
+    local foeRight = 120 + (176 + 50 * kr - 120) * zr
+    local foeRoof = 112 + (70 - 200 * kr - 112) * zr - (hd.fitLift(zr) + hd.fit.extraTarget)
+    check(foeRight <= 240 - 0.15 * 240 + 1e-6 and foeRoof >= 0.15 * 112 - 1e-6,
+      "world: ...its right side and top clear of the corner (" .. string.format("%.2f, %.2f", foeRight, foeRoof) .. ")")
+    hd.fit.foeRoomX, hd.fit.foeRoomY = 0, 0
+    hd.fit.idle = 3
+    frame()
+    check(hd.stats.zoomTarget > zi + 0.05, "world: ...the room what holds it back ("
+      .. tostring(zi) .. " against " .. tostring(hd.stats.zoomTarget) .. " without)")
+    hd.fit.foeRoomX, hd.fit.foeRoomY = 0.15, 0.15
     hd.tag(pic, giant)
     hd.tag(mine, mineSpec)
     hd.fit.idle = 3
@@ -2337,10 +2368,36 @@ local function stackedFrame(opts)
   hd.endPass()
   local blits = {}
   G.log = {}
+  if opts.raise then hd.fit.raise = opts.raise end
+  if opts.noShade then hd.fit.underShade = nil end   -- (a free screen's UI, centred, raised this far)
   hd.composite(base, function(c, bx, by, sx, sy, box, zk)
     blits[#blits + 1] = { canvas = c, bx = bx, by = by, sx = sx, sy = sy, box = box, zk = zk }
   end, 60, 100, 4, 4, { 60, 100, 960, 640 }, opts.view)
   return hd, G, blits, base, wall, hpIcon
+end
+
+do
+  -- the screen under an upright screen's text box shaded: a black gradient from 30% just under
+  -- it to 75% at the screen's bottom (here in bands: the fake graphics have no meshes)
+  check(HD.new(fakeGraphics()).fit.underShade[1] == 0.3 and HD.new(fakeGraphics()).fit.underShade[2] == 0.75,
+    "under the text box: shaded from 30% to 75%")
+  local hd, G = stackedFrame({ view = { 0, 0, 1080, 2400 }, raise = 400 })
+  local bands = {}
+  for _, e in ipairs(G.log) do
+    if e.op == "rect" and e.color and e.color[1] == 0 and e.color[4] and e.color[4] > 0 then bands[#bands + 1] = e end
+  end
+  local first, last = bands[1], bands[#bands]
+  check(approx(hd.stats.underShade or 0, 400) and #bands == 24 and approx(first.args[3], 2000) and approx(first.args[4], 1080)
+    and approx(last.args[3] + last.args[5], 2400) and first.color[4] < 0.33 and last.color[4] > 0.72,
+    "...a free upright screen: from the text box (y 2000) to the screen's bottom (" .. tostring(hd.stats.underShade)
+    .. ", " .. #bands .. " bands)")
+  local hd2 = stackedFrame({ view = { 0, 0, 1080, 2400, bottom = 1500 } })
+  check(approx(hd2.stats.underShade or 0, 900), "...behind the touch controls too, docked over them ("
+    .. tostring(hd2.stats.underShade) .. ")")
+  local hd3 = stackedFrame({ view = { 0, 0, 1920, 1080 } })
+  check(hd3.stats.underShade == nil, "...none on a wide screen")
+  local hd4 = stackedFrame({ view = { 0, 0, 1080, 2400 }, raise = 400, noShade = true })
+  check(hd4.stats.underShade == nil, "...none with underShade nil")
 end
 
 do

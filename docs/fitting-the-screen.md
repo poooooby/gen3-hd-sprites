@@ -57,7 +57,9 @@ with your Pokémon's feet, upright or sideways, and always stays on the screen.
 
 Held upright, the text box runs full width above the touch controls and the battle grows into
 the space above it. In classic battles the opponent's HP box stays put just inside the battle's
-top edge, whatever the Pokémon are doing.
+top edge, whatever the Pokémon are doing. Whatever shows below the text box fades gently into
+shadow toward the bottom of the screen, so the battle itself stands out and the extra ground
+is easy on the eyes.
 
 ## A modern battle text box 💬
 

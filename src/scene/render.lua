@@ -33,6 +33,9 @@ Render.TV_STAND, Render.TV_TOP = 0.3, 1.0
 Render.FACE_SHADE = { top = 1.00, south = 0.60, north = 0.50, west = 0.65, east = 0.55 }
 Render.SOLID_SHADE = { lit = 1.00, front = 0.94, back = 0.88, side = 0.91 }
 Render.FLAT_MARK = 0.5      -- the vertex alpha of a standing cell's ground copy
+-- the share of the view's reach (Scene.VIEW_RANGE) over which the hazed world melts into the sky:
+-- before it, the world turns to the haze whole, so nothing far shows through what stands before it
+Render.RANGE_MELT = 0.35
 -- WoobleView's own (not Emerald 3DS's): land past every map fades into the sky from FADE[1] to
 -- FADE[2] tiles past the nearest map cell, so a mountain's rim (Mt Chimney's) carried on as the
 -- border does not stand as ridges out to the horizon; the maps themselves never fade
@@ -89,6 +92,22 @@ uniform vec3 uMoon;
 // (a mod's world, Scene.worlds: the floor dissolving into the sky picture behind it from view
 // depth x to y; y <= x, never)
 uniform vec2 uDissolve;
+// (the view's reach, Scene.VIEW_RANGE: the world clear within uRange.x tiles of either point of
+// uRangeAt (the player's cell, the battle's middle: mesh xz), wholly the haze by uRange.y, and over
+// the last uRange.z of that its outline melting into the sky behind; y <= x, the whole world)
+uniform vec3 uRange;
+uniform vec4 uRangeAt;
+float rangeD() {
+  return min(distance(vWorld.xz, uRangeAt.xy), distance(vWorld.xz, uRangeAt.zw));
+}
+float rangeAlpha() {
+  if (uRange.y <= uRange.x) return 1.0;
+  return 1.0 - smoothstep(uRange.y - (uRange.y - uRange.x) * uRange.z, uRange.y, rangeD());
+}
+float rangeFog() {
+  if (uRange.y <= uRange.x) return 0.0;
+  return smoothstep(uRange.x, uRange.y - (uRange.y - uRange.x) * uRange.z, rangeD());
+}
 // (its props' soft shadows: the picture's own colour and alpha, faded by the haze and the
 // dissolve, no cut-out)
 uniform float uSoft;
@@ -106,11 +125,13 @@ uniform vec4 uTerrainRim;
 vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   // (a standing cell's own ground copy, marked by its alpha: gone once the cards stand)
   if (color.a < 0.75 && uHideFlat > 0.5) discard;
+  float ra = rangeAlpha();
+  if (ra <= 0.0) discard;
   vec4 t = Texel(tex, tc);
   if (uSoft > 0.5) {
     float sf = clamp((vDepth - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) * uFog.z;
     float sa = uDissolve.y > uDissolve.x ? 1.0 - smoothstep(uDissolve.x, uDissolve.y, vDepth) : 1.0;
-    return vec4(t.rgb, t.a * (1.0 - sf) * sa);
+    return vec4(t.rgb, t.a * (1.0 - sf) * sa * ra);
   }
   if (t.a < 0.5) discard;
   vec3 rgb = t.rgb;
@@ -143,9 +164,9 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     float gone = uMist.z > uMist.y ? smoothstep(uMist.y, uMist.z, vDepth) : 0.0;
     lit = mix(lit, uHaze, gone * (1.0 - smoothstep(0.0, uMist.x, vWorld.y)));
   }
-  float f = clamp((vDepth - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) * uFog.z;
+  float f = max(clamp((vDepth - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) * uFog.z, rangeFog());
   float a = uDissolve.y > uDissolve.x ? 1.0 - smoothstep(uDissolve.x, uDissolve.y, vDepth) : 1.0;
-  return vec4(mix(mix(lit, uHaze, f), uSky, vFade), a);
+  return vec4(mix(mix(lit, uHaze, f), uSky, vFade), a * ra);
 }
 #endif
 ]]
@@ -185,9 +206,19 @@ end
 --- (src/scene/buildings.lua); the cells it covers (cell.model) lay its ground and nothing else.
 --- light (optional) = { L = a src/scene/lighting.lua lighting, H = how far the mesh's frame lies
 --- under Emerald 3DS's world, in height and rows }: every face lit by the sun as theirs is.
-function Render.vertices(grid, tiles, ox, oz, trees, buildings, light)
+function Render.vertices(grid, tiles, ox, oz, trees, buildings, light, range)
   -- (tufts: long grass's cards, drawn last and leaving no depth - Render.draw)
   local out = { lower = {}, upper = {}, trees = {}, models = {}, tufts = {} }
+  -- (the view's reach, Scene.VIEW_RANGE: { keep, x1, z1, x2, z2 } in map cells - a cell whose
+  -- middle lies further than `keep` from both points, or a building wholly past it, is not built:
+  -- the shader has faded it into the sky)
+  local function far(x, z)
+    if not range then return false end
+    local k = range[1]
+    local ax, az, bx, bz = x - range[2], z - range[3], x - range[4], z - range[5]
+    return ax * ax + az * az > k * k and bx * bx + bz * bz > k * k
+  end
+  out.dropped = 0
   local LT = light and light.L
   local OFF = light and { ox, light.H, oz + light.H }
   -- a quad (corners { x, y, z }, uv rect) lit as `kind` says (src/scene/lighting.lua face4), or as
@@ -705,7 +736,8 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light)
     for i = 0, grid.w - 1 do
       local cell = grid.rows[j][i]
       -- (a room's blank filler, cell.blank: left out, the room's fill shows there)
-      local t = not cell.border and not cell.blank and cell.kind ~= "void" and cell.pair and tiles(cell.pair) or nil
+      local t = not cell.border and not cell.blank and cell.kind ~= "void" and cell.pair
+        and not far(cell.cx + 0.5, cell.cy + 0.5) and tiles(cell.pair) or nil
       if t then
         local mid = cell.mid
         if Trees and timg and trees.outdoor then
@@ -722,6 +754,7 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light)
     for i = 0, grid.w - 1 do
       local cell = row[i]
       local t = cell.kind ~= "void" and not cell.blank and cell.pair and not cell.model and tiles(cell.pair) or nil
+      if t and far(cell.cx + 0.5, cell.cy + 0.5) then t, out.dropped = nil, out.dropped + 1 end
       if t then
         local mid = cell.mid
         local sec, general, part
@@ -814,6 +847,22 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light)
   -- ground image)
   for _, pl in ipairs(buildings and buildings.placements or {}) do
     local md = pl.model
+    -- (wholly past the view's reach: its nearest point to the nearer of the two)
+    local w0, h0 = md.ref and md.ref.w or 1, md.ref and md.ref.h or 1
+    local gone = false
+    if range then
+      local function nearest(x0, x1, v) return v < x0 and x0 or (v > x1 and x1 or v) end
+      local k = range[1]
+      gone = true
+      for q = 2, 4, 2 do
+        local nx = nearest(pl.cx, pl.cx + w0, range[q])
+        local nz = nearest(pl.cy, pl.cy + h0, range[q + 1])
+        local dx, dz = nx - range[q], nz - range[q + 1]
+        if dx * dx + dz * dz <= k * k then gone = false end
+      end
+    end
+    if gone then out.dropped = out.dropped + 1; md = nil end
+    if md then
     -- (lifted as the cell it stands on: src/scene/relief.lua)
     local pdy = pl.dy or 0
     -- (hung between two cells, a cable car's cable: the first's lift at its x0 pixels, the
@@ -862,6 +911,7 @@ function Render.vertices(grid, tiles, ox, oz, trees, buildings, light)
           end
         end
       end
+    end
     end
   end
   return out
@@ -947,6 +997,7 @@ local ONE3, DEFAULT_SUN = { 1, 1, 1 }, { dx = 0.85, dz = 0.55 }
 local drawDissolve = { 0, 0 }
 -- (a mod's world's props: their fog, src/scene/init.lua WORLD_PROP_FOG, and no dissolve)
 local drawPropFog, NO_DISSOLVE = { 0, 1, 0 }, { 0, 0 }
+local drawRange, drawRangeAt = { 0, 0, 0 }, { 0, 0, 0, 0 }
 local drawMist, NO_MIST = { 0, 0, 0 }, { 0, 0, 0 }
 
 --- A mod's world's props (src/scene/init.lua propMeshes): each card of mesh entry `m` (m.cards
@@ -1073,6 +1124,16 @@ function Render.draw(G, Camera, scene, pose, proj, depth, rise, haze, fog, w, h,
     drawDissolve[1], drawDissolve[2] = 0, 0
   end
   sh:send("uDissolve", drawDissolve)
+  -- (the view's reach: Scene.VIEW_RANGE, scene.range { clear, gone, x1, z1, x2, z2 } in mesh units)
+  local rg = scene.range
+  if rg then
+    drawRange[1], drawRange[2], drawRange[3] = rg[1], rg[2], Render.RANGE_MELT
+    drawRangeAt[1], drawRangeAt[2], drawRangeAt[3], drawRangeAt[4] = rg[3], rg[4], rg[5], rg[6]
+  else
+    drawRange[1], drawRange[2] = 0, 0
+  end
+  sh:send("uRange", drawRange)
+  sh:send("uRangeAt", drawRangeAt)
   sh:send("uSoft", 0)
   sh:send("uMist", NO_MIST)
   local pf = scene.propFog

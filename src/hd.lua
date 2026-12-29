@@ -179,8 +179,13 @@ function HD.new(G, opts)
       -- and zoomInShow of each of the player's above the text box (the zoom, about the focus
       -- row, sinks it when the text box's line is not that row). A small foe beside a bigger
       -- Pokemon of the player's brings it in too, gently: toward the foe's art standing smallFoe
-      -- of that height, up to zFoeMax, within the same bounds (a Capsakid before a Dewott)
+      -- of that height, up to zFoeMax, within the same bounds (a Capsakid before a Dewott).
+      -- Coming in, it leaves the foe room: its art's right side foeRoomX of the screen's width
+      -- inside the right edge, its top foeRoomY of that height under the screen's top (the zoom
+      -- grows out from the text box's top centre and the camera rises, both carrying the foe up
+      -- and right: without the room it ends tucked into the corner)
       zMax = 2.5, smallFill = 0.3, zoomInShow = 0.75, smallFoe = 0.17, zFoeMax = 1.4,
+      foeRoomX = 0.15, foeRoomY = 0.15,
       -- the 3D world's singles: a move's effects grown with a Pokemon drawn bigger than the
       -- sprite mod draws it (its world scale over the mod's, at least 1, at most fxMax), each
       -- piece about its own middle by the factor where it lies on the line between the two
@@ -208,6 +213,11 @@ function HD.new(G, opts)
       -- bottom. topY: the canvas y of the screen's top in the scene's pixels (0 when the
       -- scene reaches it; negative with sky above), the highest art may rise
       split = 66, uiTopDy = 0, topY = 0,
+      -- ... and what the screen shows under the text box (a free upright screen, the UI centred:
+      -- the scene's ground, zoomed past the cart's own rows) shaded, easier on the eyes: black,
+      -- underShade[1] of it just under the text box, darkening to underShade[2] at the screen's
+      -- bottom (nil: none)
+      underShade = { 0.3, 0.75 },
       -- ... and the scene grows (grow, eased like the zoom) into the space above it, up to the
       -- screen's top, its sides cropped: only as far as both sides' art (span, canvas x where
       -- it rests, zoomed; the platforms until seen) stays on the screen, cropMargin
@@ -2256,8 +2266,9 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     end
     -- optional: the wallpaper is drawn wrapped through a quad of our own
     if type(G.newQuad) == "function" then real.newQuad = G.newQuad end
-    -- optional: the Battle Camera's occlusion layer (hd.occBegin)
-    for _, name in ipairs({ "newShader", "getScissor", "getWidth", "getHeight", "getDPIScale" }) do
+    -- optional: the Battle Camera's occlusion layer (hd.occBegin); the shade under an upright
+    -- screen's text box (hd.shadeDown)
+    for _, name in ipairs({ "newShader", "getScissor", "getWidth", "getHeight", "getDPIScale", "newMesh" }) do
       if type(G[name]) == "function" then real[name] = G[name] end
     end
     -- optional: each recorded draw replays with the shader uniforms it was drawn with
@@ -3171,6 +3182,26 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   self.battlerRects = {}
   -- who is holding the battle's HUD in place (exports.holdHud): owner -> true
   self.hudHolds, self.hudHeld, self.heldDyTop = {}, 0, nil
+  -- the rows at the window's bottom other mods draw on during a battle (exports.reserveBottom):
+  -- who -> the window row theirs start at, and the frame it was last asked for
+  self.bottomRows, self.bottomAt = {}, {}
+  function self.reserveBottom(who, y)
+    if who == nil then return end
+    self.bottomRows[who] = tonumber(y)
+    self.bottomAt[who] = self.frames or 0
+  end
+  --- The lowest row a battle may use: `bottom` (the touch controls' top, or nil) or the highest
+  --- row reserved. One not asked for again within 10 frames has lapsed.
+  function self.reservedBottom(bottom)
+    for who, y in pairs(self.bottomRows) do
+      if (self.frames or 0) - (self.bottomAt[who] or 0) > 10 then
+        self.bottomRows[who] = nil
+      elseif not bottom or y < bottom then
+        bottom = y
+      end
+    end
+    return bottom
+  end
   function self.holdHud(who, on)
     if who == nil then return end
     self.hudHolds[who] = on and true or nil
@@ -3677,8 +3708,22 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             hi = math.max(hi, math.min(fit.zFoeMax, fit.zMax, fit.smallFoe * room / foeTall))
           end
           local function rise(z) return low and math.max(0, (low - fy) * (z - 1)) or 0 end
+          -- (the room left round the foe at zoom z, raised by `raise`)
+          local gx, gy = (fit.foeRoomX or 0) * (vr - vl), (fit.foeRoomY or 0) * room
+          local function roomy(z, raise)
+            local up = fitLift(z) + et + raise
+            local sh = fit.shift.enemy or 0
+            for _, h in ipairs(heads) do
+              if h[4] == "enemy" then
+                local r = fx + (h[2] + sh - fx) * z
+                local t = fy + (h[3] - fy) * z - up
+                if r > vr - gx + 1e-6 or t < top0 + gy - 1e-6 then return false end
+              end
+            end
+            return true
+          end
           local z = hi
-          while z > 1 + 1e-9 and not clear(z, true, rise(z)) do z = z - 0.01 end
+          while z > 1 + 1e-9 and not (clear(z, true, rise(z)) and roomy(z, rise(z))) do z = z - 0.01 end
           if z > 1 + 1e-9 then
             zt = z
             et = math.min(fit.extraMax or math.huge, et + rise(z))
@@ -4326,6 +4371,34 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
     real.setScissor()
     real.setBlendMode("alpha", "alphamultiply")
   end
+  -- a black gradient over the screen rect x, y, w, h: alpha a0 along its top to a1 along its
+  -- bottom (one mesh per pair of alphas, kept; bands where the graphics have no meshes)
+  do
+    local shadeMeshes = {}
+    function self.shadeDown(x, y, w, h, a0, a1)
+      local key = a0 .. ":" .. a1
+      local mesh = shadeMeshes[key]
+      if mesh == nil and real.newMesh then
+        local ok, m = pcall(real.newMesh, {
+          { 0, 0, 0, 0, 1, 1, 1, a0 }, { 1, 0, 1, 0, 1, 1, 1, a0 },
+          { 0, 1, 0, 1, 1, 1, 1, a1 }, { 1, 1, 1, 1, 1, 1, 1, a1 },
+        }, "strip", "static")
+        mesh = ok and m or false
+        shadeMeshes[key] = mesh
+      end
+      real.setColor(0, 0, 0, 1)
+      if mesh then
+        real.draw(mesh, x, y, 0, w, h)
+        return
+      end
+      local n = 24
+      for i = 0, n - 1 do
+        real.setColor(0, 0, 0, a0 + (a1 - a0) * (i + 0.5) / n)
+        real.rectangle("fill", x, y + h * i / n, w, h / n)
+      end
+    end
+  end
+
   local function compositeCard(cur, blit, bsx, bsy, view)
     -- the camera keeps its place behind the screen
     if cur.hasUI then fitStep(cur) end
@@ -5057,6 +5130,21 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
           blit(item.canvas)
         end
         real.setBlendMode("alpha", "alphamultiply")
+      end
+    end
+    -- (stacked: the screen under the text box shaded, fit.underShade)
+    self.stats.underShade = nil
+    local shade = fit.underShade
+    if stacked and type(shade) == "table" then
+      local v = sceneBox or clipTo
+      local y0, y1 = uby + cur.h * Uy, v[2] + v[4]
+      if y1 - y0 >= 1 then
+        real.setScissor()
+        real.setShader()
+        real.setBlendMode("alpha", "alphamultiply")
+        self.shadeDown(v[1], y0, v[3], y1 - y0, shade[1] or 0, shade[2] or shade[1] or 0)
+        self.stats.underShade = y1 - y0
+        real.setColor(1, 1, 1, 1)
       end
     end
     -- over everything, when the world was drawn: what the scene lays over the whole shot (the
