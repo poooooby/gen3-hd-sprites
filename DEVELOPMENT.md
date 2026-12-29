@@ -209,6 +209,29 @@ vertices or meshes, `s.stageOnly`, `s.meshes` nil so `Scene.render` draws nothin
 `Sv.forBattle` does); else nil, the wallpaper. A stage-only scene met with Papermon's field off
 again (F7 mid-battle) is nil too.
 
+Nothing of our world is built or kept while Papermon's field is on: main.lua's `map.entered`
+readies nothing (no `Scene.warm` / `warmAll`); the relief run is `cacheOnly` (a relief already
+kept is read for the stage search, none is built; `Run.start` looks in the cache once per key,
+`state()` then `idle, "cache only"`); a stage-only build sets `Scene.keepNone`, so the models,
+bridges and rooms it readies are read from the cache where kept but never written to it; and the
+prompt (`deps.aside`) asks nothing and marks nothing asked, so its question comes once Papermon
+is off. Pressing **Build 3D Cache** still builds.
+
+A stage-only build readies fewer building models than ours (`placeBuildings`' `stageOnly`), and
+places the same ones: a building stands only where its anchor (its core's first cell) matches
+(`Buildings.find`), and every core cell must be in the window. So a spec the window's maps draw is
+left out unless one of its match rows' owned cells (`Buildings.core` without art) draws a
+metatile in the window itself; and a spec not yet readied whose anchor - read off its drawing's
+cells alone, `Buildings.cellsArt`, the same pixels as `Buildings.art` - matches no window cell by
+metatile, or as a look-alike in a pair with a secondary tileset, in its primary tileset, is left
+out too (specs with `parts_art` are not looked at: their look-alikes match their own texture).
+Those left out go to `Buildings.find` as `also`, so their own copies keep look-alikes off as before.
+`tests/drivers/stage_narrow.lua` builds both ways (`Scene.wideStage`, dev: ours' readying) over
+FireRed's towns, routes and islands, and with `NARROW_INDOOR=1` every indoor and underground
+layout (gyms, Silph Co., the League, caves), and checks they place the same buildings and choose
+the same stage (927 and 5839 spots, all the same). Route 1's first battle: about 1.05 s with the models kept, 1.2 s without (1.1 s and 1.8 s
+before).
+
 `Pm.api()`: `mod:find("papermon").exports.battle` while `Pipelines.level("papermon:hd") == 1` (its
 3D view), `api == 1` and `tilt == true` (Papermon's `docs/Battle Views.md`, our PR's export):
 `draw(x, y, tall, pitch, fov, yaw)` draws its field without people around a cell's feet (cells as

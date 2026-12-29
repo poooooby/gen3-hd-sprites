@@ -2331,6 +2331,23 @@ do
   game = "red"
   settle()
   check(P.phase() == nil and files["state/first_run_asked_red"] == nil, "...a game with no 3D world asks nothing")
+  -- Papermon's field on (deps.aside): its world is the battles', so nothing is asked, nor marked
+  -- asked - the question comes once Papermon is off
+  local pmOn = true
+  local PA = dofile("src/prompt.lua")({ mod = mod, Scene = { reliefRun = run }, aside = function() return pmOn end })
+  P = PA
+  game, opts.battle_scene, runState = "firered", "classic", "running"
+  files["state/first_run_asked_firered"] = nil
+  settle()
+  check(P.phase() == nil and files["state/first_run_asked_firered"] == nil,
+    "...Papermon's field on: no 3D question in FireRed, and it is not marked asked")
+  opts.battle_scene = "overworld"
+  settle()
+  check(P.phase() == nil, "...nor the offer to build its world with 3D battles on")
+  pmOn = false
+  settle()
+  check(P.phase() == "askBuild", "...Papermon off: the offer comes as usual")
+  press("b")
   for k in pairs(fakes) do package.loaded[k] = saved[k] end
   love = savedLove
 end
@@ -2379,6 +2396,35 @@ do
   R3.start()
   check(R3.pruneStep(100) == 0 and files["state/first_run_asked_ruby"] ~= nil,
     "...a record naming anything but a relief file or a models folder deletes nothing")
+end
+
+-- ------------------------------------------------------------------ cache only (Papermon)
+-- (relief_run.lua deps.cacheOnly: while another mod's world is the battles' - Papermon's field on -
+-- a relief already kept is read, none is built, and the cache is looked in once, not every frame)
+do
+  local files, reads = {}, 0
+  local cache = {
+    read = function(_, path) if path:find("^relief/") then reads = reads + 1 end return files[path] end,
+    write = function(_, path, s) files[path] = s end,
+    delete = function(_, path) files[path] = nil end, exists = function(_, path) return files[path] ~= nil end,
+  }
+  local only = true
+  local R = dofile("src/scene/relief_run.lua")({
+    cache = cache, version = { get = function() return "firered" end },
+    readCache = function(rel) return rel == "map_tree/census.json" and "census" or nil end,
+    -- (a stand-in for the solver: a build would begin)
+    Terraces = {}, WorldMaps = {},
+    cacheOnly = function() return only end,
+  })
+  R.start()
+  local st, why = R.state()
+  check(st == "idle" and why == "cache only" and reads == 1,
+    "relief cache only: nothing kept, none built (" .. tostring(st) .. ", " .. tostring(why) .. ")")
+  R.start(); R.start()
+  check(reads == 1, "...and the cache is not looked in again every frame (" .. reads .. " reads)")
+  only = false
+  R.start()
+  check(R.state() == "running", "...Papermon off: the build begins as usual")
 end
 
 -- ------------------------------------------------------------------ the 3D cache's versions

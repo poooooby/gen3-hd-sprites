@@ -1031,8 +1031,9 @@ return function(deps)
     if md.live then liveModels[#liveModels + 1] = md end
     return md
   end
+  -- (Scene.keepNone: nothing written to the cache - a stage-only build, for another mod's world)
   local function keepModel(spec, md, tex)
-    local c = Scene.cacheModels and Scene.modelCache
+    local c = Scene.cacheModels and not Scene.keepNone and Scene.modelCache
     if not (c and md and tex) then return end
     pcall(function()
       local data = love.image.newImageData(tex.w, tex.h)
@@ -1895,7 +1896,7 @@ return function(deps)
     local res, why = bridgeModels(list, atlasW, atlasH, rgba)
     if not res then st.error = why; return end
     st.done, st.at, st.models, st.image, st.decks = true, res.at, res.models, res.image, decks
-    if not fromCache and Scene.cacheModels and Scene.modelCache then
+    if not fromCache and Scene.cacheModels and not Scene.keepNone and Scene.modelCache then
       Scene.modelCache.write(name .. ".bridge", bridgeSerialize(list, atlasW, atlasH, decks))
       Scene.modelCache.write(name .. ".bridge.rgba", rgba)
     end
@@ -2397,7 +2398,7 @@ return function(deps)
     return table.concat(parts)
   end
   local function writeRoomsCache(st, tick)
-    local c = Scene.cacheModels and Scene.modelCache
+    local c = Scene.cacheModels and not Scene.keepNone and Scene.modelCache
     if not c then return end
     -- each room's pieces, built
     local byRoom, order = {}, {}
@@ -3255,14 +3256,20 @@ return function(deps)
     return hit
   end
   -- the buildings standing in the grid: placements, their cells marked (cell.model)
-  local function placeBuildings(grid, NativeTileset, where)
+  -- `stageOnly` (a battle drawn in another mod's world): only what may stand in the window is
+  -- readied, see below
+  -- (dev: Scene.wideStage - a stage-only build readies every spec the maps draw, as ours does;
+  -- tests/drivers/stage_narrow.lua compares the two)
+  local function placeBuildings(grid, NativeTileset, where, stageOnly)
     if not (Buildings and Kernel and Specs) then return {} end
     local ctx = layoutCtx()
     local mids, seenMaps, pairSeen, primaries = {}, {}, {}, {}
+    -- (the metatiles of the window's own cells)
+    local here = {}
     for j = 0, grid.h - 1 do
       for i = 0, grid.w - 1 do
         local c = grid.rows[j][i]
-        if c.mid then mids[c.mid] = true end
+        if c.mid then mids[c.mid] = true; here[c.mid] = true end
         if c.pair and not pairSeen[c.pair] then
           pairSeen[c.pair] = true
           primaries[Buildings.primaryOf(c.pair)] = true
@@ -3279,13 +3286,100 @@ return function(deps)
     -- look-alike anchor: no `owned` cells, the window's primary tileset, and its secondary too
     -- unless it stands `anywhere` or its core is drawn in the primary's tiles alone - the battle
     -- tent in Fallarbor's own tiles)
-    local models = {}
+    -- Stage-only, a spec the maps draw is readied only when its match rows' owned cells - its
+    -- core's, before its drawing tells which of them it draws in (Buildings.core without art) -
+    -- draw a metatile in the window itself: a building stands only with every core cell in the
+    -- window, matching (Buildings.find), so the rest stand nowhere here. The look-alikes below
+    -- are as ever. Those left out are passed to Buildings.find as `also`, so that their own copies
+    -- keep look-alikes off as before: what stands is what stands in our world.
+    local models, also = {}, stageOnly and {} or nil
+    -- (whether a spec's anchor matches a cell of the window: as Buildings.find's anchors match -
+    -- the same metatile, or, for a spec with no `owned` cells, a look-alike in a pair with a
+    -- secondary tileset - in the spec's primary tileset. Specs drawing their own texture
+    -- (parts_art) are not looked at: their look-alikes are matched against that texture)
+    local alike = alikeOf(NativeTileset, where and function(c) return select(4, where(c.cx, c.cy)) end)
+    -- (the window's cells, once: the metatiles each primary tileset draws there, and one cell of
+    -- each pair, metatile and layout a look-alike may be - a pair with a secondary tileset)
+    local drawnIn, looks
+    local function windowCells()
+      drawnIn, looks = {}, {}
+      local seenLook = {}
+      for j = 0, grid.h - 1 do
+        local row = grid.rows[j]
+        for i = 0, grid.w - 1 do
+          local o = row[i]
+          if o.mid and o.pair then
+            local primary = Buildings.primaryOf(o.pair)
+            local d = drawnIn[primary]
+            if not d then d = {}; drawnIn[primary] = d end
+            d[o.mid] = true
+            if Buildings.hasSecondary(o.pair) then
+              local layout = where and select(4, where(o.cx, o.cy)) or false
+              local byPair = seenLook[o.pair]
+              if not byPair then byPair = {}; seenLook[o.pair] = byPair end
+              local byMid = byPair[o.mid]
+              if not byMid then byMid = {}; byPair[o.mid] = byMid end
+              if not byMid[layout] then
+                byMid[layout] = true
+                local l = looks[primary]
+                if not l then l = {}; looks[primary] = l end
+                l[#l + 1] = o
+              end
+            end
+          end
+        end
+      end
+    end
+    local function anchorFits(spec, ref)
+      if spec.parts_art then return true end
+      local src = pixelSource(NativeTileset, ref.pair)
+      if not src then return true end
+      if not drawnIn then windowCells() end
+      local lsrc = layerSource(spec.layout, src)
+      local cells = Buildings.core(spec, ref)
+      local a, art = cells[1], nil
+      for _, c in ipairs(cells) do
+        local ca = Buildings.cellsArt(spec, ref, lsrc, { c })
+        local drawn = false
+        for y = 0, 15 do
+          for x = 0, 15 do
+            if ca.px[((c[2] * 16 + y) * ca.w + c[1] * 16 + x) * 4 + 4] >= 0.5 then drawn = true; break end
+          end
+          if drawn then break end
+        end
+        if drawn then a, art = c, ca; break end
+      end
+      if not a then return true end
+      local want = ref.template[a[2] * ref.w + a[1] + 1]
+      local primary = Buildings.primaryOf(ref.pair)
+      local d = drawnIn[primary]
+      if d and d[want] then return true end
+      if spec.owned then return false end
+      local md
+      for _, o in ipairs(looks[primary] or {}) do
+        if o.mid ~= want then
+          md = md or { spec = spec, ref = ref, texPx = art or Buildings.cellsArt(spec, ref, lsrc, { a }) }
+          if alike(md, o, a[1], a[2]) == true then return true end
+        end
+      end
+      return false
+    end
     for _, spec in ipairs(Specs) do
       local ref = Buildings.reference(spec, ctx)
       local seen = false
       if ref then
         for _, m in ipairs(ref.template) do
-          if mids[m] then seen = true; break end
+          if mids[m] then
+            seen = true
+            if stageOnly then
+              seen = false
+              for _, c in ipairs(Buildings.core(spec, ref)) do
+                if here[ref.template[c[2] * ref.w + c[1] + 1]] then seen = true; break end
+              end
+              if not seen then also[#also + 1] = spec end
+            end
+            break
+          end
         end
         if not seen and not spec.owned and primaries[Buildings.primaryOf(ref.pair)] then
           seen = spec.anywhere or pairSeen[ref.pair]
@@ -3297,6 +3391,13 @@ return function(deps)
           end
         end
       end
+      -- (stage-only, a spec not yet readied whose anchor - its core's first cell, read off its
+      -- drawing's cells alone - matches no cell of the window, by metatile or as a look-alike,
+      -- stands nowhere in it: Buildings.find tries a building only where its anchor matches)
+      if seen and stageOnly and spec._model == nil and not anchorFits(spec, ref) then
+        seen = false
+        also[#also + 1] = spec
+      end
       if seen then
         local md = ready(spec, NativeTileset, ctx)
         if md then models[#models + 1] = md end
@@ -3307,7 +3408,7 @@ return function(deps)
       local _, lx, ly, id = where(cx, cy)
       local L = id and World and World.layout(id)
       return lx, ly, L and L.name or nil
-    end)
+    end, also)
     -- the kits' blocks (Rustboro's), each modelled from its own drawing where it stands
     local secondaryOf = function(pair)
       if not Components then return nil end
@@ -4719,10 +4820,15 @@ return function(deps)
     -- none, Trees.missing)
     if Trees then treesArt(NativeTileset, grid) end
     -- (a cell's place in its own map: a spec with owned cells stands only where it is drawn)
-    local okB, placed = pcall(placeBuildings, grid, NativeTileset, env.where)
+    local okB, placed = pcall(placeBuildings, grid, NativeTileset, env.where, stageOnly and not Scene.wideStage)
     if not okB then
       hd.stats.sceneBuildingError = tostring(placed)
       placed = {}
+    end
+    do
+      local names = {}
+      for _, pl in ipairs(placed) do names[#names + 1] = pl.model.spec.name .. "@" .. pl.cx .. "," .. pl.cy end
+      hd.stats.sceneBuildings = table.concat(names, " ")
     end
     phase("buildings")
     -- the signposts: signs, lamps, posts and boulders as thin solids of their own pixels
@@ -5152,9 +5258,6 @@ return function(deps)
         if c.up and not c.model then cards = cards + 1 end
       end
     end
-    local names = {}
-    for _, pl in ipairs(placed) do names[#names + 1] = pl.model.spec.name .. "@" .. pl.cx .. "," .. pl.cy end
-    hd.stats.sceneBuildings = table.concat(names, " ")
     phase("stage")
     -- (the sun: src/scene/lighting.lua, every face lit as Emerald 3DS lights it)
     local okLt, light = pcall(sceneLighting, grid, env, maps, signs)
@@ -5537,7 +5640,11 @@ return function(deps)
       if w then
         ok, made, why = pcall(buildWorld, key, w)
       else
+        -- (stage-only: what it reads may come from the cache, nothing it makes goes into it)
+        local keep = Scene.keepNone
+        Scene.keepNone = keep or stageOnly == true
         ok, made, why = pcall(build, st, key, wallpaper, stageOnly == true)
+        Scene.keepNone = keep
       end
       hd.stats.sceneMs = love.timer and math.floor((love.timer.getTime() - t0) * 1000 + 0.5) or nil
       if not ok then

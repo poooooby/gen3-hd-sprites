@@ -16,7 +16,8 @@ The first time you play each Gen 3 game, WoobleView asks whether you'd like 3D b
 whether to build that game's 3D world now or a little at a time while you play. Building it all
 at once takes a minute or two. You can also do it later with **Build 3D Cache**, or start over
 with **Clear 3D Cache**. When an update improves the 3D world, WoobleView asks once whether to
-rebuild it now or while you play.
+rebuild it now or while you play. While Papermon's 3D overworld is on, it doesn't ask, and
+doesn't build a 3D world of its own (see [With Papermon](#with-papermon-)).
 
 With **Scene Cache** on, built towns and rooms are kept so battles load straight away.
 
@@ -181,7 +182,9 @@ WoobleView's own 3D world.
 
 While [Papermon](https://github.com/Nexhas28/papermon)'s 3D overworld is on in FireRed or
 LeafGreen, WoobleView never sets a battle in its own world, so the battle always matches the
-overworld you just left.
+overworld you just left. It doesn't build its own 3D world meanwhile either, so there's nothing to
+wait for and nothing extra kept on your device, and the first-run question about 3D battles stays
+away. Turn Papermon's 3D view off, and WoobleView's world builds and asks as usual.
 
 - **Papermon's Battle Scenes:** its add-on sets battles in 3D scenes of its own, with its own HP
   boxes. A battle it takes is all its own, from start to finish: WoobleView steps aside, with no
