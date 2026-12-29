@@ -35,11 +35,25 @@ Engine.ours = ours
 Engine.adapters = {}
 
 local dexMissing = {}       -- module names that could not be required (not asked again)
+local dexKept = {}          -- module names -> the module, asked again every DEX_RECHECK frames
+Engine.DEX_RECHECK = 120
+local dexCalls = 0
+-- (an engine module, kept once loaded: a mod's require scans the sandbox on every call, and
+-- these are asked each frame)
+local kept = {}
+local function keptRequire(name)
+  local m = kept[name]
+  if m ~= nil then return m ~= false, m end
+  local ok, r = pcall(require, name)
+  kept[name] = ok and r or false
+  return ok, r
+end
 
 --- Wrap the draw of every Pokedex screen not wrapped yet (the adapter's Engine.dexModules, by
---- module name). Called at install and each frame from the endFrame wrapper (require is cached,
---- so that is cheap), in case a screen's module replaces its draw. Through require: a mod's
---- `package.loaded` is not the engine's. Both the module's draw and its stack Host's draw are
+--- module name). Called at install and each frame from the endFrame wrapper, in case a screen's
+--- module replaces its draw. Through require, every DEX_RECHECK calls (a mod's require scans the
+--- sandbox each call; the module found is kept between): a mod's `package.loaded` is not the
+--- engine's. Both the module's draw and its stack Host's draw are
 --- wrapped: national_dex_gen3 swaps in a patched copy of the RSE screen whose Host.draw calls
 --- the copy's own draw, not the module's.
 --- A screen is wrapped DEX_WRAPS times at most: another mod that does the same (OmniUI) puts its
@@ -64,11 +78,13 @@ function Engine.wrapDex(hd)
     end
     ours[t.draw] = true
   end
+  dexCalls = dexCalls + 1
+  local recheck = dexCalls % Engine.DEX_RECHECK == 1
   for _, name in ipairs(Engine.dexModules or {}) do
-    local M
-    if not dexMissing[name] then
+    local M = dexKept[name]
+    if (M == nil or recheck) and not dexMissing[name] then
       local ok, m = pcall(require, name)
-      if ok then M = m else dexMissing[name] = true end
+      if ok then M = m; dexKept[name] = m else dexMissing[name] = true end
     end
     if type(M) == "table" then
       wrap(M)
@@ -82,13 +98,13 @@ end
 -- screen. Either may be nil (use the view's edge).
 function Engine.usableRows(vy, vh, vw)
   local top, bottom
-  local okS, SafeArea = pcall(require, "src.core.SafeArea")
+  local okS, SafeArea = keptRequire("src.core.SafeArea")
   if okS and type(SafeArea) == "table" and SafeArea.rect then
     local ok, _, y = pcall(SafeArea.rect)
     if ok and type(y) == "number" and y > vy then top = y end
   end
   if vh > vw then
-    local okT, TC = pcall(require, "src.core.TouchControls")
+    local okT, TC = keptRequire("src.core.TouchControls")
     if okT and type(TC) == "table" and TC.visible and TC.layout then
       local okV, shown = pcall(TC.visible, TC)
       local okL, L = false, nil
@@ -113,7 +129,7 @@ end
 --- from `margin` above the top of their deck down (where the thumbs rest between them). False
 --- when none are shown. (The Battle Camera starts no drag there: src/scene/orbit.lua)
 function Engine.nearTouchControls(x, y, margin)
-  local okT, TC = pcall(require, "src.core.TouchControls")
+  local okT, TC = keptRequire("src.core.TouchControls")
   if not (okT and type(TC) == "table" and TC.visible and TC.hitTest) then return false end
   local okV, shown = pcall(TC.visible, TC)
   if not (okV and shown) then return false end

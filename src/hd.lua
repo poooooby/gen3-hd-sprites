@@ -67,6 +67,19 @@ local function sentAll(u, names)
   return true
 end
 
+-- the rectangle (x, y, w, h) through the current transform of R (the real graphics): canvas
+-- x0, y0, x1, y1 (sorted), or nil when it is not all numbers. One draw's checks share the answer
+local function canvasRect(R, x, y, w, h)
+  if type(x) ~= "number" or type(y) ~= "number" or type(w) ~= "number" or type(h) ~= "number" then
+    return nil
+  end
+  local x0, y0 = R.transformPoint(x, y)
+  local x1, y1 = R.transformPoint(x + w, y + h)
+  if x0 > x1 then x0, x1 = x1, x0 end
+  if y0 > y1 then y0, y1 = y1, y0 end
+  return x0, y0, x1, y1
+end
+
 local function isQuad(v)
   return type(v) == "userdata" or (type(v) == "table" and type(v.getViewport) == "function")
 end
@@ -334,13 +347,16 @@ function HD.new(G, opts)
   -- numbers lose up to four pixels at its right and bottom, where whatever was under the
   -- screen showed through (a white line beside a battle panel). So: out to whole units, and one
   -- more on a fractional DPI. (no garbage)
+  -- (the screen's DPI scale, its function looked up once, self.screenDPI: love's fields come
+  -- through the sandbox)
   local function scissorOver(x, y, w, h)
     local c = real.getCanvas and real.getCanvas()
     local d = 1
     if c and type(c.getDPIScale) == "function" then
       d = c:getDPIScale()
-    elseif love and love.graphics and love.graphics.getDPIScale then
-      d = love.graphics.getDPIScale()
+    else
+      if self.screenDPI == nil then self.screenDPI = love and love.graphics and love.graphics.getDPIScale or false end
+      if self.screenDPI then d = self.screenDPI() end
     end
     local x0, y0 = math.floor(x + 1e-6), math.floor(y + 1e-6)
     local extra = (d % 1 ~= 0) and 1 or 0
@@ -598,15 +614,21 @@ function HD.new(G, opts)
     cur.openItem = item
     if open == "edge" then self.stats.edge = (self.stats.edge or 0) + 1 end
     if open == "screen" and cur.segment == "scene" then self.stats.screen = (self.stats.screen or 0) + 1 end
-    real.push("all")
-    real.setCanvas(layer)
-    real.origin()
-    real.setScissor()
-    real.setShader()
-    real.setBlendMode("alpha", "alphamultiply")
-    if item.multiply then real.clear(1, 1, 1, 1) else real.clear(0, 0, 0, 0) end
-    real.pop()
-    if drawing then real.setCanvas(layer) end
+    if drawing then
+      -- (cleared where it is drawn into next: no switch back to the canvas before it and over
+      -- again. A clear heeds only the scissor of the state that push/pop kept)
+      real.setCanvas(layer)
+      local sx, sy, sw, sh = real.getScissor()
+      if sx then real.setScissor() end
+      if item.multiply then real.clear(1, 1, 1, 1) else real.clear(0, 0, 0, 0) end
+      if sx then real.setScissor(sx, sy, sw, sh) end
+    else
+      real.push("all")
+      real.setCanvas(layer)
+      real.setScissor()
+      if item.multiply then real.clear(1, 1, 1, 1) else real.clear(0, 0, 0, 0) end
+      real.pop()
+    end
   end
 
   -- a draw is about to happen on the pass: open the layer a tagged draw left pending, or
@@ -636,16 +658,13 @@ function HD.new(G, opts)
   -- text box's line), or with `bottom` the canvas down to that row?
   -- the bottom row (canvas y) of the last draw coversScene or edgeBounds looked at (markBottom)
   local lastBottom
-  local function coversScene(x, y, w, h, bottom)
-    lastBottom = nil
-    if type(x) ~= "number" or type(y) ~= "number" or type(w) ~= "number" or type(h) ~= "number" then
-      return false
-    end
-    local x0, y0 = real.transformPoint(x, y)
-    local x1, y1 = real.transformPoint(x + w, y + h)
-    if x0 > x1 then x0, x1 = x1, x0 end
-    if y0 > y1 then y0, y1 = y1, y0 end
+  -- (with `onCanvas`, x, y, w, h are already the rectangle on the canvas, canvasRect's x0, y0,
+  -- x1, y1: nil x for none)
+  local function coversScene(x, y, w, h, bottom, onCanvas)
+    local x0, y0, x1, y1 = x, y, w, h
+    if not onCanvas then x0, y0, x1, y1 = canvasRect(real, x, y, w, h) end
     lastBottom = y1
+    if not x0 then return false end
     return x0 <= 0.5 and y0 <= 0.5 and x1 >= self.cur.w - 0.5 and y1 >= (bottom or self.fit.focus[2]) - 0.5
   end
 
@@ -767,16 +786,11 @@ function HD.new(G, opts)
 
   -- a UI draw across the row the stacked layout splits the UI at (a level-up window, the
   -- intro's closing wipe): that frame's UI is drawn in one piece, so nothing is torn. An
-  -- invisible draw, or one over the whole canvas (a fade), is not a window: it splits fine
-  local function noteStraddle(x, y, w, h)
-    if type(x) ~= "number" or type(y) ~= "number" or type(w) ~= "number" or type(h) ~= "number" then
-      return
-    end
+  -- invisible draw, or one over the whole canvas (a fade), is not a window: it splits fine.
+  -- (x0, y0, x1, y1: the draw's rectangle on the canvas, canvasRect's)
+  local function noteStraddle(x0, y0, x1, y1)
+    if not x0 then return end
     local split = self.fit.split
-    local x0, y0 = real.transformPoint(x, y)
-    local x1, y1 = real.transformPoint(x + w, y + h)
-    if y0 > y1 then y0, y1 = y1, y0 end
-    if x0 > x1 then x0, x1 = x1, x0 end
     local slack = 0.5 + (self.fit.double and self.fit.doublesSlack or 0)
     if not (y0 < split - slack and y1 > split + slack) then return end
     local cur = self.cur
@@ -786,18 +800,12 @@ function HD.new(G, opts)
     cur.uiStraddle = true
   end
 
-  -- a draw inside an HP box's draw (self.boxBegin): its rect (x, y, w, h, in the current
-  -- transform) taken into the box's bounds, canvas px
-  local function boxBounds(x, y, w, h)
+  -- a draw inside an HP box's draw (self.boxBegin): its rect (canvas x0, y0, x1, y1,
+  -- canvasRect's) taken into the box's bounds
+  local function boxBounds(x0, y0, x1, y1)
     local cur = self.cur
     local b = cur and cur.boxId ~= nil and cur.boxes and cur.boxes[cur.boxId]
-    if not b or type(x) ~= "number" or type(y) ~= "number" or type(w) ~= "number" or type(h) ~= "number" then
-      return
-    end
-    local x0, y0 = real.transformPoint(x, y)
-    local x1, y1 = real.transformPoint(x + w, y + h)
-    if x0 > x1 then x0, x1 = x1, x0 end
-    if y0 > y1 then y0, y1 = y1, y0 end
+    if not b or not x0 then return end
     if x0 < b.x0 then b.x0 = x0 end
     if y0 < b.y0 then b.y0 = y0 end
     if x1 > b.x1 then b.x1 = x1 end
@@ -984,6 +992,24 @@ function HD.new(G, opts)
   self.pair = {}
   -- (the player's Pokemon drawn this battle: the enemy's sized from then on)
   self.playerIn = false
+
+  -- place()'s answers, kept a record until what they read changes: placeEpoch moves on each
+  -- frame and wherever the fit, the pair, the giants or the world it reads from changes
+  -- (placeMoved). A battler is placed ten or more times a frame (the fit's rows, its art's top,
+  -- the draw, the composite), each working out its size in the 3D world afresh.
+  self.placeEpoch = 0
+  self.placeKept = setmetatable({}, { __mode = "k" })
+  function self.placeMoved() self.placeEpoch = self.placeEpoch + 1 end
+  function self.keepPlace(rec, raw, a, b, c, d, e, f, g, h)
+    local kept = self.placeKept[rec]
+    if not kept then
+      kept = {}
+      self.placeKept[rec] = kept
+    end
+    kept.epoch, kept.raw = self.placeEpoch, raw
+    kept[1], kept[2], kept[3], kept[4], kept[5], kept[6], kept[7], kept[8] = a, b, c, d, e, f, g, h
+    return a, b, c, d, e, f, g, h
+  end
 
   -- the size at which the art fills its room: the stand-in's box (the picture box the game
   -- draws) grown by fit.fitRoom[side], above and beside the point it stands on (lpx, lpy; its
@@ -1288,6 +1314,7 @@ function HD.new(G, opts)
   local function giantLive(g) return g ~= nil and g.on and self.giantTicks - (g.seen or -9) <= 1 end
   self.giantLive = giantLive
   function self.setGiant(id, info)
+    self.placeMoved()
     id = tonumber(id)
     if id == nil then return end
     local g = self.giants[id]
@@ -1322,6 +1349,7 @@ function HD.new(G, opts)
     return e, p
   end
   function self.giantsOff()
+    self.placeMoved()
     for _, g in pairs(self.giants) do g.on, g.own, g.ownRec, g.restRec = false, nil, nil, nil end
   end
   -- the giant a tagged draw is (its Gigantamax picture's tag, or its own picture's while it grows)
@@ -2068,11 +2096,13 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         self.stats.overCap = self.stats.overCap + 1
         overSpec = spec
       end
+      -- (whether this is a whole-scene draw's place: nothing below changes what it reads)
+      local fitScene = sceneFit()
       -- the wallpaper drawn again in the scene (a ground fill continued under a text box moved
       -- off the screen, Kanto Gear): the recorded wallpaper already covers the whole view
-      if image == cur.backdropImage and sceneFit() then return end
+      if image == cur.backdropImage and fitScene then return end
       -- with fill, a move's background in bands is recorded, and drawn across the whole view
-      if self.fit.fill and sceneFit() then
+      if self.fit.fill and fitScene then
         local item = wideBackground(image, ...)
         if item then
           cur.items[#cur.items + 1] = item
@@ -2082,20 +2112,25 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
           return
         end
       end
-      local uiScreen = false
+      local uiScreen, rx0, ry0, rx1, ry1, rected = false, nil, nil, nil, nil, false
       if uiFill() then
-        local a, b, c, d, e, f, g, h = ...
-        uiScreen = drawCoversScene(image, a, b, c, d, e, f, g, h, cur.h)
+        -- (drawCoversScene's check and the straddle's on the one rectangle, put through the transform once)
+        local x, y, w, h = drawRect(image, ...)
+        rx0, ry0, rx1, ry1 = canvasRect(real, x, y, w, h)
+        rected = true
+        if x and not (type(image) == "userdata" and image.typeOf and image:typeOf("Canvas")) then
+          uiScreen = coversScene(rx0, ry0, rx1, ry1, cur.h, true)
+        end
         noteUICover(uiScreen)
-        if not cur.uiStraddle then noteStraddle(drawRect(image, a, b, c, d, e, f, g, h)) end
+        if not cur.uiStraddle then noteStraddle(rx0, ry0, rx1, ry1) end
       end
       -- a draw over the whole scene, or with fill over the whole UI (a fade), gets a layer of
       -- its own that covers the whole screen; with fill, one spanning the scene's width gets one
       -- whose sides run on to the screen's
       local kind = uiScreen and "screen" or nil
       local plane, run
-      if not kind and sceneFit() and mosaicPiece(image, ...) then kind = "screen" end
-      if not kind and sceneFit() then
+      if not kind and fitScene and mosaicPiece(image, ...) then kind = "screen" end
+      if not kind and fitScene then
         plane, run = planeTile(image, ...)
         if plane == "continue" then
           kind = "screen"
@@ -2115,13 +2150,16 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       if plane == "start" and kind ~= "screen" then
         if kind and cur.open == kind then openLayer(kind) else cur.pending = true end
       end
-      if not kind and self.fit.fill and sceneFit() then rowTile(image, ...) end
+      if not kind and self.fit.fill and fitScene then rowTile(image, ...) end
       -- (a move's effect crossing the canvas's edges: drawn uncut over the view instead)
-      if not kind and not plane and sceneFit() and freeDraw(image, ...) then return end
+      if not kind and not plane and fitScene and freeDraw(image, ...) then return end
       beforeDraw(kind)
       if plane == "start" then run.item = cur.openItem end
       if kind and not uiScreen then markBottom() end
-      if cur.boxId ~= nil then boxBounds(drawRect(image, ...)) end
+      if cur.boxId ~= nil then
+        if not rected then rx0, ry0, rx1, ry1 = canvasRect(real, drawRect(image, ...)) end
+        boxBounds(rx0, ry0, rx1, ry1)
+      end
       if overSpec and drawAtScale(real.getShader() ~= nil, image, overSpec, ...) then return end
     end
     return real.draw(image, ...)
@@ -2129,16 +2167,12 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
 
   -- one of the intro's two black bars (self.window), filled across the UI's whole width from
   -- its top down to the window, or from the window down to its bottom: with Fill Screen it is
-  -- recorded once (a "win0" item, drawn across the view) instead of drawn in the UI's box
-  local function introBar(mode, x, y, w, h)
+  -- recorded once (a "win0" item, drawn across the view) instead of drawn in the UI's box.
+  -- (x0, y0, x1, y1: the rectangle on the canvas, canvasRect's)
+  local function introBar(mode, x0, y0, x1, y1)
     local cur = self.cur
     local win = cur.win0
-    if not (win and mode == "fill" and uiFill()) then return false end
-    if type(x) ~= "number" or type(y) ~= "number" or type(w) ~= "number" or type(h) ~= "number" then
-      return false
-    end
-    local x0, y0 = real.transformPoint(x, y)
-    local x1, y1 = real.transformPoint(x + w, y + h)
+    if not (win and mode == "fill" and x0 and uiFill()) then return false end
     if not (math.abs(x0) < 0.5 and math.abs(x1 - cur.w) < 0.5) then return false end
     local upper = math.abs(y0) < 0.5 and math.abs(y1 - win[1]) < 0.5
     local lower = math.abs(y0 - win[2]) < 0.5 and math.abs(y1 - cur.h) < 0.5
@@ -2158,11 +2192,13 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   -- top down to the text box's line, not to the canvas's bottom: Galar Rising's red flash on a
   -- Max Move): with Fill Screen it is recorded once (a "wash" item, drawn over the field across
   -- the view) instead of drawn in the UI's box. In the UI it crossed the split row, and the
-  -- foe's HP box, moved up with the rows above it, fell back to the cart's place while it showed
-  local function fieldWash(mode, x, y, w, h)
+  -- foe's HP box, moved up with the rows above it, fell back to the cart's place while it showed.
+  -- (x0, y0, x1, y1: the rectangle on the canvas, canvasRect's)
+  local function fieldWash(mode, x0, y0, x1, y1)
     local cur = self.cur
-    if mode ~= "fill" or real.getShader() ~= nil then return false end
-    if not coversScene(x, y, w, h) or (lastBottom or cur.h) >= cur.h - 0.5 then return false end
+    if mode ~= "fill" then return false end
+    if not coversScene(x0, y0, x1, y1, nil, true) or (lastBottom or cur.h) >= cur.h - 0.5 then return false end
+    if real.getShader() ~= nil then return false end
     local blend, alphaMode = real.getBlendMode()
     if blend ~= "alpha" then return false end
     local item = newItem("wash")
@@ -2177,34 +2213,38 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   end
 
   local function wrapPrimitive(name)
+    local isRect = name == "rectangle"
     return function(...)
-      if self.cur and onPass() then
-        if name == "rectangle" and introBar(...) then return end
+      local cur = self.cur
+      if cur and onPass() then
+        local ui, fitScene = uiFill(), sceneFit()
+        -- (a rectangle's place on the canvas, put through the transform once for every check
+        -- below: the HP boxes fill theirs a pixel at a time)
+        local mode, rx0, ry0, rx1, ry1
+        if isRect and (ui or fitScene or cur.boxId ~= nil) then
+          local x, y, w, h
+          mode, x, y, w, h = ...
+          rx0, ry0, rx1, ry1 = canvasRect(real, x, y, w, h)
+        end
+        if ui and isRect and introBar(mode, rx0, ry0, rx1, ry1) then return end
         local kind, scene = nil, false
-        if sceneFit() then
-          if name == "rectangle" then
-            local mode, x, y, w, h = ...
-            if mode == "fill" and coversScene(x, y, w, h) then kind = "screen" end
-          end
+        if fitScene then
+          if isRect and mode == "fill" and coversScene(rx0, ry0, rx1, ry1, nil, true) then kind = "screen" end
           -- with fill: a move's effect anchored to the canvas's sides (Fake Out's curtains, a
           -- procedural wave) runs on to the screen's
           if not kind and self.fit.fill and primitiveEdge(name, ...) then kind = "edge" end
           scene = kind ~= nil
         end
-        if name == "rectangle" and uiFill() and fieldWash(...) then return end
-        if name == "rectangle" and uiFill() then
-          local mode, x, y, w, h = ...
-          local screen = mode == "fill" and coversScene(x, y, w, h, self.cur.h)
+        if ui and isRect then
+          if fieldWash(mode, rx0, ry0, rx1, ry1) then return end
+          local screen = mode == "fill" and coversScene(rx0, ry0, rx1, ry1, cur.h, true)
           noteUICover(screen)
-          if not self.cur.uiStraddle then noteStraddle(x, y, w, h) end
+          if not cur.uiStraddle then noteStraddle(rx0, ry0, rx1, ry1) end
           kind = screen and "screen" or nil
         end
         beforeDraw(kind)
         if scene then markBottom() end
-        if name == "rectangle" and self.cur.boxId ~= nil then
-          local _, x, y, w, h = ...
-          boxBounds(x, y, w, h)
-        end
+        if isRect and cur.boxId ~= nil then boxBounds(rx0, ry0, rx1, ry1) end
       end
       return real[name](...)
     end
@@ -2638,6 +2678,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   -- (each key's record kept between passes: the pass's fit and composite read it the same frame)
   local prefitKept = {}
   function self.prefit(side, image, x, y, key, present)
+    self.placeMoved()
     local cur = self.cur
     -- (a Pokemon drawn giant for a while, exports.giant: where it rests at that size, its form's
     -- picture in its place; its own picture's tag kept for its height)
@@ -2696,6 +2737,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       for side, spec in pairs(cur.sides) do self.pair[side] = spec end
       if cur.playerIn then self.playerIn = true end
     end
+    self.placeMoved()
     -- leave the drawing target where the engine expects it
     local c = real.getCanvas()
     if c ~= nil and (c == cur.base or cur.layerSet[c]) and c ~= cur.base then real.setCanvas(cur.base) end
@@ -2779,6 +2821,30 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   -- (X, Y), that pivot in the HD frame (hpx, hpy), its size k, the texture and quad
   -- raw: only where its pivot stands (X, Y), a giant's feet not yet put on its own's
   local function place(rec, raw)
+    raw = raw == true
+    local kept = self.placeKept[rec]
+    if kept and kept.epoch == self.placeEpoch and kept.raw == raw then
+      if not self.placeCheck then
+        if raw then return kept[1], kept[2] end
+        return kept[1], kept[2], kept[3], kept[4], kept[5], kept[6], kept[7], kept[8]
+      end
+      -- (dev, self.placeCheck: each kept answer worked out again and compared, stats.placeStale)
+      self.stats.placeChecked = (self.stats.placeChecked or 0) + 1
+      local was = { kept[1], kept[2], kept[3], kept[4], kept[5], kept[6], kept[7], kept[8] }
+      kept.epoch = -1
+      local now = { place(rec, raw) }
+      for i = 1, raw and 2 or 7 do
+        local a, b = was[i], now[i]
+        local same = a == b or (type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1e-9)
+        if not same then
+          self.stats.placeStale = (self.stats.placeStale or 0) + 1
+          self.stats.placeStaleWhy = self.stats.placeStaleWhy or ("%s #%d: %s, now %s"):format(
+            tostring(rec.spec and rec.spec.side), i, tostring(a), tostring(b))
+          break
+        end
+      end
+      return now[1], now[2], now[3], now[4], now[5], now[6], now[7], now[8]
+    end
     local spec = rec.spec
     local tex = spec.texture or rec.image
     local quad = spec.texture and spec.quad or viewOf(rec)
@@ -2834,7 +2900,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       px, py = px + (g.fixX or 0), py + (g.fixY or 0)
     end
     local X, Y = rec.tx + px * rec.tsx, rec.ty + py * rec.tsy
-    if raw then return X, Y end
+    if raw then return self.keepPlace(rec, true, X, Y) end
     local k = (qp and qp[3]) or spec.scale or 1
     if not qp then
       -- (in the 3D world: at its scale, where it stands - a giant toward the tallest's; else its
@@ -2856,7 +2922,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       cut = { math.max(fx, fx + hpx + x0), math.max(fy, fy + hpy + (vy - lpy) / k),
               math.min(fx + fw, fx + hpx + x1), math.min(fy + fh, fy + hpy + (vy + vh - lpy) / k) }
     end
-    return X, Y, hpx, hpy, k, tex, quad, cut
+    return self.keepPlace(rec, false, X, Y, hpx, hpy, k, tex, quad, cut)
   end
 
   -- the top of a tagged draw's art, in pass-canvas pixels (spec.top: its first row of art
@@ -3376,6 +3442,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   --- before each battle pass. While it is, Battle Fit only pulls out (fit.turn).
   function self.setTurn(on)
     self.fit.turn = on == true
+    self.placeMoved()
   end
 
   --- Which battle's UI the fit plans around: a double battle's two HP boxes a side stand
@@ -3386,6 +3453,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local fit = self.fit
     on = on == true and enemy ~= nil and player ~= nil
     if fit.double == on then return end
+    self.placeMoved()
     fit.double, fit.doubleArt = on, false
     if on then
       fit.ui = { enemy = enemy, player = player, text = fit.singles.ui.text }
@@ -4401,7 +4469,11 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
 
   local function compositeCard(cur, blit, bsx, bsy, view)
     -- the camera keeps its place behind the screen
-    if cur.hasUI then fitStep(cur) end
+    if cur.hasUI then
+      self.placeMoved()
+      fitStep(cur)
+      self.placeMoved()
+    end
     local vx, vy, vw, vh = view[1], view[2], view[3], view[4]
     local top = math.max(vy, view.top or vy)
     local bottom = math.min(vy + vh, view.bottom or (vy + vh))
@@ -4542,11 +4614,13 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
   --- from top (below a notch) to bottom (above touch controls): with fit.fill the battle
   --- fills it (see fit.fill and fit.split). Returns true when the blit was handled.
   function self.composite(canvas, blit, bx, by, bsx, bsy, box, view)
+    self.placeMoved()
     local cur = self.done[canvas]
     if not cur then return false end
     local fit = self.fit
     -- (the battlers at the world's scale when this pass drew the 3D world: worldSize)
     self.worldScene = cur.pass == "battle" and cur.world or nil
+    self.placeMoved()
     -- a whole screen over the battle (uiCovers), the caught scene, which has no scene or UI of
     -- a battle (no seam), a screen before the game starts or one over the field: the picture
     -- fills the screen
@@ -4682,6 +4756,7 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
     -- (fitStep places it), eased there
     local headBox = filling and tuned() and not (fit.double and fit.doublesOwnSize)
     fit.headBox = headBox
+    self.placeMoved()
     fit.screenTopUI = filling and round2((top - uby) / Uy) or 0
     if headBox and fit.boxBottom and fit.idle <= 2 then
       local want = fit.boxBottom - fit.ui.enemy[4]
@@ -4727,7 +4802,9 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
     self.stats.topY, self.stats.uiK, self.stats.sceneUp = fit.topY, fit.uiK, fit.sceneUp
     local z, lift = 1, 0
     if fitted then
+      self.placeMoved()
       z = fitStep(cur)
+      self.placeMoved()
       lift = fitLift(z) + fit.extra
     end
     local moved = z ~= 1 or lift ~= 0 or filling
@@ -5308,6 +5385,7 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
   --- The frame is over: anything still waiting for a blit that never came is dropped
   --- (it was flattened when that could be known in time).
   function self.endFrame()
+    self.placeMoved()
     -- (emptied, not made anew: a frame's passes are let go here)
     for k in pairs(self.done) do self.done[k] = nil end
     poolsTurn()

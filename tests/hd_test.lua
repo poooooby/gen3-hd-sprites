@@ -47,6 +47,7 @@ local function fakeGraphics()
   function G.getBlendMode() return st.blend[1], st.blend[2] end
   function G.setBlendMode(a, b) st.blend = { a, b } end
   function G.setScissor(x, y, w, h) st.scissor = x and { x, y, w, h } or nil end
+  function G.getScissor() local s = st.scissor; if s then return s[1], s[2], s[3], s[4] end end
   function G.clear() G.log[#G.log + 1] = { op = "clear", target = st.canvas } end
   function G.newCanvas(w, h) made = made + 1; return canvas("layer" .. made, w, h) end
   -- shaders share one method table, as LOVE's do; u: each uniform's first value as last sent
@@ -3562,10 +3563,14 @@ do
   for _ = 1, 500 do frame() end
   check(made >= 1 and made <= 4, "a screen another mod wraps each frame too is wrapped a few times, not each frame (" .. made .. ")")
   check(screen.draw() == "drawn" and drawn == 1 and passes == 1, "... and its draw is still ours: one pass, drawn once")
-  -- (one replaced whole, as WoobleDex's copy does at load: wrapped again)
-  local other = { draw = function() return "first" end }
+  -- (one replaced whole, as WoobleDex's copy does at load: found again within DEX_RECHECK frames
+  -- - the module found is kept between, a mod's require costing a sandbox scan - and wrapped)
+  local first = function() return "first" end
+  local other = { draw = first }
   package.loaded["test.dex_screen"] = other
-  Engine.wrapDex(host)
+  for _ = 1, Engine.DEX_RECHECK do Engine.wrapDex(host) end
+  check(other.draw ~= first and other.draw() == "first",
+    "... a screen's module replaced whole is found again within " .. Engine.DEX_RECHECK .. " frames, its draw wrapped")
   other.draw = function() return "second" end
   local plain = other.draw
   Engine.wrapDex(host)
@@ -3693,7 +3698,7 @@ do
   end
   love = { timer = { getTime = function() return 0 end },
     graphics = { push = nop, pop = nop, setCanvas = nop, origin = nop, setShader = nop, setScissor = nop,
-      clear = nop, setColor = nop, setBlendMode = nop, newCanvas = canvas,
+      getScissor = nop, clear = nop, setColor = nop, setBlendMode = nop, newCanvas = canvas,
       getDimensions = function() return 1280, 720 end,
       draw = function(img, ...) blits[#blits + 1] = { img, ... } end } }
   local Camera = dofile("src/scene/camera.lua")

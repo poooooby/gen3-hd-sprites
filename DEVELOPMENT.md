@@ -313,7 +313,10 @@ in Papermon (branch `woobleview-battle-export` on the fork, not yet a PR).
 `Engine.wrapDex` looks at the dex and summary screens every frame, for a module that replaced its
 draw, and wraps each four times at most (`DEX_WRAPS`): OmniUI wraps the same draws whenever its own
 wrapper isn't the outermost, and without a limit the two wrap each other every frame, none of it
-ever freed (about 5 MB a minute).
+ever freed (about 5 MB a minute). It keeps each module it finds and asks `require` again only
+every `Engine.DEX_RECHECK` (120) frames, so a module swapped in whole is found within two seconds:
+a mod's `require` scans the sandbox on every call, about 2% of a battle's frame with the JIT off.
+`Engine.usableRows` and `nearTouchControls` keep theirs too (`keptRequire`).
 
 `src/engine.lua` wraps the Renderer's seams, which the generations that draw through the
 Renderer share (Gen 1 and Gen 3). Each generation's own seams are wrapped by its adapter, picked
@@ -893,6 +896,23 @@ battlers are summed by `takeRec` into `takeF`, not a closure. Measured with the 
 GC stopped (2026-11-22): battle with the 3D scene 57 -> 36 KB a frame in all, of which about
 29 is the engine's and other mods'; WoobleView's own code about 3 KB (fitStep's other closures,
 `backs`, `fitSolve`'s memo key), the field's under 0.5.
+
+**Per-frame work** (2026-12-29, measured with the JIT off, as a handheld may run it):
+- `place()` keeps each record's answer (`self.placeKept`, weak-keyed) for as long as nothing it
+  reads has moved: `self.placeMoved()` bumps `placeEpoch` wherever the fit, the giants, the turn,
+  the doubles or the world's scene change (prefit, endPass, setGiant, giantsOff, setTurn,
+  setDouble, the composites around fitStep, endFrame). `hd.placeCheck = true` (dev) works each
+  answer out again and counts `stats.placeStale` (0 of 5,120 in a wild battle). In the swoop's
+  profile, place 778 -> 171 samples.
+- A draw or rectangle on a pass puts its rectangle through the transform once
+  (`canvasRect(real, x, y, w, h)`, module level: the constructor is at Lua's 200 locals);
+  the scene-cover check (`coversScene(..., onCanvas)`), the straddle, the HP box's bounds, the
+  intro's bars and the field wash share it. The HP boxes fill their placeholder ink a pixel at a
+  time, so this ran hundreds of times a frame. `sceneFit()` is read once a draw (`fitScene`).
+  The draw wrapper 4,612 -> 3,088 samples over 160 landed frames.
+- A new layer is cleared where it is drawn into next (`openLayer` with `drawing`): no switch back
+  to the old canvas and over again. Canvas switches a frame 21 -> 17 in the swoop, 24 -> 19
+  landed (with the halving below).
 
 **Safety.** Every engine hook calls into this mod under `pcall`. An error goes to
 `hd.fail(err)`: it is logged with its count ("failure n of 3"), any pass in flight is flattened
@@ -1828,6 +1848,14 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
       full collection of about 140 ms: the engine's `Game3.stepGC` collects in full past
       `GC_CEILING_KB`, and the build's garbage gets there. Stepping the collector from
       `preStep` made it worse.
+    - **Drawn once ahead:** at "ready" the build hands `preStep` its scene, which the next frame
+      draws once off the screen (`Scene.warmDraw`, at the size the last battle was drawn, the
+      screen's before any). That makes the world's canvases and compiles the shaders. Emerald at
+      1920 x 1080, JIT off: the battle's first scene draw 83 ms to 1 ms. Its haze is set again
+      from the battle's wallpaper where it takes one (a cave's).
+    - **The swoop:** `Scene.render` notes when it draws an intro not yet landed (`Scene.introAt`),
+      and `preStep` keeps the warm-up waiting `Scene.INTRO_HOLD` (0.5 s) past it. A model read or
+      built a frame (Build as I play) would stutter the flight.
     - **Ahead of it:** `Scene.warm` queues the trees' art (`treesArt`, 100-120 ms once a game)
       first. Kanto's art only comes off a map drawn with the General tileset, since an indoor
       pair would keep `false`. The look-alike check reads a cell of a model's texture
@@ -2116,12 +2144,22 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   the battlers' shadows, ours under them (the shadows are stage items).
 - `Render.after` runs all of it in their order: fog banks, sand dust, motes and rays, weather
   particles, then bloom prepare, diorama, zoom blur, bloom compose, lines and vignette, flash.
+- **One draw a pass:** the diorama's taps, the lines and vignette, and the bars each fill their
+  own mesh once a frame (4 vertices a quad from a kept pool, the triangles from a vertex map set
+  when the mesh is made) and draw it once. Before, one mesh was rewritten and drawn quad by quad,
+  16 times a frame in flight: a phone's GPU waits on each draw before the next write.
+  `ScreenFx.counts` (tests) counts each pass's writes and draws.
+- **One halving:** the bloom and the diorama's copy halve the same picture (a 2x2 average a
+  step), so `ScreenFx.halfOf(G, target, w, h, k, stamp)` draws each step once a finish
+  (`Render.after`'s `afterStamp`) and `bloomPrepare(..., F, stamp)` and `copy(..., stamp)` both
+  take it: two full-window reads and canvas switches fewer a frame. Without a stamp each halves
+  on its own, as before.
 - **The scene's frame makes no garbage** (2026-11-21; about 8 KB a frame before, with the JIT
   off). Each frame's tables are kept and filled again: `hazeFor`'s light (`Light.light(o, out)`
   clears a kept light's frame fields first; sand, ash and fog still mix a new one), weather state,
   cycle, sky colours, moon, dapple planes and fog range; the pose, projection and view rows
   (`Camera.pose`, `glide`, `screenProjection`, `viewRows` take tables to fill); `ScreenFx.intro`'s
-  result (the scene's `introKept`), the tap's and rect's four vertices; the shader's grade and
+  result (the scene's `introKept`), each pass's vertices (its pool); the shader's grade and
   dapple range, and `Render.after`'s options (`afterO`). The shader wrapper copies what it is sent
   (src/hd.lua trackShaders), so a kept table is safe to send. The scene's `req` keeps a module
   once it loads (the sandbox's `require` allocates on every call), and the dev stats' strings

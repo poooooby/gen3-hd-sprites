@@ -69,10 +69,32 @@ local function canvasOf(G, key, w, h)
   return c
 end
 
+--- The picture in `target` (w x h) halved k times (a 2x2 average each step), each step drawn at
+--- most once a `stamp` (Render.after's: a frame's finish) - the bloom (src/scene/sunfx.lua) and
+--- the copy below take the same steps off the same picture. The caller has set the drawing up as
+--- they do (no shader, no depth, replace, white).
+local halved = { n = 0 }
+function ScreenFx.halfOf(G, target, w, h, k, stamp)
+  if halved.stamp ~= stamp or halved.target ~= target then
+    halved.stamp, halved.target, halved.n = stamp, target, 0
+  end
+  while halved.n < k do
+    local i = halved.n + 1
+    local src = i == 1 and target or halved[i - 1]
+    local pw, ph = i == 1 and w or src:getWidth(), i == 1 and h or src:getHeight()
+    local nw, nh = max(1, floor(pw / 2)), max(1, floor(ph / 2))
+    local c = canvasOf(G, "half" .. i, nw, nh)
+    G.setCanvas(c)
+    G.draw(src, 0, 0, 0, nw / pw, nh / ph)
+    halved[i], halved.n = c, i
+  end
+  return halved[k]
+end
+
 --- The world's picture in `target` (w x h) at their screen's size: its height their 240 rows
---- (halved, a 2x2 average each step, while twice that or more, then scaled the rest of the way).
---- Returns the copy, or nil.
-function ScreenFx.copy(G, target, w, h)
+--- (halved, a 2x2 average each step, while twice that or more - ScreenFx.halfOf's steps when
+--- `stamp` is given - then scaled the rest of the way). Returns the copy, or nil.
+function ScreenFx.copy(G, target, w, h, stamp)
   local th = ScreenFx.GAME_H
   local tw = max(1, floor(w * th / h + 0.5))
   G.setDepthMode("always", false)
@@ -83,9 +105,14 @@ function ScreenFx.copy(G, target, w, h)
   while ch >= 2 * th do
     local nw, nh = max(1, floor(cw / 2)), max(1, floor(ch / 2))
     k = k + 1
-    local c = canvasOf(G, "half" .. k, nw, nh)
-    G.setCanvas(c)
-    G.draw(cur, 0, 0, 0, nw / cw, nh / ch)
+    local c
+    if stamp ~= nil then
+      c = ScreenFx.halfOf(G, target, w, h, k, stamp)
+    else
+      c = canvasOf(G, "half" .. k, nw, nh)
+      G.setCanvas(c)
+      G.draw(cur, 0, 0, 0, nw / cw, nh / ch)
+    end
     cur, cw, ch = c, nw, nh
   end
   local out = canvasOf(G, "copy", tw, th)
@@ -94,29 +121,73 @@ function ScreenFx.copy(G, target, w, h)
   return out
 end
 
--- a band of the copy drawn over the canvas half a pixel off, its alpha from `edge` at one end
--- of the band to none at the other
-local tapMesh
--- (its four corners, kept: filled each tap)
-local tapVerts = { { 0, 0, 0, 0, 1, 1, 1, 1 }, { 0, 0, 0, 0, 1, 1, 1, 1 }, { 0, 0, 0, 0, 1, 1, 1, 1 },
-                   { 0, 0, 0, 0, 1, 1, 1, 1 } }
-local function corner(c, x, y, u, v, a) c[1], c[2], c[3], c[4], c[8] = x, y, u, v, a end
-local function tap(G, copy, w, h, y0, y1, d, aTop, aBottom)
+-- quads gathered and drawn in one go: each pass (the diorama's taps, the speed lines and the
+-- vignette, the cinema bars) fills its own mesh once a frame and draws it once. One mesh
+-- rewritten between draws - a quad at a time - had a phone's GPU wait on each draw before the
+-- next write (the flight's sixteen quads a frame).
+local batches = {}
+--- (dev, tests) each pass's mesh writes and draws so far: { [pass] = { writes, draws } }
+ScreenFx.counts = {}
+local function batchOf(key)
+  local b = batches[key]
+  if not b then
+    b = { pool = {}, n = 0, cap = 0 }
+    batches[key] = b
+  end
+  b.n = 0
+  b.key = key
+  return b
+end
+local function vert(b, x, y, u, v, c)
+  local n = b.n + 1
+  b.n = n
+  local t = b.pool[n]
+  if not t then
+    t = { 0, 0, 0, 0, 1, 1, 1, 1 }
+    b.pool[n] = t
+  end
+  t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8] = x, y, u, v, c[1], c[2], c[3], c[4]
+end
+-- a quad's corners (top left, top right, bottom left, bottom right colours): four vertices, its two
+-- triangles from the mesh's vertex map
+local function quad(b, x0, y0, x1, y1, u0, v0, u1, v1, tl, tr, bl, br)
+  vert(b, x0, y0, u0, v0, tl); vert(b, x1, y0, u1, v0, tr); vert(b, x1, y1, u1, v1, br)
+  vert(b, x0, y1, u0, v1, bl)
+end
+local function flush(G, b, texture)
+  local n = b.n
+  if n == 0 then return end
+  if not b.mesh or b.cap < n then
+    if b.mesh and b.mesh.release then pcall(b.mesh.release, b.mesh) end
+    b.cap = max(n, 64)
+    b.mesh = G.newMesh(b.cap, "triangles", "stream")
+    local map = {}
+    for q = 0, b.cap / 4 - 1 do
+      local v = q * 4
+      map[#map + 1], map[#map + 2], map[#map + 3] = v + 1, v + 2, v + 3
+      map[#map + 1], map[#map + 2], map[#map + 3] = v + 1, v + 3, v + 4
+    end
+    b.mesh:setVertexMap(map)
+  end
+  local m = b.mesh
+  -- (the pool whole - never more than the mesh holds - the draw range this frame's quads)
+  m:setVertices(b.pool)
+  m:setDrawRange(1, n / 4 * 6)
+  if texture then m:setTexture(texture) else m:setTexture() end
+  G.draw(m)
+  local c = ScreenFx.counts[b.key] or { 0, 0 }
+  c[1], c[2] = c[1] + 1, c[2] + 1
+  ScreenFx.counts[b.key] = c
+end
+
+-- a band of the copy over the canvas half a pixel off, its alpha from `edge` at one end of the
+-- band to none at the other (white, as the copy is drawn)
+local function tap(b, copy, w, h, y0, y1, d, aTop, aBottom)
   local cw, ch = copy:getWidth(), copy:getHeight()
   local du, dv = d / cw, d / ch
   local v0, v1 = y0 / h + dv, y1 / h + dv
-  local verts = tapVerts
-  corner(verts[1], 0, y0, du, v0, aTop)
-  corner(verts[2], w, y0, 1 + du, v0, aTop)
-  corner(verts[3], w, y1, 1 + du, v1, aBottom)
-  corner(verts[4], 0, y1, du, v1, aBottom)
-  if not tapMesh then
-    tapMesh = G.newMesh(verts, "fan", "stream")
-  else
-    tapMesh:setVertices(verts)
-  end
-  tapMesh:setTexture(copy)
-  G.draw(tapMesh)
+  local top, bottom = { 1, 1, 1, aTop }, { 1, 1, 1, aBottom }
+  quad(b, 0, y0, w, y1, du, v0, 1 + du, v1, top, top, bottom, bottom)
 end
 
 --- VoxelDiorama: the tilt-shift of a miniature. The camera looks north, so the top of the picture
@@ -132,8 +203,10 @@ function ScreenFx.diorama(G, target, copy, w, h, strength)
   G.setBlendMode("alpha", "alphamultiply")
   G.setColor(1, 1, 1, 1)
   local top, bottom = ScreenFx.DIORAMA_TOP * k, h - ScreenFx.DIORAMA_BOTTOM * k
-  for _, t in ipairs(ScreenFx.DIORAMA_TAPS.top) do tap(G, copy, w, h, 0, top, t[1], t[2] * strength, 0) end
-  for _, t in ipairs(ScreenFx.DIORAMA_TAPS.bottom) do tap(G, copy, w, h, bottom, h, t[1], 0, t[2] * strength) end
+  local b = batchOf("diorama")
+  for _, t in ipairs(ScreenFx.DIORAMA_TAPS.top) do tap(b, copy, w, h, 0, top, t[1], t[2] * strength, 0) end
+  for _, t in ipairs(ScreenFx.DIORAMA_TAPS.bottom) do tap(b, copy, w, h, bottom, h, t[1], 0, t[2] * strength) end
+  flush(G, b, copy)
 end
 
 --- BattleIntroBlur: the zoom blur, two see-through copies of the world magnified about the
@@ -161,23 +234,10 @@ local function mul32(a, b)
 end
 local function shr(h, s) return floor(h / 2 ^ s) end
 
--- a rectangle with a colour at each corner: top left, top right, bottom left, bottom right
-local rectMesh
-local rectVerts = { { 0, 0, 0, 0, 1, 1, 1, 1 }, { 0, 0, 0, 0, 1, 1, 1, 1 }, { 0, 0, 0, 0, 1, 1, 1, 1 },
-                    { 0, 0, 0, 0, 1, 1, 1, 1 } }
-local function tint(v, x, y, c) v[1], v[2], v[5], v[6], v[7], v[8] = x, y, c[1], c[2], c[3], c[4] end
-local function rect(G, x, y, w, h, tl, tr, bl, br)
-  local verts = rectVerts
-  tint(verts[1], x, y, tl)
-  tint(verts[2], x + w, y, tr)
-  tint(verts[3], x + w, y + h, br)
-  tint(verts[4], x, y + h, bl)
-  if not rectMesh then
-    rectMesh = G.newMesh(verts, "fan", "stream")
-  else
-    rectMesh:setVertices(verts)
-  end
-  G.draw(rectMesh)
+-- a rectangle with a colour at each corner (top left, top right, bottom left, bottom right),
+-- into a pass's batch
+local function rect(b, x, y, w, h, tl, tr, bl, br)
+  quad(b, x, y, x + w, y + h, 0, 0, 0, 0, tl, tr, bl, br)
 end
 
 --- The speed lines, their place each frame: { x, y, length, thickness, alpha } in their pixels,
@@ -212,21 +272,23 @@ function ScreenFx.atmosphere(G, target, w, h, intro, floorY, low)
   G.setShader()
   G.setBlendMode("alpha", "alphamultiply")
   G.setColor(1, 1, 1, 1)
+  local b = batchOf("atmosphere")
   local c = ScreenFx.STREAK_COLOUR
   for _, s in ipairs(ScreenFx.streaks(intro, width, bottom)) do
     local head, tail = { c[1], c[2], c[3], floor(s[5] * 255) / 255 }, { c[1], c[2], c[3], 0 }
-    rect(G, s[1] * k, s[2] * k, s[3] * k, s[4] * k, head, tail, head, tail)
+    rect(b, s[1] * k, s[2] * k, s[3] * k, s[4] * k, head, tail, head, tail)
   end
   if shade > 0.01 then
     local v = ScreenFx.VIGNETTE_COLOUR
     local dark = { v[1], v[2], v[3], floor(min(shade, 1) * 230) / 255 }
     local none = { v[1], v[2], v[3], 0 }
     local band, side = ScreenFx.VIGNETTE_BAND * k, ScreenFx.VIGNETTE_SIDE * k
-    rect(G, 0, 0, w, band, dark, dark, none, none)
-    rect(G, 0, low - band, w, band, none, none, dark, dark)
-    rect(G, 0, 0, side, low, dark, none, dark, none)
-    rect(G, w - side, 0, side, low, none, dark, none, dark)
+    rect(b, 0, 0, w, band, dark, dark, none, none)
+    rect(b, 0, low - band, w, band, none, none, dark, dark)
+    rect(b, 0, 0, side, low, dark, none, dark, none)
+    rect(b, w - side, 0, side, low, none, dark, none, dark)
   end
+  flush(G, b)
 end
 
 --- BattleIntroFlash: the landing's flash, over everything of the world.
@@ -252,10 +314,12 @@ function ScreenFx.bars(G, x, y, w, h, bars)
   G.setShader()
   G.setBlendMode("alpha", "alphamultiply")
   G.setColor(1, 1, 1, 1)
-  rect(G, x, y, w, bar, black, black, black, black)
-  rect(G, x, y + bar, w, edge, black, black, none, none)
-  rect(G, x, y + h - bar, w, bar, black, black, black, black)
-  rect(G, x, y + h - bar - edge, w, edge, none, none, black, black)
+  local b = batchOf("bars")
+  rect(b, x, y, w, bar, black, black, black, black)
+  rect(b, x, y + bar, w, edge, black, black, none, none)
+  rect(b, x, y + h - bar, w, bar, black, black, black, black)
+  rect(b, x, y + h - bar - edge, w, edge, none, none, black, black)
+  flush(G, b)
 end
 
 return ScreenFx

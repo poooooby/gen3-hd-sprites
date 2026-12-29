@@ -1228,6 +1228,7 @@ end
 --- lightning, fogDensity, cave), `intro` (ScreenFx.intro), `diorama` (the blur's strength) and
 --- `introLow` (true: the vignette runs to the canvas's foot) and `introBar` (the Battle Text Box's
 --- top on the canvas, or nil: the vignette and the lines end there).
+local afterStamp = 0
 function Render.after(G, Camera, target, p, proj, depth, haze, fog, w, h, light)
   local ex, ey, ez, rx, rz, ux, uy, uz, fx, fy, fz = Camera.basis(p)
   local o = afterO
@@ -1264,12 +1265,14 @@ function Render.after(G, Camera, target, p, proj, depth, haze, fog, w, h, light)
   local impact = intro and intro.impact or light.impact or 0
   local bloom = S and S.bloomStrength(light, impact) or 0
   local okB, glow = false, nil
-  if S then okB, glow = pcall(S.bloomPrepare, G, target, w, h, bloom) end
+  -- (this finish's stamp: the bloom and the copy share their halving steps, ScreenFx.halfOf)
+  afterStamp = afterStamp + 1
+  if S then okB, glow = pcall(S.bloomPrepare, G, target, w, h, bloom, F, afterStamp) end
   if F then
     local blur = light.diorama or 0
     local speed = intro and intro.speed or 0
     if blur > 0.005 or speed >= 0.04 then
-      local okC, copy = pcall(F.copy, G, target, w, h)
+      local okC, copy = pcall(F.copy, G, target, w, h, afterStamp)
       if okC and copy then
         pcall(F.diorama, G, target, copy, w, h, blur)
         -- (about the camera's target: the canvas's middle, where the battle's sprites stand)

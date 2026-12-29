@@ -38,8 +38,15 @@ return function(deps)
   local Orbit = deps.Orbit
   Scene.Orbit = Orbit
 
-  -- love.graphics as it really is (the functions WoobleView wraps, unwrapped)
-  local G = setmetatable({}, { __index = function(_, k) return hd.real[k] or love.graphics[k] end })
+  -- love.graphics as it really is (the functions WoobleView wraps, unwrapped; love.graphics
+  -- looked up once, its fields coming through the sandbox)
+  local loveGraphics
+  local G = setmetatable({}, { __index = function(_, k)
+    local f = hd.real[k]
+    if f ~= nil then return f end
+    loveGraphics = loveGraphics or love.graphics
+    return loveGraphics[k]
+  end })
 
   -- the window of cells read around the player (columns either side, rows north and south): the
   -- stage may be up to Stage.REACH tiles off - Stage.FAR where nothing near is fair, and its view
@@ -5515,20 +5522,11 @@ return function(deps)
     phase("render")
     hd.stats.scenePhases = table.concat(phases, ", ")
     if not meshes or #meshes == 0 then return nil, "no meshes" end
-    -- (built ahead: here it waits for the battle - kept if its ground is the one guessed)
-    if early then
-      local real
-      real, wallpaper = coroutine.yield("ready")
-      local w = type(real) == "table" and wantOf(real) or nil
-      if not (w and w.player == want.player and w.enemy == want.enemy and (real.double == true) == (st.double == true)) then
-        return nil, "guessed wrong"
-      end
-    end
     shadows = shadows or { enemy = shadow(Scene.SHADOW.enemy), player = shadow(Scene.SHADOW.player) }
     local indoor = env.indoor
     -- (a stand-in shown outdoors, the battle's wallpaper an indoor one: the outdoor sky)
     local haze = indoor and Scene.HAZE.indoor or (not env.outdoor and topColour(wallpaper)) or Scene.HAZE.outdoor
-    return {
+    local made = {
       key = key, meshes = meshes, ox = px, oz = py, stage = stage, want = want, cards = cards,
       -- (the view's reach in mesh units: Render.draw's uRange)
       range = Scene.VIEW_RANGE and { Scene.VIEW_RANGE[1], Scene.VIEW_RANGE[2], 0.5, 0.5,
@@ -5544,6 +5542,19 @@ return function(deps)
       -- (for the Scene Workshop, tests/drivers/workshop.lua: what stands where, and each cell's map)
       grid = grid, where = env.where, game = famGame,
     }
+    -- (built ahead: here it waits for the battle - its scene drawn once meanwhile, Scene.warmDraw
+    -- - and is kept if the battle's ground is the one guessed; its haze then off the battle's
+    -- wallpaper, where it takes it)
+    if early then
+      local real
+      real, wallpaper = coroutine.yield("ready", made)
+      local w = type(real) == "table" and wantOf(real) or nil
+      if not (w and w.player == want.player and w.enemy == want.enemy and (real.double == true) == (st.double == true)) then
+        return nil, "guessed wrong"
+      end
+      if not indoor and not env.outdoor then made.haze = topColour(wallpaper) or Scene.HAZE.outdoor end
+    end
+    return made
   end
 
   -- the worlds mods give battles, by terrain key (Scene.setWorld): { sky, ground (a colour) or
@@ -5807,8 +5818,11 @@ return function(deps)
     p.tag, p.made, p.why = tag, a, b
     return true
   end
-  --- (from the frame hook) Whether a battle's transition is on: its world is built ahead meanwhile,
-  --- a slice a frame (the warm-up waits).
+  --- (from the frame hook) Whether the warm-up waits this frame: through a battle's transition,
+  --- its world built ahead meanwhile a slice a frame, and through the battle's swoop
+  --- (Scene.INTRO_HOLD seconds past its last frame drawn, Scene.render), a model read a frame
+  --- making it stutter.
+  Scene.INTRO_HOLD = 0.5
   function Scene.preStep()
     local BT = req("src.core.game3.battle_transition")
     if not (BT and BT.isActive and BT.isActive() == true) then
@@ -5817,7 +5831,8 @@ return function(deps)
         pre.idle = (pre.idle or 0) + 1
         if pre.idle > 600 then pre = nil end
       end
-      return false
+      local clock = love and love.timer and love.timer.getTime or os.clock
+      return Scene.introAt ~= nil and clock() - Scene.introAt < Scene.INTRO_HOLD
     end
     if not pre or pre.transition ~= BT._opts then
       pre = nil
@@ -5837,7 +5852,16 @@ return function(deps)
         return "done", build(guess, nil, nil, false, true)
       end) }
     end
-    if pre.failed or pre.tag == "ready" or pre.tag == "done" then return true end
+    if pre.failed or pre.tag == "done" then return true end
+    -- (built: drawn once, off the screen, the frame after - the canvases made and the shaders
+    -- compiled before the battle's first frame needs them)
+    if pre.tag == "ready" then
+      if not pre.warmed then
+        pre.warmed = true
+        if Scene.warmDraw then pcall(Scene.warmDraw, pre.made) end
+      end
+      return true
+    end
     local clock = love and love.timer and love.timer.getTime or os.clock
     local t0 = clock()
     local last, lastKB = t0, collectgarbage("count")
@@ -6197,6 +6221,24 @@ return function(deps)
     return c and c:newImageData() or nil
   end
 
+  --- A scene built ahead drawn once at its first pose, off the screen, at the size the last battle
+  --- was drawn (the screen's, before any): what the battle's first frame would make and compile.
+  local boxSeen = {}
+  function Scene.warmDraw(s)
+    if not (s and s.meshes and s.from and s.to) then return false end
+    local w, h = boxSeen[1], boxSeen[2]
+    if not w then
+      local ok, gw, gh = pcall(function() return G.getDimensions() end)
+      if not (ok and gw and gh) then return false end
+      w, h = gw, gh
+    end
+    local k = h / 160
+    local proj, depth = Camera.screenProjection(0, 0, k, k)
+    local pose = Camera.glide(s.from, s.to, 0)
+    local haze, fog, sky, light = hazeFor(s, pose)
+    return Render.draw(G, Camera, s, pose, proj, depth, 0, haze, fog, w, h, sky, light) ~= nil
+  end
+
   --- hd.sceneRenderer: the world item for a screen rect `box` with the scene's mapping (canvas
   --- pixels -> screen: bx + u * bsx). Returns the canvas and where it goes, or nil.
   -- a model's texels the game's tile animation redraws (Rustboro's fountain's jet): repainted
@@ -6262,6 +6304,9 @@ return function(deps)
     -- the background's shake (a move scrolling it), in canvas pixels
     local shx, shy = rec.tx + (rec.x or 0) * rec.tsx, rec.ty + (rec.y or 0) * rec.tsy
     local x, y, w, h = box[1], box[2], box[3], box[4]
+    boxSeen[1], boxSeen[2] = w, h
+    -- (the swoop on: the warm-up waits, Scene.preStep)
+    if (s.progress or 1) < 1 then Scene.introAt = love.timer.getTime() end
     local u0, v0 = (x - bx) / bsx - shx, (y - by) / bsy - shy
     -- (the frame's projection and pose in the scene's kept tables)
     s.projKept, s.depthKept, s.poseKept = s.projKept or {}, s.depthKept or {}, s.poseKept or {}

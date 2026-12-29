@@ -1786,6 +1786,33 @@ do
     if math.abs(s[2] - 192 * 0.55) < 24 then clear = false end
   end
   check(clear, "twelve speed lines, none across the battlers' band")
+  -- (each pass one mesh written once and drawn once: a mesh rewritten between draws stalls a
+  -- phone's GPU)
+  local meshes, draws, writes = 0, 0, 0
+  local function mesh(n)
+    meshes = meshes + 1
+    return { n = n, setVertices = function(self, v) writes = writes + 1; self.verts = #v end,
+             setVertexMap = function(self, map) self.map = map end,
+             setDrawRange = function(self, a, b) self.range = { a, b } end,
+             setTexture = function(self, tex) self.tex = tex end }
+  end
+  local last
+  local G = { newMesh = function(n) return mesh(n) end, draw = function(m) draws = draws + 1; last = m end,
+              setCanvas = function() end, setDepthMode = function() end, setShader = function() end,
+              setBlendMode = function() end, setColor = function() end, rectangle = function() end }
+  S.atmosphere(G, {}, 960, 540, m, 450, 450)
+  check(draws == 1 and writes == 1 and last.verts == 16 * 4 and last.range[2] == 96 and last.tex == nil
+    and last.map[4] == 1 and last.map[6] == 4 and last.map[7] == 5,
+    "mid-flight: the speed lines and the vignette, one mesh written once, one draw (" .. draws .. " draws, "
+    .. tostring(last and last.verts) .. " vertices)")
+  local copy = { getWidth = function() return 427 end, getHeight = function() return 240 end }
+  S.diorama(G, {}, copy, 960, 540, 1)
+  check(draws == 2 and writes == 2 and last.verts == 4 * 4 and last.range[2] == 24 and last.tex == copy,
+    "the diorama's four taps: one draw of the copy")
+  S.bars(G, 0, 0, 960, 540, 1)
+  check(draws == 3 and writes == 3 and last.verts == 4 * 4, "the cinema bars: one draw")
+  S.atmosphere(G, {}, 960, 540, m, 450, 450)
+  check(meshes == 3 and draws == 4, "... each pass's mesh kept from frame to frame")
 end
 
 -- the engine's cache, by its own constants (src/scene/cache.lua): no root without the engine's
@@ -3399,6 +3426,11 @@ do
   BT.on = false
   Scene.preStep()
   check(Scene._ahead() == nil, "... none kept past the battle")
+  Scene.introAt = os.clock()
+  check(Scene.preStep() == true, "the battle's swoop drawn just now: the warm-up still waits")
+  Scene.introAt = os.clock() - Scene.INTRO_HOLD - 1
+  check(Scene.preStep() == false, "... and goes on once it is over")
+  Scene.introAt = nil
   for _, n in ipairs(names) do package.loaded[n] = saved[n] end
   love = savedLove
 end

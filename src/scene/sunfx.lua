@@ -249,8 +249,10 @@ local function canvasOf(G, k, w, h)
   return c
 end
 --- VoxelBloomPrepare: what of the picture in `target` is brighter than the threshold, at a
---- quarter of their screen (a canvas of ours), or nil when there is no bloom to add.
-function SunFx.bloomPrepare(G, target, w, h, strength)
+--- quarter of their screen (a canvas of ours), or nil when there is no bloom to add. With `F`
+--- (src/scene/screenfx.lua) and a `stamp`, its halving steps are F.halfOf's, shared with the
+--- diorama's copy.
+function SunFx.bloomPrepare(G, target, w, h, strength, F, stamp)
   local th = shader(G, "threshold", THRESHOLD)
   if not th or strength <= 0.005 then return nil end
   G.setDepthMode("always", false)
@@ -262,9 +264,14 @@ function SunFx.bloomPrepare(G, target, w, h, strength)
   while cw > SunFx.GAME_W do
     local nw, nh = math.max(1, floor(cw / 2)), math.max(1, floor(ch / 2))
     k = k + 1
-    local c = canvasOf(G, k, nw, nh)
-    G.setCanvas(c)
-    G.draw(cur, 0, 0, 0, nw / cw, nh / ch)
+    local c
+    if F and F.halfOf and stamp ~= nil then
+      c = F.halfOf(G, target, w, h, k, stamp)
+    else
+      c = canvasOf(G, k, nw, nh)
+      G.setCanvas(c)
+      G.draw(cur, 0, 0, 0, nw / cw, nh / ch)
+    end
     cur, cw, ch = c, nw, nh
   end
   -- the quarter of their screen, the threshold kept
