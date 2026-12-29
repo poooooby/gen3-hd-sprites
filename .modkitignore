@@ -42,6 +42,7 @@ tests/drivers/flat_census.lua
 tests/drivers/stage_census.lua
 tests/drivers/emerald_prints.lua
 tests/cache_guard.txt
+tests/stage_guard.txt
 tests/drivers/load_hitch.lua
 tests/drivers/trainer_battle.lua
 tests/drivers/ess_scene.lua
@@ -53,3 +54,5 @@ tests/drivers/tree_tiles.lua
 tests/drivers/modded_battle.lua
 tests/drivers/papermon_battle.lua
 tests/drivers/stage_narrow.lua
+tests/drivers/stage_table.lua
+tools/stage_pack.py

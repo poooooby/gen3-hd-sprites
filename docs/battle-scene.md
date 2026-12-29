@@ -191,8 +191,11 @@ away. Turn Papermon's 3D view off, and WoobleView's world builds and asks as usu
   3D battle, Fill Screen or Battle Text Box of its own, so the two never draw over each other.
 - **In Papermon's world:** with the add-on's **Battle Scenes** option off, and for the battles it
   leaves such as double battles and the Safari Zone, **Battle Scene** on **Overworld** or
-  **Modded** sets the battle in Papermon's own 3D world, at a spot near where you stand. The
-  camera sweeps down from Papermon's overworld view, and from there it works as in WoobleView's
+  **Modded** sets the battle in Papermon's own 3D world, at a spot near where you stand. In
+  FireRed (and in LeafGreen wherever its maps are the same) that spot is already worked out for
+  every place a battle can start, story spots like gyms and Silph Co. included, so the battle
+  begins straight away; where the map has changed since (a tree cut down, a door unlocked), the
+  spot is found as the battle starts, which takes a moment. The camera sweeps down from Papermon's overworld view, and from there it works as in WoobleView's
   world: the Pokémon at their real sizes with a soft shadow under each, WoobleView's HP boxes and
   text box, and the **Battle Camera**. There it tilts from low over the ground to high above, and
   turns only a little either way, since Papermon's world is built to be seen from the south.
