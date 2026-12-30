@@ -2864,6 +2864,12 @@ image itself a real low-res picture: it is what shows whenever a frame falls bac
   picture is centred by the foe's HP box (`fit.raise`), so a big Pokemon, which raises the box,
   sinks the text box toward the screen's foot. Asked each frame; lapses after 10.
   `features.reserveBottom`.
+- `claimBattleText(who, on)` (Gen 3): `who` draws the battle's text box and menus itself (WoobOS's
+  Battle UI), so the Battle Text Box isn't wanted (`hd.textClaimed`, read by src/gen3.lua's
+  `wanted`) and the battle is framed to the cart's row 112. Asked each frame; lapses after 10.
+  `features.claimBattleText`.
+- `boxDrop()` (Gen 3): how many canvas rows lower the player's HP boxes are drawn this frame
+  (`Gen3.boxDrop`), for a mod that draws them itself. `features.boxDrop`.
 - `giant(id, info)`: how the battle draws battler `id` giant now: `scale` over its own draw,
   `dx`, `dy` its centre's move (canvas px), `image` the picture in its place (a Gigantamax
   form's: tagged, its `lowPivot` at its feet), `grow` 0..1; nil when it is back to its size.

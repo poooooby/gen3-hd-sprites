@@ -868,6 +868,8 @@ function Gen3.wrapBar(Engine, hd)
   local function wanted()
     return hd.barEnabled ~= false and hd.enabled.battle and (hd.capturing("battle") or panelScreen())
       and not Engine.omniOver
+      -- (another mod draws the battle's text box: exports.claimBattleText)
+      and not (hd.textClaimed and hd.textClaimed())
       and Bar.LAYOUT[layoutName() or ""] ~= nil
   end
   Gen3.barWanted = wanted

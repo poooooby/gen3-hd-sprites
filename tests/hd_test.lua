@@ -333,6 +333,21 @@ do
     "features.uiMap is advertised; nil while the Renderer blits the UI itself")
   hd.uiLive = true
   check(mod.exports.uiMap() == hd.uiMap, "...and the live map once WoobleView placed it")
+  -- claimBattleText(): a mod drawing the battle's text box itself, for as long as it says so; boxDrop()
+  do
+    local claim, was = mod.exports.claimBattleText, hd.frames
+    check(mod.exports.features.claimBattleText == true and hd.textClaimed() == false, "features.claimBattleText: nobody's")
+    hd.frames = 100
+    claim("a", true)
+    check(hd.textClaimed() == true, "claimed")
+    hd.frames = 111
+    check(hd.textClaimed() == false, "not said again within 10 frames: lapsed")
+    claim("a", true)
+    claim("a", false)
+    check(hd.textClaimed() == false, "let go")
+    hd.frames = was
+    check(mod.exports.features.boxDrop == true and mod.exports.boxDrop() == (hd.stats.boxDrop or 0), "boxDrop")
+  end
   -- reserveBottom(): the rows a mod's battle panel stands on
   local reserve = mod.exports.reserveBottom
   local at = hd.frames

@@ -86,6 +86,14 @@
 --                         Pokemon's sizes, instead of standing centred. Call it each frame it holds
 --                         (it lapses 10 frames after the last call); y nil lets go.
 --                         features.reserveBottom.
+--   claimBattleText(who, on)  Gen 3: `who` (any key of the caller's) draws the battle's text box
+--                         and menus itself: the Battle Text Box stands down for the cart's own (which
+--                         the caller leaves out), the scene framed to the cart's row 112. Call it
+--                         each frame it holds (it lapses 10 frames after the last call); on false
+--                         lets go. features.claimBattleText.
+--   boxDrop()             Gen 3: canvas rows the player's HP boxes (battlers 0 and 2) are drawn lower
+--                         this frame, while the battle hides its text box; 0 as a rule. For a mod
+--                         drawing those boxes itself. features.boxDrop.
 --   giant(id, info)       a battle Pokemon drawn giant for a while (Galar Rising's Dynamax), by
 --                         battler id (0..3; singles 0 the player's, 1 the foe's); info = { scale =
 --                         its draw's scale over its own, dx =, dy = canvas px its centre moves, image
@@ -141,7 +149,8 @@ return function(mod, hd, state)
   exports.features = { quadPivots = true, dex = true, battleFit = true, tagOf = true, flip = true,
                        shades = true, uiMap = true, speciesSize = true, shadow = true, frame = true,
                        battlerRect = true, holdHud = true, giant = true, battleWeather = true,
-                       barTop = true, battleWorld = true, reserveBottom = true }
+                       barTop = true, battleWorld = true, reserveBottom = true,
+                       claimBattleText = true, boxDrop = true }
   exports.tag = function(image, spec) return hd.tag(image, spec) end
   exports.untag = function(image) return hd.untag(image) end
   exports.tagOf = function(image) return hd.tagOf(image) end
@@ -377,6 +386,19 @@ return function(mod, hd, state)
   exports.uiMap = function() return hd.uiLive == true and hd.uiMap or nil end
   exports.holdHud = function(who, on) if hd.holdHud then hd.holdHud(who, on) end end
   exports.reserveBottom = function(who, y) if hd.reserveBottom then hd.reserveBottom(who, y) end end
+  -- (who draws the battle's text box in our place -> the frame it was last said: src/gen3.lua's wanted)
+  local claims = {}
+  exports.claimBattleText = function(who, on)
+    if who ~= nil then claims[who] = on and (hd.frames or 0) or nil end
+  end
+  hd.textClaimed = function()
+    for who, at in pairs(claims) do
+      if (hd.frames or 0) - at <= 10 then return true end
+      claims[who] = nil
+    end
+    return false
+  end
+  exports.boxDrop = function() return hd.stats and tonumber(hd.stats.boxDrop) or 0 end
   exports.giant = function(id, info) if hd.setGiant then hd.setGiant(id, info) end end
   -- whether the 3D battle scene drew the battle's own weather and terrain this frame or the last
   -- (Battle Scene on, a battle up, the world drawn: src/scene/battle_weather.lua) - a mod that
