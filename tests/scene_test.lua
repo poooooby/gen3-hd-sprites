@@ -920,6 +920,33 @@ do
     check(sliding == false and s.landed == true, "... its sides sliding in, then landed")
     Scene.step(s, -8)
     check(s.landed == true, "... for good")
+    -- the battlers' shadows: one only under a Pokemon that is out, or a trainer standing there
+    local timer0, now = love.timer, 0
+    love.timer = { getTime = function() return now end }
+    local p = { [0] = { visible = true, oy = 0 }, { visible = true, oy = 0 } }
+    local anim = { _present = p, _stage = { trainer = { player = {}, enemy = {} } } }
+    local fight = { player = { mon = { hp = 9 } }, enemy = { mon = { hp = 0 } } }
+    local function later(sec)
+      for _ = 1, sec * 50 do now = now + 0.02; Scene.shades(s, anim, fight) end
+      return s.shade
+    end
+    local sh = Scene.shades(s, anim, fight)
+    check(sh[0] == 1 and sh[1] == 1 and sh[3] == 0 and sh.enemy == 1, "... a shadow under each Pokemon out, a foe being hit too")
+    p[1].oy = 8
+    sh = later(0.06)
+    check(sh[1] > 0.4 and sh[1] < 0.8 and sh[0] == 1, "... a foe sinking away knocked out: its shadow fading")
+    p[1].visible, p[1].oy = false, 0
+    sh = later(1)
+    check(sh[1] == 0 and sh.enemy == 0 and sh.player == 1, "... gone once it has fainted")
+    anim._stage.trainer.enemy = { visible = true, ox = 40 }
+    check(later(1).enemy == 0, "... none while its trainer walks back on")
+    anim._stage.trainer.enemy.ox = 0
+    check(later(1).enemy == 1, "... there while they stand")
+    anim._stage.trainer.enemy.visible = false
+    check(later(1).enemy == 0, "... and none once they have left")
+    p[1].visible = true
+    check(later(1).enemy == 1, "... back under the next Pokemon out")
+    love.timer = timer0
     check(s.dissolve == Scene.WORLD_DISSOLVE and s.haze[2] == 0.8 and s.shadows ~= nil,
       "... dissolving into its sky, hazing into its haze, the battlers' shadows kept")
     check(Scene.forBattle(st, "max_raids_ultra_blue") == s, "... built once a battle")

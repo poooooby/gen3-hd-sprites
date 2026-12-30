@@ -70,6 +70,7 @@ function Gen3.wrapFit(Engine, hd)
   local function fitting() return hd.fit.enabled and hd.capturing("battle") end
   -- this battle's 3D scene (Battle Scene, src/scene/), or nil: the wallpaper
   local okBM, BattleMod = pcall(require, "src.core.game3.battle")
+  local okBA, BattleAnim = pcall(require, "src.core.game3.battle.anim")
   local function sceneFor(key, entry)
     local Scene = Engine.Scene
     if not (Scene and Scene.enabled and okBM and type(BattleMod) == "table") then return nil end
@@ -93,6 +94,8 @@ function Gen3.wrapFit(Engine, hd)
         -- the world in place of the wallpaper; a soft shadow under each side instead of its pad
         -- (sliding in with the side, as the pads do)
         Engine.Scene.step(scene, enemyOx)
+        -- (none under a Pokemon that is not out: hd.shadowAt reads them)
+        hd.shadowShade = Engine.Scene.shades(scene, okBA and BattleAnim or nil, okBM and BattleMod._st or nil)
         local G = love.graphics
         G.setColor(1, 1, 1, Engine.Scene.SHADOW_ALPHA)
         if scene.shadows.enemy then hd.drawStage(scene.shadows.enemy, tonumber(enemyOx) or 0, 0, "enemy") end
@@ -864,6 +867,41 @@ function Gen3.wrapBar(Engine, hd)
       and Bar.LAYOUT[layoutName() or ""] ~= nil
   end
   Gen3.barWanted = wanted
+  -- the bar's art made ahead, a little each frame (Bar.ahead), at the scale it is drawn at, else
+  -- the one a battle would have now (looked at again every AHEAD_LOOK frames: a window resized)
+  local AHEAD_LOOK = 30
+  local aheadScale, lookIn = nil, 0
+  local okRen, Renderer = pcall(require, "src.render.Renderer")
+  local function scaleNow()
+    local R = Renderer:frameRects()
+    local top, bottom
+    if not R.cut then top, bottom = Engine.usableRows(R.vuy, R.vuh, R.vuw) end
+    if R.vuh > R.vuw and hd.reservedBottom then bottom = hd.reservedBottom(bottom) end
+    return Bar.scaleFor(R, hd.fit.enabled and hd.fit.fill, top, bottom)
+  end
+  Engine.barTick = function()
+    if hd.barEnabled == false or not hd.enabled.battle or (hd.textClaimed and hd.textClaimed()) then return end
+    local L = Bar.LAYOUT[layoutName() or ""]
+    if not L then return end
+    if hd.barDrawn and hd.barDrawn >= (hd.frames or 0) - 1 and Bar.drawnScale then
+      aheadScale = Bar.drawnScale
+    else
+      lookIn = lookIn - 1
+      if lookIn <= 0 then
+        lookIn = AHEAD_LOOK
+        local ok, s = false, nil
+        if okRen and type(Renderer) == "table" and type(Renderer.frameRects) == "function" then ok, s = pcall(scaleNow) end
+        aheadScale = ok and type(s) == "number" and s > 0 and s or nil
+      end
+    end
+    if aheadScale then
+      local ok, err = pcall(Bar.ahead, L, aheadScale)
+      if not ok then
+        hd.stats.barError = tostring(err)
+        Engine.barTick = nil
+      end
+    end
+  end
   -- the pass the bar was painted in (its text windows belong to it: by its serial - a pass's
   -- table is reused the frame after next), the window open
   local barPass, windowOpen = nil, false

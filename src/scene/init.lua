@@ -719,6 +719,49 @@ return function(deps)
     if (tonumber(enemyOx) or 0) == 0 then s.landed = true end
   end
 
+  --- How much of each battler's shadow shows this frame, 0..1, in s.shade: by battler id (0..3), and
+  --- by side for a battle whose Pokemon are not tagged. One is there while its Pokemon is out (its
+  --- sprite up, and not fainting) or its side's trainer stands there; it fades over SHADE_SEC, so a
+  --- fainted, recalled, caught or diving Pokemon leaves none behind. `Anim` the engine's
+  --- battle/anim.lua, `st` its battle state (either nil: all of them there).
+  Scene.SHADE_SEC = 0.15
+  function Scene.shades(s, Anim, st)
+    local shade = s.shade
+    local fresh = shade == nil
+    if fresh then shade = {}; s.shade = shade end
+    local now = love.timer and love.timer.getTime() or 0
+    local step = math.min(0.05, math.max(0, now - (s.shadeAt or now))) / Scene.SHADE_SEC
+    s.shadeAt = now
+    local stage = type(Anim) == "table" and type(Anim._stage) == "table" and Anim._stage or nil
+    local present = type(Anim) == "table" and type(Anim._present) == "table" and Anim._present or nil
+    shade.player, shade.enemy = 0, 0
+    for id = 0, 3 do
+      local side = id % 2 == 1 and "enemy" or "player"
+      local p = present and rawget(present, id)
+      local there = id < 2
+      if type(p) == "table" then
+        there = p.visible ~= false
+        if there and (tonumber(p.oy) or 0) > 0 and type(st) == "table" then
+          -- (sinking away, knocked out)
+          local b = st.battlers and st.battlers[id] or (id == 0 and st.player) or (id == 1 and st.enemy) or nil
+          local hp = type(b) == "table" and type(b.mon) == "table" and tonumber(b.mon.hp) or 1
+          if hp <= 0 then there = false end
+        end
+      end
+      local tr = stage and type(stage.trainer) == "table" and stage.trainer[side]
+      -- (a trainer walking off, or back on, after the opening: none until they stand)
+      if type(tr) == "table" and tr.visible == true
+          and (not s.landed or math.abs(tonumber(tr.ox) or 0) < 16) then there = true end
+      local v = shade[id]
+      if v == nil then v = there and 1 or 0
+      elseif there then v = math.min(1, v + step)
+      else v = math.max(0, v - step) end
+      shade[id] = v
+      if v > shade[side] then shade[side] = v end
+    end
+    return shade
+  end
+
   -- the light for a mod's world this frame (src/scene/light.lua, Emerald 3DS's): its own haze and
   -- tint while the battle's weather leaves the air clear; returns the haze's colour, the render's
   -- fog, the sky behind, the light (nil without light.lua: no grade, the plain haze)

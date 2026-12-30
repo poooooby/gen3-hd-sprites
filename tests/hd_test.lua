@@ -1269,6 +1269,14 @@ do
     four[3].out = false
     check(at(four, "enemy", 1) == 200 and at(four, "enemy", 2) == nil, "shadow: ...none under one that is out of it")
     check(at({}, "enemy", 1) == 176, "shadow: none known: the side's one")
+    local function shown(prefit, side, n) return (select(5, hd.shadowAt({ prefit = prefit }, side, n))) end
+    check(shown({}, "enemy", 1) == 1, "shadow: whole while nothing says who is out")
+    hd.shadowShade = { [0] = 1, 0.25, 1, 0, player = 1, enemy = 0.25 }
+    four[3].out = nil
+    check(shown(four, "enemy", 1) == 0.25 and shown(four, "enemy", 2) == 0 and shown(four, "player", 2) == 1,
+      "shadow: each as much there as its Pokemon is out")
+    check(shown({}, "enemy", 1) == 0.25, "shadow: ...the side's one as its most")
+    hd.shadowShade = nil
     hd.placeOf, hd.fit.double, hd.scene = place0, double0, scene0
   end
   -- a wide foe (3 m, its art 600 frame px across: 306 canvas px about its feet at x 176): the
@@ -2636,6 +2644,45 @@ do
   local moved
   for _, e in ipairs(G.log) do if e.op == "draw" and e.args[2] == 4 then moved = true end end
   check(told and told.sx == 1 and told.r == 240 and moved, "bar: a flattened pass paints at 1x and draws its text 4 rows down")
+end
+
+-- the bar's menu pieces are made while the message is up, a little a frame
+do
+  local Bar = dofile("src/bar.lua")
+  local was, now, made, rows = love, 0, 0, 0
+  local function fakeData(w, h) return { w = w, h = h, px = {}, setPixel = function(d, x, y, ...) rows = rows + (x == 0 and 1 or 0)
+    d.px[y * w + x] = table.concat({ ... }, ",") end } end
+  local images = {}
+  love = setmetatable({
+    timer = { getTime = function() now = now + 0.0005; return now end },
+    image = { newImageData = fakeData },
+    graphics = setmetatable({ newImage = function(d) made = made + 1; images[#images + 1] = d
+      return { setFilter = function() end, release = function() end } end }, { __index = function() return function() end end }),
+  }, { __index = was })
+  local L = Bar.layout("emerald")
+  local ctx = { x = 0, y = 0, sx = 2, sy = 2, l = 0, r = 480 }
+  local most, frames, whole = 0, 0, nil
+  repeat
+    local r0 = rows
+    whole = Bar.ahead(L, 2); frames = frames + 1
+    most = math.max(most, rows - r0)
+  until whole or frames > 2000
+  check(made == 6 and frames > 20 and most <= 5, "bar: all six pieces made a few rows a frame (" .. frames .. ", " .. most .. ")")
+  local all, first = rows, images
+  for _, mode in ipairs({ "none", "menu", "moves" }) do Bar.paint({ layout = L, mode = mode }, ctx) end
+  check(made == 6 and rows == all and Bar.drawnScale == 2, "bar: every panel drawn with nothing left to make")
+  -- a battle sooner than that: the piece begun is finished, not begun again, and comes out the same
+  Bar.reset(); images, made, rows = {}, 0, 0
+  for _ = 1, 3 do Bar.ahead(L, 2) end
+  for _, mode in ipairs({ "none", "menu", "moves" }) do Bar.paint({ layout = L, mode = mode }, ctx) end
+  check(made == 6 and rows == all, "bar: drawn early, each row still made once (" .. rows .. " of " .. all .. ")")
+  check(table.concat(images[1].px, ";", 0) == table.concat(first[1].px, ";", 0), "bar: a piece made in two goes is the one made in one")
+  -- the scale a battle's bar will have
+  local wide = { vux = 0, vuy = 0, vuw = 1280, vuh = 720, Ux = 4, Uy = 4 }
+  check(Bar.scaleFor(wide, true) == 4 and Bar.scaleFor(wide, false) == 4, "bar: a wide screen's scale the Renderer's")
+  local tall = { vux = 0, vuy = 0, vuw = 540, vuh = 1200, Ux = 2, Uy = 2 }
+  check(Bar.scaleFor(tall, true, 0, 700) == 2.25 and Bar.scaleFor(tall, false, 0, 700) == 2, "bar: an upright one's, the screen's width with Fill Screen")
+  love = was
 end
 
 -- the bar's art and layout (src/bar.lua)

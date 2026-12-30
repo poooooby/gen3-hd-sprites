@@ -885,6 +885,12 @@ evolution (`evolution_scene.lua`) and an egg hatching (`egg_hatch.lua`), both sc
   text box's layering. Ends on the screen's edge are rounded, ends where two panels join square and
   thinner. Each panel is drawn from three cached pieces per scale: its left end, one middle
   column stretched, its right end (the left one mirrored); `Bar.reset` drops them.
+- **Made ahead (`Bar.ahead`, `Engine.barTick`, 2026-12-30):** the pieces are painted a pixel at a time
+  in Lua. Made when first drawn, the action menu's four cost its first frame 44 to 60 ms (1280x720,
+  JIT off), just as the player's Pokemon had come out. Now each frame's end makes `Bar.AHEAD_SEC`
+  (1.5 ms) of them, from before any battle, at the scale a battle would have (`Bar.scaleFor`: the
+  composite's UI scale worked out from `Renderer:frameRects`), or the one the bar is drawn at while
+  it is up. A piece wanted sooner is finished on the spot.
 - **`hd.paint(fn, a, hide, runTo)`:** an item the composite runs at the screen's resolution in
   the pass's order (over the UI drawn before it, under what comes after), told where the UI is
   (`x, y, sx, sy`), the view's sides (`l, r`) and the UI's margins (`extraL, extraR`). `hide`
@@ -1137,7 +1143,9 @@ their ground (no side shift or drop: those are for the classic platforms):
   its on-screen test (a back may stand under the HP boxes, as the cart's do), and the zoom also
   fits each side's art between the scene's edges (`across`). Never zoomed in past 1.
 - The scene's shadows (`Scene.SHADOW`, radii) are scaled about their middle to the side's body
-  width at its size (`hd.worldShadow[side]`, the stage item's draw). `hd.shadowAt` puts them: the
+  width at its size (`hd.worldShadow[side]`, the stage item's draw), each drawn as
+  much as its Pokemon is out (`Scene.shades`, off the engine's `Anim._present` and the trainers; faded
+  over `Scene.SHADE_SEC`): none left by one that fainted, was recalled or caught, or dived. `hd.shadowAt` puts them: the
   player's at its feet (its tag's pivot, a whole back's below the cart's cut row), a foe's as far
   under its feet as the game has its species hover (`hd.prefit`'s `air`), a double battle's one
   under each Pokemon out.
