@@ -5056,13 +5056,7 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
         drawFree(item, sx0, sy0, ssx, ssy, sceneBox or cover)
       elseif item.kind == "world" then
         -- the battle scene's world: the ground under the battlers, so zoomed with them (no
-        -- parallax), over the whole view; told where the UI's box is (the world shows beside a
-        -- text box narrower than the view)
-        item.ui = uiBox
-        -- (and the Battle Text Box's top on the screen, when it is drawn: the entrance's
-        -- vignette and speed lines end on it, src/scene/screenfx.lua)
-        local bf = self.barDrawn
-        item.barY = (bf ~= nil and bf >= (self.frames or 0) - 1 and self.barRow) and (uby + self.barRow * Uy) or nil
+        -- parallax), over the whole view
         if worldDraw(item, sx0, sy0, ssx, ssy, sceneBox or cover) then
           worldShown = item
         else
@@ -5286,16 +5280,6 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
         self.stats.underShade = y1 - y0
         real.setColor(1, 1, 1, 1)
       end
-    end
-    -- over everything, when the world was drawn: what the scene lays over the whole shot (the
-    -- entrance's cinema bars)
-    if worldShown and self.sceneOverlay then
-      local v = sceneBox or cover
-      scissorOver(v[1], v[2], v[3], v[4])
-      local ok, err = pcall(self.sceneOverlay, worldShown, v)
-      if not ok then self.stats.sceneError = tostring(err) end
-      real.setBlendMode("alpha", "alphamultiply")
-      real.setColor(1, 1, 1, 1)
     end
     real.pop()
     restoreShaders()

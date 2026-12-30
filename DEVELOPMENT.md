@@ -174,7 +174,7 @@ world not ready) there is none: the wallpaper. `sceneFor` in `src/gen3.lua` hand
 `Sv.forBattle(s)`, a wrap reading and writing through to ours (`__index`/`__newindex`:
 `Scene.step` steps ours) marked `sv69`, `look = false` (no Battle Camera: its world is sheared for
 a camera from the south). A mod's battle world (`s.world`) is never wrapped. main.lua's
-`hd.sceneRenderer` / `hd.sceneOverlay` send a `sv69` scene to `Sv.render` (no overlay), the
+`hd.sceneRenderer` sends a `sv69` scene to `Sv.render`, the
 rest to `Scene.render`.
 
 `Sv.render` reaches SuperVoxel69 through `mod:find("supervoxel69").exports.lib` (its internal
@@ -219,29 +219,25 @@ through that pitch and lens, turned by yaw (only with `turn == true`), into its 
 field's size; `project(x, y, lift)` gives a cell's feet in the last view as fractions of the
 picture. No export, another api, or Original / HGSS: nil.
 
-`Pm.render` (main.lua's `hd.sceneRenderer` on `s.papermon`; no overlay) draws through our camera:
+`Pm.render` (main.lua's `hd.sceneRenderer` on `s.papermon`) draws through our camera:
 
 - **The picture** covers the whole screen in canvas pixels wherever the battle lays the canvas,
   `Pm.SLACK` (8) over: `hc` = the rows from the canvas's centre to the screen's farther edge,
   each way, `wc = hc * aspect`. Copied into our own canvas (its canvas is the field's too) and
   laid centred on the canvas's centre; drawn again only when the camera moves (at rest, never).
-- **The sweep** (`cameraFor`, no Battle Camera): from Papermon's own field view (`Pm.FIELD_*`:
-  48.68 degrees, its 16.18 degree lens over the screen's height, ten tiles on the screen, over the
-  player's feet) to our pose at rest (`s.to`: the stage's target, our pitch, our lens over `hc`,
-  `tall = hc * dist / F`), each eased by `progress`; the tiles' height eased geometrically.
+- **At rest** (`cameraFor`, no Battle Camera): the stage's target (`s.to`), our pitch, our lens over
+  `hc`, `tall = hc * dist / F`. The battle opens there, as everywhere (see "The opening").
 - **The Battle Camera** (`L.on`): its pose through our lens; `Pm.look()` hands `Orbit.step` its
   limits there (`{ yawMax, pitchMin, pitchMax, zoomMax }`: 14 to 55 degrees, 20 degrees of turn
   with `turn`, else none, zoom out to 1.3; the floor never lets the screen's top rise more than
   `Pm.ABOVE` over the horizon).
 - **The nudge** moves the picture so its ground under each side's stage feet (`project`) meets
-  the sprites' (`Scene.FEET`, or the look's feet), within `SLACK`: measured on the view at rest,
-  which is asked for on the battle's first frame (so Papermon streams that place in early), and
-  eased in by the sweep; while the Battle Camera is moved, on its view. Route 1 measures 0.0, 0.0.
+  the sprites' (`Scene.FEET`, or the look's feet), within `SLACK`: measured on each view drawn.
+  Route 1 measures 0.0, 0.0.
 
 A missing, failing or empty view returns nil (the wallpaper; `stats.papermonError`). Stats:
 `papermonDrawn`, `papermonFeet`, `papermonNudge`. Tests: `hd_test` (a stand-in: no views, no tilt,
-Classic, a mod's world, no stage, the wrap, the rest view asked first, the sweep's ends, the
-nudge, once at rest, the look's limits and turn, a failing view, another api). Driver: `tests/drivers/papermon_battle.lua`
+Classic, a mod's world, no stage, the wrap, the pose at rest, the nudge, drawn once, the look's limits and turn, a failing view, another api). Driver: `tests/drivers/papermon_battle.lua`
 (Papermon with the export, `PM_CASE` off / on / hgss / noexport / none). The export itself lives
 in Papermon (branch `woobleview-battle-export` on the fork, not yet a PR).
 
@@ -1162,9 +1158,14 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   its southern edge, at most 6 high.
 - `camera.lua`: the camera in the battle canvas's own pixels (35 degree vertical field over 160
   rows, target on the canvas centre), so the world meets the battle's sprites through whatever
-  mapping puts the canvas on the screen. The stage pose (30 degrees, 7 tiles) and the glide
-  (field pose straight down, smootherstep travel with a crane arc, a landing push) are adapted
+  mapping puts the canvas on the screen. The stage pose (30 degrees, 7 tiles) is adapted
   from Emerald 3DS.
+- **The opening** is the game's own: the camera is at rest from the battle's first frame, the
+  game's black bars (win0) part over the still world, the battlers and their shadows slide in.
+  `Scene.step` sets `s.landed` once they have; the Battle Camera waits for it, and the engine's
+  warm queue is held meanwhile (`Scene.noteOpening`, `Scene.opening`). Up to v0.22.0-beta.3 the
+  camera swooped down from the field's view: the world redrawn each frame, in Papermon's a dozen
+  frames of 40-95 ms an opening (1280x720, JIT off), none since.
 - `spots.lua` (`assets/scene/spots_<game>.bin`): the battle spots, worked out ahead per layout. A
   battle stands at the spot of its class (`land`, `fish`, `surf`, `double`; a double battle with none
   takes `land`) nearest the player, however far.
@@ -1200,9 +1201,9 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   its colour shade x lerp(shade tint, sun tint, t)), the distance haze (from 1.05 eye distances off
   to 0.6 further) and the bloom; `Light.battle` adds the harsh sun and hail's cold light.
 - `sunfx.lua`: the bloom (VoxelBloomPrepare/Compose: the picture at a quarter of their 400-wide
-  screen keeping what is over 0.85, x4, stretched back and added at the light's strength, and
-  0.7 x the landing's impact as the glide lands). `bloomPrepare` takes the glow from the world as
-  it stands, `bloomCompose` adds it after the blurs (their order).
+  screen keeping what is over 0.85, x4, stretched back and added at the light's strength).
+  `bloomPrepare` takes the glow from the world as
+  it stands, `bloomCompose` adds it after the blur (their order).
 - `battle_weather.lua` (WoobleView's own): the battle's weather in a registered world. `BW.read` takes the engine's `Rules.weather.kind(st.weather)` (RAIN / SUN / SAND / HAIL)
   and WoobleDex's `exports.battle.terrainOf(st)` (main.lua hands it in as `BW.terrainOf`);
   `BW.frame` eases each in and out over `FADE` (1.2 s; a new kind waits for the old one to go),
@@ -1269,7 +1270,7 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   and gives them back after; a press already made is released by its source, a stick the player
   bound in CONTROLS (`padBindings`) is untouched, `input.gamepad` stays unwrapped. The drivers skip
   `core.update`: checked in `scene_test`. Only after the
-  entrance (`progress >= 1`), with the battlers drawn by a sprite mod (`hd.pair` has a side; the
+  opening (`s.landed`), with the battlers drawn by a sprite mod (`hd.pair` has a side; the
   game's own low-res battlers cannot move) and not while OmniUI has the battle (it does while
   OmniUI only lays its UI over it: `Engine.omniOver`). **Kept in
   view:** `Orbit.fit` bisects the dolly (1..`DOLLY_MAX` times the distance) until every battler's
@@ -1323,26 +1324,15 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   and takes the BG1 picture off after its first call (their battle_anim_rock.c patch: no
   picture, the blend and the flying sprites kept). The task runs in the update, outside the draw
   pass, so it reads the scene's flag, not `hd.capturing`.
-- `screenfx.lua`: the shot (3ds_video.c's VoxelDiorama, BattleIntroBlur, BattleIntroAtmosphere,
-  BattleIntroFlash, BattleIntroBars; ctr_voxel.c's BattleCamera intro values). Their 400 x 240
-  screen is the world's canvas, its height their 240 rows. The diorama blur: a copy of the canvas
-  at their size (halved, then scaled) drawn back over the top 100 and bottom 56 rows half a pixel
-  off each way, fading to nothing towards the middle (strength `Scene.blur`, the Scene Blur
-  option). The intro (`ScreenFx.intro(progress, frames, TRAVEL)`): flight `sin(pi p)`, speed
-  `16 p^2 (1-p)^2`, impact `exp(-5q)(1-q)`, bars `smooth(frames/18)(1 - smooth((q-0.35)/0.65))`;
-  a zoom blur about the target's canvas point, twelve speed lines (their hash), the indigo
-  vignette down to the text box's line (to the canvas's foot when the UI's box is narrower than
-  the view; to the Battle Text Box's top when that is drawn, the lines too: the world item's
-  `barY` from `hd.barDrawn` / `barRow`, `light.introBar`), the landing's flash. The bars are drawn over the whole composite through
-  `hd.sceneOverlay` (`Scene.overlay`), called after every item when a world was drawn. Their
-  curtain (BattleWorldCurtain) is the `"win0"` item's. Not exact: their atmosphere is laid over
-  the battlers' shadows, ours under them (the shadows are stage items).
+- `screenfx.lua`: the shot (3ds_video.c's VoxelDiorama). Their 400 x 240 screen is the world's
+  canvas, its height their 240 rows. The diorama blur: a copy of the canvas at their size (halved,
+  then scaled) drawn back over the top 100 and bottom 56 rows half a pixel off each way, fading to
+  nothing towards the middle (strength `Scene.blur`, the Scene Blur option).
 - `Render.after` runs all of it in their order: sand dust, the terrain's motes, weather
-  particles, then bloom prepare, diorama, zoom blur, bloom compose, lines and vignette, flash.
-- **One draw a pass:** the diorama's taps, the lines and vignette, and the bars each fill their
+  particles, then bloom prepare, diorama, bloom compose.
+- **One draw a pass:** the diorama's taps fill their
   own mesh once a frame (4 vertices a quad from a kept pool, the triangles from a vertex map set
-  when the mesh is made) and draw it once. Before, one mesh was rewritten and drawn quad by quad,
-  16 times a frame in flight: a phone's GPU waits on each draw before the next write.
+  when the mesh is made) and draw it once: a phone's GPU waits on each draw before the next write.
   `ScreenFx.counts` (tests) counts each pass's writes and draws.
 - **One halving:** the bloom and the diorama's copy halve the same picture (a 2x2 average a
   step), so `ScreenFx.halfOf(G, target, w, h, k, stamp)` draws each step once a finish
@@ -1351,8 +1341,7 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   on its own, as before.
 - **The scene's frame makes no garbage** (2026-11-21; about 8 KB a frame before, with the JIT
   off). Each frame's tables are kept and filled again: `hazeFor`'s light (`Light.light(weather, state, out)`), weather state and fog range; the pose, projection and view rows
-  (`Camera.pose`, `glide`, `screenProjection`, `viewRows` take tables to fill); `ScreenFx.intro`'s
-  result (the scene's `introKept`), each pass's vertices (its pool); the shader's grade, and `Render.after`'s options (`afterO`). The shader wrapper copies what it is sent
+  (`Camera.pose`, `screenProjection`, `viewRows` take tables to fill); each pass's vertices (its pool); the shader's grade, and `Render.after`'s options (`afterO`). The shader wrapper copies what it is sent
   (src/hd.lua trackShaders), so a kept table is safe to send. The scene's `req` keeps a module
   once it loads (the sandbox's `require` allocates on every call), and the dev stats' strings
   (`sceneHaze`, `sceneWeather`) are formatted only when their values change.
@@ -1383,8 +1372,8 @@ In `src/gen3.lua`, `fitTerrain` records `hd.world(wallpaper, scene)` and two sof
 stage items instead of the wallpaper and pads; `drawEntry` skips the intro bands. The `"world"`
 item is drawn by `hd.composite` (and `compositeCard`) through `hd.sceneRenderer` with the
 scene's mapping, in the wallpaper's recorded colour and shader (move dims, flashes); the
-recorded transform is the background's shake. `flatten` puts the wallpaper back. The intro's
-progress is the battlers' slide (`enemyOx` -240 to 0).
+recorded transform is the background's shake. `flatten` puts the wallpaper back. The opening
+is over once the battlers have slid in (`enemyOx` -240 to 0: `s.landed`).
 
 The battle scene's camera, stage search, light and weather, and the battle text box, are adapted
 from Emerald 3DS (CC BY-NC-SA 4.0), which is why WoobleView is
@@ -1464,8 +1453,8 @@ image itself a real low-res picture: it is what shows whenever a frame falls bac
   optional colour; colours clamped to 0..1); `Scene.forBattle` builds that key's battles with
   `buildWorld`: one flat floor mesh (layer `world`, left unsaturated)
   `WORLD_REACH` tiles every way about a stage at (0, 0), its art the colour in soft streaks
-  (`floorArt`, repeating every `WORLD_TILE` tiles) or the mod's picture, the glide from overhead
-  onto the rest pose, the shadows as anywhere, no grid (so the Battle Camera's ray checks find
+  (`floorArt`, repeating every `WORLD_TILE` tiles) or the mod's picture, the camera at
+  its rest pose, the shadows as anywhere, no grid (so the Battle Camera's ray checks find
   nothing in the way). The mod's pictures are copied (`ownCopy`: drawn into a canvas of ours and
   read back, linear, the floor's wrapping) as `Scene.render` first draws the world, theirs left
   as they are. `hazeFor`, while the battle's own weather leaves the air clear, sets

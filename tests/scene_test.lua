@@ -43,20 +43,6 @@ do
   local function row(r) return r[1] * px + r[2] * py + r[3] * pz + r[4] end
   check(near(row(R[1]), xc) and near(row(R[2]), yc) and near(row(R[3]), zc), "the view matrix rows match Camera.view")
 
-  -- the glide: from the field's pose to the stage's
-  local from = Camera.pose(5.5, 5.5, Camera.FIELD_PITCH, Camera.FIELD_DIST)
-  local to = Camera.pose(4, 2)
-  local g0, g1 = Camera.glide(from, to, 0), Camera.glide(from, to, 1)
-  check(near(g0.tx, 5.5) and near(g0.pitch, Camera.FIELD_PITCH) and near(g0.dist, Camera.FIELD_DIST),
-    "the glide starts at the field's pose")
-  check(near(g1.tx, 4) and near(g1.tz, 2) and near(g1.pitch, to.pitch) and near(g1.dist, to.dist),
-    "...and ends at the stage's")
-  local mid = Camera.glide(from, to, 0.39)
-  check(mid.pitch > to.pitch and mid.pitch <= Camera.PITCH_MAX + 1e-9, "...its pitch arcs on the way")
-  -- the field's pose shows 10 rows of tiles on the canvas
-  local _, zt = Camera.ground(from, 120, 0)
-  local _, zb = Camera.ground(from, 120, 160)
-  check(near(zb - zt, 10, 1e-6), "straight down, the canvas shows the field's 10 rows (" .. (zb - zt) .. ")")
 end
 
 -- ------------------------------------------------------------------- cells
@@ -355,11 +341,11 @@ do
   check(near(Light.light(W.SUNNY).sun[1], 1.04), "sun: warm sun tint")
 end
 
--- the light in the air (src/scene/sunfx.lua)
+-- the bloom's strength (src/scene/sunfx.lua)
 do
   local F = dofile("src/scene/sunfx.lua")
-  check(F.impact(0.5, 0.78) == 0 and F.impact(1, 0.78) == 0, "no landing burst in flight or once landed")
-  check(near(F.impact(0.78 + 0.22 * 0.1, 0.78), math.exp(-0.5) * 0.9, 1e-4), "...and its decay as it lands")
+  check(F.bloomStrength({ bloom = 0.4 }) == 0.4 and F.bloomStrength({ bloom = 3 }) == 1 and F.bloomStrength(nil) == 0,
+    "the bloom: the light's own, at most whole")
 end
 
 -- the weather in the scene (src/scene/weather.lua)
@@ -392,22 +378,9 @@ do
   check(near(fa[1], 0.12) and fa[2] == 0, "a flake turned to the camera")
 end
 
--- the shot: the diorama's blur and the entrance (src/scene/screenfx.lua)
+-- the shot: the diorama's blur (src/scene/screenfx.lua)
 do
   local S = dofile("src/scene/screenfx.lua")
-  local a = S.intro(0, 0, 0.78)
-  check(a.speed == 0 and a.flight == 0 and a.bars == 0 and a.impact == 0, "nothing before the glide")
-  local m = S.intro(0.39, 40, 0.78)
-  check(near(m.speed, 1) and near(m.flight, 1) and near(m.bars, 1), "mid-flight: full speed, at the top of the arc, the bars closed")
-  local l = S.intro(0.78 + 0.22 * 0.1, 80, 0.78)
-  check(l.speed == 0 and near(l.impact, math.exp(-0.5) * 0.9, 1e-4) and near(l.bars, 1), "landing: the flash, the bars still closed")
-  check(S.intro(1, 120, 0.78).bars == 0, "landed: the bars gone")
-  local lines = S.streaks(m, 400, 192)
-  local clear = #lines == 12
-  for _, s in ipairs(lines) do
-    if math.abs(s[2] - 192 * 0.55) < 24 then clear = false end
-  end
-  check(clear, "twelve speed lines, none across the battlers' band")
   -- (each pass one mesh written once and drawn once: a mesh rewritten between draws stalls a
   -- phone's GPU)
   local meshes, draws, writes = 0, 0, 0
@@ -422,19 +395,13 @@ do
   local G = { newMesh = function(n) return mesh(n) end, draw = function(m) draws = draws + 1; last = m end,
               setCanvas = function() end, setDepthMode = function() end, setShader = function() end,
               setBlendMode = function() end, setColor = function() end, rectangle = function() end }
-  S.atmosphere(G, {}, 960, 540, m, 450, 450)
-  check(draws == 1 and writes == 1 and last.verts == 16 * 4 and last.range[2] == 96 and last.tex == nil
-    and last.map[4] == 1 and last.map[6] == 4 and last.map[7] == 5,
-    "mid-flight: the speed lines and the vignette, one mesh written once, one draw (" .. draws .. " draws, "
-    .. tostring(last and last.verts) .. " vertices)")
   local copy = { getWidth = function() return 427 end, getHeight = function() return 240 end }
   S.diorama(G, {}, copy, 960, 540, 1)
-  check(draws == 2 and writes == 2 and last.verts == 4 * 4 and last.range[2] == 24 and last.tex == copy,
+  check(draws == 1 and writes == 1 and last.verts == 4 * 4 and last.range[2] == 24 and last.tex == copy
+    and last.map[4] == 1 and last.map[6] == 4 and last.map[7] == 5,
     "the diorama's four taps: one draw of the copy")
-  S.bars(G, 0, 0, 960, 540, 1)
-  check(draws == 3 and writes == 3 and last.verts == 4 * 4, "the cinema bars: one draw")
-  S.atmosphere(G, {}, 960, 540, m, 450, 450)
-  check(meshes == 3 and draws == 4, "... each pass's mesh kept from frame to frame")
+  S.diorama(G, {}, copy, 960, 540, 1)
+  check(meshes == 1 and draws == 2, "... its mesh kept from frame to frame")
 end
 
 -- the battle's own weather and terrain (src/scene/battle_weather.lua)
@@ -945,8 +912,14 @@ do
     local c = px[0]
     check(c and math.abs(c[1] / 0.2 - c[3] / 0.6) < 1e-9 and math.abs(c[1] / 0.2 - 1) <= Scene.WORLD_GRAIN,
       "... its art the ground's colour in soft streaks")
-    check(s.to.tx == 0 and s.to.tz == 0 and s.to.pitch == Camera.STAGE_PITCH and s.from.pitch == Camera.FIELD_PITCH,
-      "... the camera at the battle's own pose, gliding down from overhead")
+    check(s.to.tx == 0 and s.to.tz == 0 and s.to.pitch == Camera.STAGE_PITCH,
+      "... the camera at the battle's own pose")
+    Scene.step(s, -240)
+    local sliding = s.landed
+    Scene.step(s, 0)
+    check(sliding == false and s.landed == true, "... its sides sliding in, then landed")
+    Scene.step(s, -8)
+    check(s.landed == true, "... for good")
     check(s.dissolve == Scene.WORLD_DISSOLVE and s.haze[2] == 0.8 and s.shadows ~= nil,
       "... dissolving into its sky, hazing into its haze, the battlers' shadows kept")
     check(Scene.forBattle(st, "max_raids_ultra_blue") == s, "... built once a battle")

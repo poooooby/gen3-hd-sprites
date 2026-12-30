@@ -3700,8 +3700,7 @@ do
       gen3 = function(name) return (name == "Actors" and A) or (name == "Scene" and Sc) or nil end }
     return me
   end
-  local ours = { from = Camera.pose(0, 0, Camera.FIELD_PITCH, Camera.FIELD_DIST),
-    to = Camera.pose(1, -1, math.rad(30), 7), progress = 1, frames = 0 }
+  local ours = { to = Camera.pose(1, -1, math.rad(30), 7), landed = false }
   check(Sv.parts() == nil and Sv.forBattle(ours) == nil, "SuperVoxel69 not on: none of its world")
   V = fake(3)
   check(Sv.parts() ~= nil and host.stats.sv69Parts == "ok", "... on, with all it needs: its parts")
@@ -3716,9 +3715,8 @@ do
   check(s and s.sv69 == true and s.look == false and s.depthTex == false and s.to == ours.to,
     "... our scene drawn in its world: our spot and camera, no turn, no depth")
   check(Sv.forBattle(ours) == s and Sv.drawing(ours), "... one a battle")
-  s.progress = 0.5
-  check(ours.progress == 0.5 and rawget(s, "progress") == nil, "... its entrance stepped as ours")
-  s.progress = 1
+  s.landed = true
+  check(ours.landed == true and rawget(s, "landed") == nil, "... its opening stepped as ours")
   local item = { scene = s, rec = { tx = 0, ty = 0, x = 0, y = 0, tsx = 1, tsy = 1 } }
   local out = Sv.render(item, 0, 0, 5, 5, { 0, 0, 1200, 800 })
   local c = calls[1]
@@ -3763,7 +3761,7 @@ end
 
 -- Battle Scene with Papermon's field on (src/scene/papermon.lua): a battle drawn by Papermon's
 -- battle views (its exports.battle, taking our camera) against a stand-in: only while its views
--- are there and Battle Scene is on; the sweep from its field's view to our pose at rest, then the
+-- are there and Battle Scene is on; our pose at rest from the first frame, then the
 -- Battle Camera within its limits
 do
   local love0 = love
@@ -3787,8 +3785,7 @@ do
     api = function() return api end })
   local stage = { tx = 11, tz = 17, tier = 3, feet = { player = { 10.5, 19 }, enemy = { 12, 16 } } }
   local ours = { ox = 10, oz = 20, stage = stage, stageOnly = true,
-    from = Camera.pose(10.5, 20.5, Camera.FIELD_PITCH, Camera.FIELD_DIST),
-    to = Camera.pose(11, 17.5, nil, nil, 0.5), progress = 1, frames = 0 }
+    to = Camera.pose(11, 17.5, nil, nil, 0.5), landed = false }
   Pm.enabled = true
   check(Pm.api() == nil and Pm.forBattle(ours) == nil and Pm.look() == nil, "Papermon's views not lent: no scene in its world")
   local views = {}
@@ -3816,8 +3813,8 @@ do
   check(s and s.papermon == true and s.depthTex == false and s.to == ours.to and s.pmStage == stage,
     "... drawn in its world: our stage and poses, no depth")
   check(Pm.forBattle(ours) == s and Pm.drawing(ours), "... one a battle")
-  s.progress = 0
-  check(ours.progress == 0 and rawget(s, "progress") == nil, "... its entrance stepped as ours")
+  s.landed = false
+  check(ours.landed == false and rawget(s, "landed") == nil, "... its opening stepped as ours")
   local item = { scene = s, rec = { tx = 0, ty = 0, x = 0, y = 0, tsx = 1, tsy = 1 } }
   local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-9 end
   local out = Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
@@ -3825,41 +3822,30 @@ do
   local v = views[1]
   check(v and near(v[1], 10.5) and near(v[2], 16.22) and near(v[3], 176 * Camera.STAGE_DIST / Camera.F)
     and near(v[4], Camera.STAGE_PITCH) and near(v[5], ours35) and v[6] == nil,
-    "... the place it lands on asked for first, as the battle begins (Papermon streams it in)")
-  v = views[2]
-  check(out and v and near(v[1], 10) and near(v[2], 19.95) and near(v[3], 11) and near(v[4], math.rad(48.68))
-    and near(v[5], 2 * math.atan(math.tan(math.rad(16.18) / 2) * 1.1)) and v[6] == nil,
-    "... the entrance starts on its field's view: over the player, ten tiles on the screen, its pitch and lens")
-  s.progress = 1
-  out = Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
-  v = views[3]
-  check(v and near(v[1], 10.5) and near(v[2], 16.22) and near(v[3], 176 * Camera.STAGE_DIST / Camera.F)
-    and near(v[4], Camera.STAGE_PITCH) and near(v[5], ours35) and v[6] == nil,
-    "... and lands on our pose at rest: the stage's target, our pitch and lens")
+    "... our pose at rest from the first frame: the stage's target, our pitch and lens")
   local b = blits[#blits]
   check(host.stats.papermonNudge == "-3.0, 2.0" and b and math.abs(b[2] - ((120 - 3) * k + BX)) < 1e-6
     and math.abs(b[3] - (80 + 2) * k) < 1e-6, "... its ground under the feet moved onto the sprites' (" ..
     tostring(host.stats.papermonNudge) .. ")")
   Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 360 })
   Pm.render(item, BX, 0, k, k, { 0, 360, 1280, 360 })
-  check(#views == 3 and #blits == 6, "... at rest drawn once: each box laid from that picture")
+  check(#views == 1 and #blits == 4, "... at rest drawn once: each box laid from that picture")
   -- the Battle Camera moved: its pose, turned only by views that turn, within its limits
   local L = Pm.look()
   check(L and L.yawMax == 0 and near(L.pitchMin, math.rad(14)) and near(L.pitchMax, math.rad(55)) and L.zoomMax == 1.3,
     "... the Battle Camera there: no turn from views that only tilt; 14 to 55 degrees down")
   ours.look = { on = true, pose = Camera.pose(11, 17.5, math.rad(40), 20, 0.5, math.rad(10)), feet = {} }
   Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
-  v = views[4]
+  v = views[2]
   check(v and near(v[3], 176 * 20 / Camera.F) and near(v[4], math.rad(40)) and v[6] == nil,
     "... moved: drawn through its pose, unturned")
   api.turn = true
   check(near(Pm.look().yawMax, math.rad(20)), "... views that turn: 20 degrees either way")
   ours.look.pose.yaw = math.rad(12)
   Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
-  check(views[5] and near(views[5][6], math.rad(12)), "... and the turn passed on")
+  check(views[3] and near(views[3][6], math.rad(12)), "... and the turn passed on")
   ours.look = nil
   api.draw = function() error("boom") end
-  s.progress = 0.5
   out = Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
   check(out == nil and host.stats.papermonError ~= nil, "... a failing view: nothing (the wallpaper)")
   api = { api = 2, tilt = true, draw = api.draw, project = api.project }

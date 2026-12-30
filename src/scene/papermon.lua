@@ -8,14 +8,13 @@
 -- sceneFor).
 --
 -- Our scene (src/scene/init.lua) gives the spot and the pose at rest (3D Sizing reads its
--- camera). Papermon draws its field through our camera: the sweep from its own field
--- view (FIELD_*: over the player, its pitch and lens) down to the pose at rest, then the Battle
+-- camera). Papermon draws its field through our camera: the pose at rest, or the Battle
 -- Camera within Pm.look's limits. The last pixels are moved so its ground under each side's feet
 -- meets the sprites' (exports.battle.project): its ground and ours differ a little in height.
 -- Its limits: no depth comes back (nothing of its world stands in front of a Pokemon), and the
 -- battle's own weather and terrain are not drawn in it.
 
-local max, ceil, rad, tan, atan = math.max, math.ceil, math.rad, math.tan, math.atan
+local max, ceil, rad, atan = math.max, math.ceil, math.rad, math.atan
 
 return function(deps)
   local Camera = deps.Camera         -- src/scene/camera.lua: the canvas, the lens and the poses
@@ -25,10 +24,6 @@ return function(deps)
   local G = love.graphics
 
   local Pm = { enabled = false }
-  -- Papermon's own field view, where the sweep starts: its pitch, its lens over the screen's
-  -- height, the tiles from the screen's top to its bottom, and where the player's feet are
-  Pm.FIELD_PITCH, Pm.FIELD_LENS, Pm.FIELD_TALL = rad(48.68), rad(16.18), 10
-  Pm.FIELD_FEET = { 0.5, 0.73 }
   -- (canvas pixels the picture reaches past the screen's edges: room for the feet's nudge, which
   -- goes no further)
   Pm.SLACK = 8
@@ -95,7 +90,6 @@ return function(deps)
 
   -- ---------------------------------------------------------------- the draw
 
-  local function smoother(t) return t * t * t * (t * (t * 6 - 15) + 10) end
 
   -- where a world point (tiles) lands in Papermon's last view: canvas pixels, its picture `hc`
   -- canvas rows tall and `wc` wide, centred on the canvas's centre
@@ -105,11 +99,11 @@ return function(deps)
     return Camera.CX + (fu - 0.5) * wc, Camera.CY + (fv - 0.5) * hc
   end
 
-  -- the camera Papermon draws through for scene `s` at sweep step q (the picture `hc` canvas rows
-  -- tall, the screen `screenH`): the view's centre (tiles), its height there (tiles), pitch, lens
+  -- the camera Papermon draws through for scene `s` (the picture `hc` canvas rows
+  -- tall): the view's centre (tiles), its height there (tiles), pitch, lens
   -- over the picture's rows, turn; and the Battle Camera's look while it is moved
   local view = {}
-  local function cameraFor(s, q, hc, screenH)
+  local function cameraFor(s, hc)
     local o = s.ours
     local ours = 2 * atan((hc / 2) / Camera.F)
     local L = o.look
@@ -119,22 +113,15 @@ return function(deps)
       view.tall, view.pitch, view.fov, view.yaw = hc * pose.dist / Camera.F, pose.pitch, ours, pose.yaw
       return view, L
     end
-    -- the sweep: from Papermon's field view over the player to our pose at rest
+    -- at rest: our pose, on Papermon's flat ground
     local to = o.to
-    local fx, fz = (o.ox or 0) + Pm.FIELD_FEET[1], (o.oz or 0) + Pm.FIELD_FEET[2]
-    local rx, rz = to.tx, to.tz - (to.ty or 0)
-    local tall0 = Pm.FIELD_TALL * hc / screenH
-    local tall1 = hc * to.dist / Camera.F
-    local lens0 = 2 * atan(tan(Pm.FIELD_LENS / 2) * hc / screenH)
-    view.tx, view.tz = fx + (rx - fx) * q, fz + (rz - fz) * q
-    view.tall = tall0 * (tall1 / tall0) ^ q
-    view.pitch = Pm.FIELD_PITCH + (to.pitch - Pm.FIELD_PITCH) * q
-    view.fov = lens0 + (ours - lens0) * q
+    view.tx, view.tz = to.tx, to.tz - (to.ty or 0)
+    view.tall, view.pitch, view.fov = hc * to.dist / Camera.F, to.pitch, ours
     view.yaw = to.yaw or 0
     return view, nil
   end
 
-  -- the picture: Papermon's view for scene `s` at sweep step q, copied (its own canvas is the
+  -- the picture: Papermon's view for scene `s`, copied (its own canvas is the
   -- field's too), with where it lies on the canvas; drawn again only when the camera moves
   local pic = { canvas = nil }
 
@@ -162,17 +149,12 @@ return function(deps)
     return math.max(-m, math.min(m, du)), math.max(-m, math.min(m, dv))
   end
 
-  -- per scene: the nudge at rest, measured on the view at rest asked for as the battle begins
-  -- (Papermon streams a place in over some frames, so the place the sweep ends on is asked for
-  -- first); the sweep eases it in
-  local rested = setmetatable({}, { __mode = "k" })
-  local function picture(api, s, q, bx, by, bsx, bsy, shx, shy)
+  local function picture(api, s, bx, by, bsx, bsy, shx, shy)
     local st = s.pmStage
     -- (it covers the whole screen, in canvas pixels, its views the field's shape, centred on the
     -- canvas's centre wherever the battle lays the canvas; SLACK over for the nudge)
     local sw, sh = G.getDimensions()
     local aspect = sw / math.max(1, sh)
-    local screenH = sh / bsy
     local u0, u1 = -bx / bsx - shx, (sw - bx) / bsx - shx
     local v0, v1 = -by / bsy - shy, (sh - by) / bsy - shy
     local halfW = max(Camera.CX - u0, u1 - Camera.CX) + Pm.SLACK
@@ -180,19 +162,8 @@ return function(deps)
     local hc = ceil(max(Camera.H, 2 * halfH, 2 * halfW / aspect))
     local wc = hc * aspect
     lens = 2 * atan(max(0, Camera.CY - v0) / Camera.F)
-    local rest = rested[s.ours]
-    if not rest then
-      local r = cameraFor(s, 1, hc, screenH)
-      G.push("all")
-      local okR, image = pcall(api.draw, r.tx - 0.5, r.tz - 0.78, r.tall, r.pitch, r.fov,
-        r.yaw ~= 0 and api.turn == true and r.yaw or nil)
-      G.pop()
-      rest = { 0, 0 }
-      if okR and image then rest[1], rest[2] = nudge(api, st, wc, hc, nil) end
-      rested[s.ours] = rest
-    end
-    local v, L = cameraFor(s, q, hc, screenH)
-    if pic.s == s and pic.q == q and pic.hc == hc and pic.canvas and pic.tx == v.tx and pic.tz == v.tz
+    local v, L = cameraFor(s, hc)
+    if pic.s == s and pic.hc == hc and pic.canvas and pic.tx == v.tx and pic.tz == v.tz
         and pic.tall == v.tall and pic.pitch == v.pitch and pic.fov == v.fov and pic.yaw == v.yaw then
       return pic
     end
@@ -204,9 +175,7 @@ return function(deps)
       hd.stats.papermonError = okD and "no view" or tostring(image)
       return nil
     end
-    -- (the Battle Camera moved: measured on this view; else the rest's, eased in by the sweep)
-    local du, dv
-    if L then du, dv = nudge(api, st, wc, hc, L) else du, dv = q * rest[1], q * rest[2] end
+    local du, dv = nudge(api, st, wc, hc, L)
     hd.stats.papermonNudge = ("%.1f, %.1f"):format(du, dv)
     local iw, ih = image:getDimensions()
     local c = pic.canvas
@@ -223,7 +192,7 @@ return function(deps)
     G.setBlendMode("replace", "premultiplied")
     G.draw(image)
     G.pop()
-    pic.canvas, pic.s, pic.q, pic.hc, pic.wc, pic.du, pic.dv = c, s, q, hc, wc, du, dv
+    pic.canvas, pic.s, pic.hc, pic.wc, pic.du, pic.dv = c, s, hc, wc, du, dv
     pic.tx, pic.tz, pic.tall, pic.pitch, pic.fov, pic.yaw = v.tx, v.tz, v.tall, v.pitch, v.fov, v.yaw
     hd.stats.papermonDrawn = (hd.stats.papermonDrawn or 0) + 1
     return pic
@@ -261,8 +230,7 @@ return function(deps)
     local rec = item.rec
     local shx, shy = rec.tx + (rec.x or 0) * rec.tsx, rec.ty + (rec.y or 0) * rec.tsy
     local x, y, w, h = box[1], box[2], max(1, ceil(box[3])), max(1, ceil(box[4]))
-    local q = smoother(math.max(0, math.min(1, s.ours.progress or 1)))
-    local p = picture(api, s, q, bx, by, bsx, bsy, shx, shy)
+    local p = picture(api, s, bx, by, bsx, bsy, shx, shy)
     if not p then return nil end
     if not out or out:getWidth() ~= w or out:getHeight() ~= h then
       if out then out:release() end

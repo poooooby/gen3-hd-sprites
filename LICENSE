@@ -20,10 +20,10 @@ Adapted material
 
 The 3D battles (Battle Scene, src/scene/) adapt Emerald 3DS by Zallax and
 contributors (https://github.com/ZallaxDev/emerald-3ds), licensed CC BY-NC-SA 4.0: its 3D
-battle's stage pose and entrance glide, and its battle stage search (3ds_port/src/voxel/
+battle's stage pose, and its battle stage search (3ds_port/src/voxel/
 voxel_battle.c, voxel_stage.inc and ctr_voxel.c). Changes: rewritten in Lua for LOVE; one camera model, in the
 battle canvas's own pixels, for both the search and the drawing; flat ground, what stands read
-off the map's collision; no field-of-view zoom in the glide; the world drawn by WoobleView's
+off the map's collision; the world drawn by WoobleView's
 battle composite under the game's own sprites and UI. voxel_battle.c's KindOf is ported to
 src/scene/cells.lua, a Kanto game's tall grass also its Cycling Road's. The battle spots shipped
 (assets/scene/spots_*.bin: numbers only) were found by that search.
@@ -37,19 +37,15 @@ action and move menus (redrawn the same way in the cart's white and purple-grey)
 The light and weather of the battle worlds other mods bring along: src/scene/light.lua adapts
 Emerald 3DS's src/voxel/ctr_voxel.c (the VoxelLight struct, BaseLightFor, LightMix, SetGrade,
 DappleNoise), src/voxel/voxel_grade.c (the texture grade) and src/voxel/voxel_world.c
-(VoxelWorld_Weather, _WeatherAmount); src/scene/sunfx.lua adapts ctr_voxel.c's MoteRandom and the battle
-intro's impact, and src/3ds_video.c's VoxelBloomPrepare and VoxelBloomCompose;
+(VoxelWorld_Weather, _WeatherAmount); src/scene/sunfx.lua adapts ctr_voxel.c's MoteRandom,
+and src/3ds_video.c's VoxelBloomPrepare and VoxelBloomCompose;
 src/scene/weather.lua adapts ctr_voxel.c's MakeFog, DrawBanks, MakeWeather, WeatherOffset,
 DrawWeather and the weather kinds, and src/voxel/voxel_weather.v.pica; src/scene/screenfx.lua
-adapts src/3ds_video.c's VoxelDiorama, DioramaTap, BattleIntroZoomTap, BattleIntroBlur,
-BattleIntroAtmosphere, BattleIntroFlash and BattleIntroBars, and ctr_voxel.c's BattleCamera intro
-values; src/gen3.lua's sandstorm hook adapts their patch to battle_anim_rock.c
+adapts src/3ds_video.c's VoxelDiorama and DioramaTap; src/gen3.lua's sandstorm hook adapts their patch to battle_anim_rock.c
 (AnimTask_LoadSandstormBackground) and 3ds_video.c's CtrBattle_Sandstorm. Changes: rewritten in
 Lua for LOVE; the grade and the haze worked out per pixel; the bloom made from a canvas halved to
-their screen's width first; the weather's particles drawn by a GLSL shader; the blurs sampled from
-a copy of the world at their screen's size, the zoom blur about the camera's target; the cinema
-bars drawn over WoobleView's composite; the speed lines and vignette run to the canvas's foot
-beside a text box narrower than the view; the weather the battle's own.
+their screen's width first; the weather's particles drawn by a GLSL shader; the blur sampled from
+a copy of the world at their screen's size; the weather the battle's own.
 
 Pokemon is (c) Nintendo, Game Freak and Creatures. WoobleView contains none of their content.
 

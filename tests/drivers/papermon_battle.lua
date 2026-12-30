@@ -1,5 +1,5 @@
 -- Driver: WoobleView battles with Papermon's field on (a Papermon with its battle export). PM_CASE:
---   off      Papermon's Battle Scenes add-on off: our battle in Papermon's world (sweep, rest,
+--   off      Papermon's Battle Scenes add-on off: our battle in Papermon's world (opening, rest,
 --            Battle Camera moves)
 --   on       add-on on (original sprites): Papermon's own battle, WoobleView aside
 --   hgss     add-on off, Papermon's HGSS view: the wallpaper
@@ -76,9 +76,9 @@ local function body(game, log)
   for f = 1, 110 do
     U.wait(1)
     if shots[f] then
-      U.shot(game, ("%s/1_sweep_%03d.png"):format(dir, f))
+      U.shot(game, ("%s/1_opening_%03d.png"):format(dir, f))
       local sc = core.papermon and core.papermon.last
-      log("f", f, "progress", sc and ("%.3f"):format(sc.ours.progress or -1) or "-", "drawn", tostring(core.stats.papermonDrawn))
+      log("f", f, "landed", tostring(sc and sc.ours.landed), "drawn", tostring(core.stats.papermonDrawn))
     end
   end
   for _ = 1, 3000 do

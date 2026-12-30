@@ -94,7 +94,7 @@ local function body(game, log)
   for f = 1, frames[#frames] or 0 do
     U.wait(1)
     if frames[fi] and f >= frames[fi] then
-      U.shot(game, ("%s/glide_%03d.png"):format(dir, f))
+      U.shot(game, ("%s/opening_%03d.png"):format(dir, f))
       fi = fi + 1
     end
   end

@@ -56,7 +56,8 @@ only as far as it needs to keep every one of them in view.
 
 ## The camera 🎬
 
-- **Entrance:** The camera swoops down from the overworld into the battle.
+- **Entrance:** Battles open as the game's own do: the black bars part and both sides slide in,
+  over the world around you.
 - **Following the battle:** A single battle opens at the camera's usual view, so the trainer is
   shown at their proper size. As the opponent's Pokémon comes out, the camera zooms out to fit a
   giant, then adjusts again when yours comes out. It comes in close when every Pokémon on the
@@ -123,8 +124,7 @@ however far the camera pulls back.
 ## In SuperVoxel69's world 🧊
 
 With SuperVoxel69's voxels on, battles take place in its voxel world, so a battle looks like the
-overworld you just left: the camera sweeps down from the overworld, and the Pokémon stand at their
-real sizes with a soft shadow under each.
+overworld you just left. The Pokémon stand at their real sizes with a soft shadow under each.
 
 - **The camera stays put.** SuperVoxel69's world is built to be seen from the south, so the
   **Battle Camera** doesn't turn the view.
@@ -138,8 +138,8 @@ real sizes with a soft shadow under each.
 ## With Papermon 📜
 
 - **In Papermon's world:** with Papermon's 3D view on in FireRed or LeafGreen, battles take place
-  in its paper world, on clear ground off the grass, where it looks its best. The camera sweeps
-  down from Papermon's overworld view, and the **Battle Camera** tilts from low over the ground to
+  in its paper world, on clear ground off the grass, where it looks its best. The
+  **Battle Camera** tilts from low over the ground to
   high above, turning only a little either way, since its world is built to be seen from the
   south. Nothing of its world stands in front of a Pokémon, and a battle's own weather and terrain
   aren't drawn in it. This needs a Papermon version that shares its world for battles.

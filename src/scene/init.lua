@@ -7,12 +7,12 @@
 --   src/scene/spots.lua    the battle spots, worked out ahead for every map
 --   src/scene/cells.lua    the map window round a spot, each cell's kind
 --   src/scene/stage.lua    where no spot is known: where the camera aims, off the map's collision
---   src/scene/camera.lua   the camera, in the battle canvas's own pixels, and the entrance glide
+--   src/scene/camera.lua   the camera, in the battle canvas's own pixels
 --   src/scene/render.lua   the meshes and the shader of a world a mod gave
 --
 -- Once per battle (the first frame of a new battle state) its scene is made: where the battle
--- stands, and the camera's poses. The intro glides the camera from straight above the player (the
--- field's view) down to the stage, as the battlers slide in. The world is drawn by WoobleView's
+-- stands, and the camera's pose. The opening is the game's own: the camera is at rest from the
+-- first frame, the battlers slide in over the still world. The world is drawn by WoobleView's
 -- battle composite (hd.world, the "world" item): zoomed with the battlers by Battle Fit, across the
 -- whole view with Fill Screen.
 
@@ -27,7 +27,7 @@ return function(deps)
     deps.Weather.noise = deps.Light and deps.Light.noise
     deps.Weather.random = deps.SunFx and deps.SunFx.moteRandom
   end
-  -- (optional: src/scene/screenfx.lua, the diorama's blur and the entrance's effects)
+  -- (optional: src/scene/screenfx.lua, the diorama's blur)
   if Render and deps.ScreenFx then Render.ScreenFx = deps.ScreenFx end
   -- (optional: src/scene/battle_weather.lua, the terrain's motes drawn after the weather)
   if Render and deps.BattleWeather then Render.BattleWeather = deps.BattleWeather end
@@ -397,10 +397,9 @@ return function(deps)
     end
     return {
       spot = spot, stage = stage, ox = px, oz = py, grid = grid, indoor = env.indoor, walled = env.walled,
-      from = Camera.pose(px + 0.5, py + 0.5, Camera.FIELD_PITCH, Camera.FIELD_DIST),
       -- (a spot on lifted ground: as high as it, and as far south again)
       to = Camera.pose(stage.tx, stage.tz + (stage.ty or 0), nil, nil, stage.ty),
-      progress = 0, frames = 0, shadows = bothShadows(),
+      landed = false, shadows = bothShadows(),
     }
   end
 
@@ -626,40 +625,40 @@ return function(deps)
     return {
       key = key, world = w, meshes = meshes, ox = 0, oz = 0,
       stage = { tx = 0, tz = 0, ty = 0, tier = 3, score = 0 },
-      from = Camera.pose(0, 0, Camera.FIELD_PITCH, Camera.FIELD_DIST), to = Camera.pose(0, 0),
-      progress = 0, frames = 0, haze = haze, fog = Scene.FOG, shadows = bothShadows(),
+      to = Camera.pose(0, 0),
+      landed = false, haze = haze, fog = Scene.FOG, shadows = bothShadows(),
       dissolve = Scene.WORLD_DISSOLVE, propFog = Scene.WORLD_PROP_FOG, propMist = Scene.WORLD_PROP_MIST,
       tint = w.tint, cards = cards,
     }
   end
-  -- ── the entrance ──
+  -- ── the opening ──
   Scene.INTRO_HOLD = 0.5
-  --- Whether the battle's swoop is on (or ended under Scene.INTRO_HOLD seconds ago).
-  function Scene.swooping()
+  --- Whether a battle's sides are sliding in (or landed under Scene.INTRO_HOLD seconds ago).
+  function Scene.opening()
     local clock = love and love.timer and love.timer.getTime or os.clock
     return Scene.introAt ~= nil and clock() - Scene.introAt < Scene.INTRO_HOLD
   end
   --- (from each renderer: a mod's world's, Papermon's, SuperVoxel69's) Scene `s` drawn this frame:
-  --- its swoop noted while it runs (Scene.swooping), the engine's warm queue held from the first.
-  function Scene.noteSwoop(s)
-    if type(s) == "table" and (s.progress or 1) < 1 then
+  --- its opening noted until the sides land (Scene.opening), the engine's warm queue held from the first.
+  function Scene.noteOpening(s)
+    if type(s) == "table" and s.landed == false then
       local clock = love and love.timer and love.timer.getTime or os.clock
       Scene.introAt = clock()
       Scene.holdEngineWarm()
     end
   end
-  --- The engine's warm queue (src/core/game3/warm.lua) is held through the swoop too: its jobs run
+  --- The engine's warm queue (src/core/game3/warm.lua) is held through the opening: its jobs run
   --- whole, one a frame past its 2 ms budget, and battle.started queues a dozen (WoobleDex's move
   --- sounds, decoded and made stereo a sample at a time; the engine's sound effects baked), each
-  --- 5-15 ms with the JIT off on a PC and more on a handheld: the swoop stuttered through them.
-  --- They run once it has landed (a sound wanted sooner is made when it plays, as without them).
+  --- 5-15 ms with the JIT off on a PC and more on a handheld: the slide stuttered through them.
+  --- They run once the sides have landed (a sound wanted sooner is made when it plays, as without them).
   Scene.HOLD_ENGINE_WARM = true
   function Scene.holdEngineWarm()
     local W = req("src.core.game3.warm")
     if type(W) ~= "table" or type(W.step) ~= "function" or W.woobleHeld then return false end
     local step = W.step
     W.step = function(...)
-      if Scene.HOLD_ENGINE_WARM and Scene.swooping() then return end
+      if Scene.HOLD_ENGINE_WARM and Scene.opening() then return end
       return step(...)
     end
     W.woobleHeld = true
@@ -714,24 +713,12 @@ return function(deps)
     return built[st] or nil
   end
 
-  --- The intro's progress: the battlers' slide (enemyOx runs -240 -> 0), never going back;
-  --- a battle that starts with nothing sliding is at rest from its first frame.
+  --- From the frame's slide (enemyOx runs -240 -> 0): s.landed once the battlers have slid in,
+  --- never going back; a battle that starts with nothing sliding has landed on its first frame.
   function Scene.step(s, enemyOx)
-    local ox = tonumber(enemyOx) or 0
-    local p = 1 - math.min(1, math.abs(ox) / 240)
-    s.frames = s.frames + 1
-    if s.frames == 1 and p >= 1 then s.progress = 1 end
-    if p > s.progress then s.progress = p end
-    hd.stats.sceneProgress = s.progress
+    if (tonumber(enemyOx) or 0) == 0 then s.landed = true end
   end
 
-  local function smooth(t) return t * t * (3 - 2 * t) end
-
-  -- the landing's strength at glide progress u (Emerald 3DS's intro impact, src/scene/sunfx.lua)
-  local function require_impact(u)
-    local SunFx = Render.SunFx
-    return SunFx and SunFx.impact(u, Camera.TRAVEL) or 0
-  end
   -- the light for a mod's world this frame (src/scene/light.lua, Emerald 3DS's): its own haze and
   -- tint while the battle's weather leaves the air clear; returns the haze's colour, the render's
   -- fog, the sky behind, the light (nil without light.lua: no grade, the plain haze)
@@ -772,8 +759,6 @@ return function(deps)
       light.haze, light.start, light.ramp = Scene.WORLD_HAZE, Scene.WORLD_FOG[1], Scene.WORLD_FOG[2]
     end
     light.seconds = love.timer.getTime()
-    -- (the landing's burst of bloom)
-    light.impact = Camera.TRAVEL and s.progress and require_impact(s.progress) or 0
     if class == "rain" or class == "sand" then
       light.weather, light.weatherAmount = class, Light.amount(state)
     end
@@ -790,14 +775,8 @@ return function(deps)
     if statIf("weather", light.weather or "none", light.weatherAmount or 0) then
       hd.stats.sceneWeather = ("%s %.2f"):format(light.weather or "none", light.weatherAmount or 0)
     end
-    -- (the shot: the entrance's effects and the diorama's blur, src/scene/screenfx.lua)
-    local F = Render.ScreenFx
-    if F then
-      s.introKept = s.introKept or {}
-      light.intro = F.intro(s.progress or 1, s.frames or 0, Camera.TRAVEL, s.introKept)
-      light.diorama = Scene.blur or 0
-      s.intro = light.intro
-    end
+    -- (the shot: the diorama's blur, src/scene/screenfx.lua)
+    light.diorama = Scene.blur or 0
     if statIf("haze", class, light.haze, light.start, light.ramp) then
       hd.stats.sceneHaze = ("%s %.2f from %.2f over %.2f"):format(class, light.haze, light.start, light.ramp)
     end
@@ -810,9 +789,9 @@ return function(deps)
     if not (s and s.meshes) then return nil end
     local k = math.min(w / 240, h / 160)
     local proj, depth = Camera.screenProjection(0, 0, k, k)
-    local pose = Camera.glide(s.from, s.to, 1)
+    local pose = s.to
     local haze, fog, sky, light = hazeFor(s, pose)
-    local c = Render.draw(G, Camera, s, pose, proj, depth, 1, haze, fog, 240 * k, 160 * k, sky, light)
+    local c = Render.draw(G, Camera, s, pose, proj, depth, haze, fog, 240 * k, 160 * k, sky, light)
     return c and c:newImageData() or nil
   end
   --- hd.sceneRenderer for a mod's world: the world item for a screen rect `box` with the scene's
@@ -850,25 +829,16 @@ return function(deps)
     -- the background's shake (a move scrolling it), in canvas pixels
     local shx, shy = rec.tx + (rec.x or 0) * rec.tsx, rec.ty + (rec.y or 0) * rec.tsy
     local x, y, w, h = box[1], box[2], box[3], box[4]
-    Scene.noteSwoop(s)
+    Scene.noteOpening(s)
     local u0, v0 = (x - bx) / bsx - shx, (y - by) / bsy - shy
-    -- (the frame's projection and pose in the scene's kept tables)
-    s.projKept, s.depthKept, s.poseKept = s.projKept or {}, s.depthKept or {}, s.poseKept or {}
+    -- (the frame's projection in the scene's kept tables)
+    s.projKept, s.depthKept = s.projKept or {}, s.depthKept or {}
     local proj, depth = Camera.screenProjection(u0, v0, bsx, bsy, s.projKept, s.depthKept)
     -- (turned by the player: the Battle Camera, src/scene/orbit.lua, stepped as the battle drew)
     local look = s.look
-    local pose = (look and look.on and s.progress >= 1) and look.pose
-      or Camera.glide(s.from, s.to, s.progress, s.poseKept)
+    local pose = (look and look.on and s.landed) and look.pose or s.to
     local haze, fog, sky, light = hazeFor(s, pose)
-    -- (the world shows beside the text box when the UI's box is narrower than the view: the
-    -- vignette runs on down there, src/scene/screenfx.lua; with the Battle Text Box, across the
-    -- screen, they end on its top)
-    local ui = item.ui
-    if light then
-      light.introLow = ui ~= nil and (ui[1] > x + 1 or ui[1] + ui[3] < x + w - 1)
-      light.introBar = item.barY and (item.barY - y) or nil
-    end
-    local c = Render.draw(G, Camera, s, pose, proj, depth, smooth(s.progress), haze, fog, w, h, sky, light)
+    local c = Render.draw(G, Camera, s, pose, proj, depth, haze, fog, w, h, sky, light)
     if not c then return nil end
     -- (the battle's weather and terrain drawn in the world this frame: exports.battleWeatherDrawn;
     -- a mod's world drawn: exports.battleWorldShown)
@@ -888,14 +858,6 @@ return function(deps)
   function Scene.drawsSand(st)
     local s = Scene.current(st)
     return s ~= nil and s.drawsSand == true
-  end
-  --- hd.sceneOverlay: over everything of a composite that drew the world (`item`), in the view's
-  --- rect `box`: the entrance's cinema bars (src/scene/screenfx.lua). G is set up to draw on it.
-  function Scene.overlay(item, box)
-    local s = item and item.scene
-    local F = Render.ScreenFx
-    if not (s and s.intro and F) then return end
-    F.bars(G, box[1], box[2], box[3], box[4], s.intro.bars)
   end
 
   return Scene

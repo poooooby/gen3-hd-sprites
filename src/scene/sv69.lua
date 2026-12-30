@@ -17,7 +17,7 @@
 local rad, sin, cos, atan = math.rad, math.sin, math.cos, math.atan
 
 return function(deps)
-  local Camera = deps.Camera         -- src/scene/camera.lua: the glide, F and the canvas
+  local Camera = deps.Camera         -- src/scene/camera.lua: the poses, F and the canvas
   local hd = deps.hd
   local findLib = deps.lib           -- () -> SuperVoxel69's exports.lib while its voxels are on, or nil
   local G = love.graphics
@@ -230,8 +230,7 @@ return function(deps)
     local x, y, w, h = box[1], box[2], math.max(1, math.ceil(box[3])), math.max(1, math.ceil(box[4]))
     local u0, v0 = (x - bx) / bsx - shx, (y - by) / bsy - shy
     local o = s.ours
-    local pose = Camera.glide(o.from, o.to, o.progress, rawget(s, "svPose"))
-    rawset(s, "svPose", pose)
+    local pose = o.to
     -- (our pose's flat ground under its target: ours lifts the ground as far south again)
     local ty = pose.ty or 0
     local okP, y3, d3 = pcall(P.Scene.placeAt, pose.tx * Sv.K, (pose.tz - ty) * Sv.K)

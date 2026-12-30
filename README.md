@@ -56,7 +56,7 @@ Pokémon evolves and when an egg hatches.
 
 Exploring in 3D with [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69) or
 [Papermon](https://github.com/Nexhas28/papermon)? Set **Battle Scene** to **3D** and battles
-leave the flat backdrop behind. The camera swoops down from the overworld, and you fight in the
+leave the flat backdrop behind. They open just as the game's own do, and you fight in the
 very world you were just walking through. Every place has a few battle spots picked ahead, on its
 most open ground and off the tall grass, so both Pokémon stand in plain view.
 

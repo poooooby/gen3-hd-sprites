@@ -94,8 +94,7 @@ function Gen3.wrapFit(Engine, hd)
         -- (sliding in with the side, as the pads do)
         Engine.Scene.step(scene, enemyOx)
         local G = love.graphics
-        local fade = math.min(1, scene.progress * 1.5)
-        G.setColor(1, 1, 1, Engine.Scene.SHADOW_ALPHA * fade)
+        G.setColor(1, 1, 1, Engine.Scene.SHADOW_ALPHA)
         if scene.shadows.enemy then hd.drawStage(scene.shadows.enemy, tonumber(enemyOx) or 0, 0, "enemy") end
         if scene.shadows.player then hd.drawStage(scene.shadows.player, tonumber(playerOx) or 0, 0, "player") end
         G.setColor(1, 1, 1, 1)
@@ -167,7 +166,7 @@ function Gen3.wrapFit(Engine, hd)
   local drawEntry = Chrome.drawEntry
   if type(drawEntry) == "function" and type(Chrome.entry) == "function" and not ours[drawEntry] then
     Chrome.drawEntry = function(key, scrollX, scrollY, alpha, ...)
-      -- (the battle scene's glide is this battle's entrance: no bands over it)
+      -- (over a 3D world: no bands)
       if fitting() and Engine.Scene and okBM and type(BattleMod) == "table"
           and Engine.Scene.current(BattleMod._st) then
         return true
@@ -351,7 +350,7 @@ function Gen3.wrapFit(Engine, hd)
       local pair = hd.pair
       local tagged = type(pair) == "table" and (pair.enemy ~= nil or pair.player ~= nil)
       local now = love.timer and love.timer.getTime() or 0
-      local L = Orbit.step(s, now, tagged and s.progress >= 1, limits)
+      local L = Orbit.step(s, now, tagged and s.landed == true, limits)
       if L.on then Engine.lookNow = L end
     end
     -- (a point x, y of the battler at anchor `key`, where the turned view puts it)

@@ -34,7 +34,7 @@ return {
     type = "choice",
     default = "classic",
     choices = { { "CLASSIC", "classic" }, { "3D", "overworld" } },
-    description = "FireRed, LeafGreen, Ruby, Sapphire and Emerald, with SuperVoxel69 or Papermon. 3D: while SuperVoxel69's voxels or Papermon's 3D overworld is on, a battle takes place in that 3D world, at an open spot near where it started, the camera sweeping down to it as the battle begins, a soft shadow under each Pokemon. With 3D Sizing on, the Pokemon stand in it at their real size. The game's own backgrounds show until that world has loaded, and whenever neither is on. A battle Papermon's Battle Scenes add-on takes is left to it from start to finish. Needs Battle Fit. CLASSIC: the game's own battle backgrounds.",
+    description = "FireRed, LeafGreen, Ruby, Sapphire and Emerald, with SuperVoxel69 or Papermon. 3D: while SuperVoxel69's voxels or Papermon's 3D overworld is on, a battle takes place in that 3D world, at an open spot near where it started, a soft shadow under each Pokemon. With 3D Sizing on, the Pokemon stand in it at their real size. The game's own backgrounds show until that world has loaded, and whenever neither is on. A battle Papermon's Battle Scenes add-on takes is left to it from start to finish. Needs Battle Fit. CLASSIC: the game's own battle backgrounds.",
   },
   {
     key = "scene_sizes",

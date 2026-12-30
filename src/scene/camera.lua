@@ -9,15 +9,14 @@
 -- and whatever mapping puts the canvas on the screen (Battle Fit's zoom, Fill Screen) puts the
 -- world there with it.
 --
--- The stage pose (pitch 30 degrees, 7 tiles back, 35 degree field of view) and the shape of the
--- entrance glide are adapted from Emerald 3DS by Zallax and contributors (CC BY-NC-SA 4.0,
--- https://github.com/ZallaxDev/emerald-3ds); see LICENSE. Its field-of-view zoom is left out
--- here: the battle's sprites are drawn for one fixed lens.
+-- The stage pose (pitch 30 degrees, 7 tiles back, 35 degree field of view) is adapted from Emerald
+-- 3DS by Zallax and contributors (CC BY-NC-SA 4.0, https://github.com/ZallaxDev/emerald-3ds); see
+-- LICENSE.
 
 local Camera = {}
 
 local rad = math.rad
-local sin, cos, tan, exp, pi = math.sin, math.cos, math.tan, math.exp, math.pi
+local sin, cos, tan = math.sin, math.cos, math.tan
 
 Camera.FOV = rad(35)
 Camera.W, Camera.H = 240, 160
@@ -28,10 +27,6 @@ Camera.NEAR, Camera.FAR = 0.25, 120
 
 -- the battle's pose: where the stage search aims it
 Camera.STAGE_PITCH, Camera.STAGE_DIST = rad(30), 7
--- the field's pose: straight down over the player, as far up as shows the field's 10 rows of
--- tiles on the canvas's 160 (the glide starts from what the field showed)
-Camera.FIELD_PITCH = rad(90)
-Camera.FIELD_DIST = 5 / tan(Camera.FOV / 2)
 
 --- A pose: { tx, tz, pitch, dist, ty, yaw } (ty: the target's height, 0 when not given; on lifted
 --- ground its tz is as far south again; yaw: radians the view turns east of
@@ -112,33 +107,6 @@ function Camera.screenProjection(u0, v0, kx, ky, outP, outD)
   P[1], P[2], P[3], P[4] = kx * F, kx * (Camera.CX - u0), ky * F, ky * (Camera.CY - v0)
   D[1], D[2] = (f + n) / (f - n), -2 * f * n / (f - n)
   return P, D
-end
-
-local function lerp(a, b, t) return a + (b - a) * t end
-local function smoother(t) return t * t * t * (t * (t * 6 - 15) + 10) end
-
-Camera.TRAVEL = 0.78        -- the share of the glide that travels; the rest lands
-Camera.CRANE = rad(16)      -- the arc the pitch rises by on the way
-Camera.PITCH_MAX = rad(89)
-
---- The entrance glide at progress t (0..1): from the field's pose to the stage's. It travels the
---- first 78% (smootherstep, the pitch rising on an arc), then lands: a push in and out and a
---- small settling quake. (out: a kept pose filled instead of a new one)
-function Camera.glide(from, to, t, out)
-  t = math.max(0, math.min(1, t or 1))
-  if t >= 1 then return Camera.pose(to.tx, to.tz, to.pitch, to.dist, to.ty, to.yaw, out) end
-  if t < Camera.TRAVEL then
-    local q = smoother(t / Camera.TRAVEL)
-    local pitch = lerp(from.pitch, to.pitch, q) + Camera.CRANE * sin(pi * q)
-    -- (the arc never tips past straight down, nor below where the glide started)
-    return Camera.pose(lerp(from.tx, to.tx, q), lerp(from.tz, to.tz, q),
-      math.min(math.max(Camera.PITCH_MAX, from.pitch), pitch), lerp(from.dist, to.dist, q),
-      lerp(from.ty or 0, to.ty or 0, q), nil, out)
-  end
-  local q = (t - Camera.TRAVEL) / (1 - Camera.TRAVEL)
-  local dist = to.dist * (1 - 0.16 * exp(-6 * q) * sin(3 * pi * q))
-  local quake = 0.07 * exp(-7 * q)
-  return Camera.pose(to.tx + quake * sin(q * 37), to.tz + quake * cos(q * 29), to.pitch, dist, to.ty, nil, out)
 end
 
 return Camera

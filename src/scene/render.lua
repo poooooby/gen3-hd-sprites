@@ -1,7 +1,6 @@
 -- Drawing a battle world a mod gave (src/scene/init.lua Scene.setWorld): its floor, its props and
 -- their shadows as meshes, made once per battle, drawn each frame at window resolution through the
--- camera (src/scene/camera.lua). The props rise with the glide (`rise`: their heights are scaled
--- by it, like a pop-up book).
+-- camera (src/scene/camera.lua).
 --
 -- The vertex shader puts a point on the screen as the camera puts it on the canvas: a screen
 -- pixel times the depth is linear in the view coordinates, so it goes through LOVE's own
@@ -22,13 +21,11 @@ varying vec3 vWorld;
 uniform mat4 uView;
 uniform vec4 uProj;
 uniform vec2 uDepth;
-uniform float uRise;
 uniform vec3 uSunTint;
 uniform vec3 uShadeTint;
 uniform vec2 uGrade;
 vec4 position(mat4 transform_projection, vec4 vertex_position) {
   vec4 q = vertex_position;
-  q.y *= uRise;
   vWorld = q.xyz;
   vec4 c = uView * q;
   float w = c.z;
@@ -121,7 +118,7 @@ local depthTarget
 --- Draw the scene into a canvas of ours w x h (screen pixels) and return it, or nil.
 ---   scene.meshes ({ mesh, image, layer = "world" / "propShadows" / "props", cards, lean }),
 ---   scene.ox, scene.oz (the meshes' origin, in map cells)
----   pose (Camera.pose, in map cells), proj/depth (Camera.screenProjection), rise (0..1)
+---   pose (Camera.pose, in map cells), proj/depth (Camera.screenProjection)
 ---   haze { r, g, b } (what the distance fades to), fog { start, end, max } (view depth, tiles),
 ---   sky { r, g, b } (behind the world; the haze when not given), light (src/scene/light.lua:
 ---   its sun and shade tints; nil: neither, the shade alone)
@@ -200,7 +197,7 @@ function Render.skyPicture(G, scene, p, proj, w, h)
   end
 end
 
-function Render.draw(G, Camera, scene, pose, proj, depth, rise, haze, fog, w, h, sky, light)
+function Render.draw(G, Camera, scene, pose, proj, depth, haze, fog, w, h, sky, light)
   local sh = Render.shader(G)
   if not (sh and scene.meshes) then return nil end
   w, h = math.max(1, math.ceil(w)), math.max(1, math.ceil(h))
@@ -243,7 +240,6 @@ function Render.draw(G, Camera, scene, pose, proj, depth, rise, haze, fog, w, h,
   sh:send("uView", "row", Camera.viewRows(p, drawView))
   sh:send("uProj", proj)
   sh:send("uDepth", depth)
-  sh:send("uRise", math.max(0.001, rise or 1))
   sh:send("uHaze", haze)
   sh:send("uFog", fog)
   local dis = scene.dissolve
@@ -314,11 +310,9 @@ end
 
 --- After the world, in Emerald 3DS's order (CtrVoxel_Draw, then RenderBattleWorld): the sand's dust
 --- lying in the scene, the rain, sand or hail (src/scene/weather.lua), the terrain's motes; then the
---- picture's finish - the diorama's blur, the entrance's zoom blur, the bloom (src/scene/sunfx.lua),
---- the speed lines and vignette, the landing's flash (src/scene/screenfx.lua). `light` also carries
---- the frame's weather (weather, weatherAmount), `intro` (ScreenFx.intro), `diorama` (the blur's
---- strength), `introLow` (true: the vignette runs to the canvas's foot) and `introBar` (the Battle
---- Text Box's top on the canvas, or nil: the vignette and the lines end there).
+--- picture's finish - the diorama's blur (src/scene/screenfx.lua) and the bloom (src/scene/sunfx.lua).
+--- `light` also carries the frame's weather (weather, weatherAmount) and `diorama` (the blur's
+--- strength).
 local afterStamp = 0
 function Render.after(G, Camera, target, p, proj, depth, haze, fog, w, h, light)
   local ex, ey, ez, rx, rz, ux, uy, uz, fx, fy, fz = Camera.basis(p)
@@ -341,36 +335,21 @@ function Render.after(G, Camera, target, p, proj, depth, haze, fog, w, h, light)
     local ok, err = pcall(BW.motes, G, o, light.terrain, drawTerrainSeg, drawTerrainAt, drawTerrain[4])
     if not ok then BW.moteError = tostring(err) end
   end
-  -- the finish: the bloom taken from the world as it stands, the blurs laid over it, then the
+  -- the finish: the bloom taken from the world as it stands, the blur laid over it, then the
   -- bloom added
-  local intro = light.intro
-  local impact = intro and intro.impact or light.impact or 0
-  local bloom = S and S.bloomStrength(light, impact) or 0
+  local bloom = S and S.bloomStrength(light) or 0
   local okB, glow = false, nil
   -- (this finish's stamp: the bloom and the copy share their halving steps, ScreenFx.halfOf)
   afterStamp = afterStamp + 1
   if S then okB, glow = pcall(S.bloomPrepare, G, target, w, h, bloom, F, afterStamp) end
   if F then
     local blur = light.diorama or 0
-    local speed = intro and intro.speed or 0
-    if blur > 0.005 or speed >= 0.04 then
+    if blur > 0.005 then
       local okC, copy = pcall(F.copy, G, target, w, h, afterStamp)
-      if okC and copy then
-        pcall(F.diorama, G, target, copy, w, h, blur)
-        -- (about the camera's target: the canvas's middle, where the battle's sprites stand)
-        pcall(F.zoomBlur, G, target, copy, w, h, proj[2], proj[4], speed)
-      end
+      if okC and copy then pcall(F.diorama, G, target, copy, w, h, blur) end
     end
   end
   if S and okB and glow then pcall(S.bloomCompose, G, target, w, h, glow, bloom) end
-  if F and intro then
-    -- (the text box's line, GBA row 112, on the canvas; the Battle Text Box's top when it is
-    -- drawn, which spans the screen)
-    local floorY, low = proj[4] + 32 * proj[3] / Camera.F, nil
-    if light.introBar then floorY = light.introBar; low = floorY else low = light.introLow and h or floorY end
-    pcall(F.atmosphere, G, target, w, h, intro, floorY, low)
-    pcall(F.flash, G, target, w, h, intro.impact)
-  end
 end
 
 return Render

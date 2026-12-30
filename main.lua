@@ -141,7 +141,6 @@ return function(mod)
       Engine.Scene = Scene
       hd.scene = Scene
       hd.sceneRenderer = Scene.render
-      hd.sceneOverlay = Scene.overlay
     end
   end
   -- a battle in SuperVoxel69's world while its voxels are on (src/scene/sv69.lua): its scenes
@@ -162,20 +161,15 @@ return function(mod)
         hd.sv69 = Sv
         -- (a spot its world hides a Pokemon at is none: src/scene/spots.lua's "H")
         Engine.Scene.hiddenOut = Sv.on
-        local sceneRender, sceneOverlay = hd.sceneRenderer, hd.sceneOverlay
+        local sceneRender = hd.sceneRenderer
         hd.sceneRenderer = function(item, ...)
           local s = type(item) == "table" and item.scene
           if type(s) == "table" and s.sv69 then
-            Engine.Scene.noteSwoop(s.ours)
+            Engine.Scene.noteOpening(s.ours)
             return Sv.render(item, ...)
           end
           if sceneRender then return sceneRender(item, ...) end
           return nil
-        end
-        hd.sceneOverlay = function(item, ...)
-          local s = type(item) == "table" and item.scene
-          if type(s) == "table" and s.sv69 then return end
-          if sceneOverlay then return sceneOverlay(item, ...) end
         end
       elseif not okV then
         mod.log:warn("src/scene/sv69.lua: %s", tostring(Sv))
@@ -201,20 +195,15 @@ return function(mod)
       if okP and type(Pm) == "table" then
         Engine.Pm = Pm
         hd.papermon = Pm
-        local sceneRender, sceneOverlay = hd.sceneRenderer, hd.sceneOverlay
+        local sceneRender = hd.sceneRenderer
         hd.sceneRenderer = function(item, ...)
           local s = type(item) == "table" and item.scene
           if type(s) == "table" and s.papermon then
-            Engine.Scene.noteSwoop(s.ours)
+            Engine.Scene.noteOpening(s.ours)
             return Pm.render(item, ...)
           end
           if sceneRender then return sceneRender(item, ...) end
           return nil
-        end
-        hd.sceneOverlay = function(item, ...)
-          local s = type(item) == "table" and item.scene
-          if type(s) == "table" and s.papermon then return end
-          if sceneOverlay then return sceneOverlay(item, ...) end
         end
       elseif not okP then
         mod.log:warn("src/scene/papermon.lua: %s", tostring(Pm))

@@ -1,8 +1,8 @@
 -- The bloom over a battle world a mod gave: the brightest parts glowing softly into their
--- surroundings, and a burst of it as the camera lands; and the weather's particles' random numbers.
+-- surroundings; and the weather's particles' random numbers.
 -- Drawn into the world's own canvas after the world, so the battle's Pokemon stay over it.
 --
--- Ported from Emerald 3DS's src/voxel/ctr_voxel.c (MoteRandom, the battle intro's impact) and
+-- Ported from Emerald 3DS's src/voxel/ctr_voxel.c (MoteRandom) and
 -- src/3ds_video.c (VoxelBloomPrepare, VoxelBloomCompose), by Zallax and contributors, CC BY-NC-SA
 -- 4.0, https://github.com/ZallaxDev/emerald-3ds (see LICENSE). Every number is theirs. Changes: in
 -- LOVE; the bloom's quarter-size picture made by halving the canvas until it is near their 400 wide,
@@ -13,17 +13,8 @@ local SunFx = {}
 SunFx.GAME_W, SunFx.GAME_H = 400, 240       -- CTR_GAME_WIDTH x HEIGHT
 
 SunFx.BLOOM_THRESHOLD = 0.85
-SunFx.LANDING_BLOOM = 0.7     -- the landing's burst, at its height
 
 local floor, exp = math.floor, math.exp
-
---- The battle intro's landing (CtrVoxel_BattleIntro's impact) at glide progress u, the share
---- `travel` of it the flight.
-function SunFx.impact(u, travel)
-  local q = (u - travel) / (1 - travel)
-  q = q < 0 and 0 or q > 1 and 1 or q
-  return (q > 0 and q < 1) and exp(-5 * q) * (1 - q) or 0
-end
 
 local MOTE_MOD = 4294967296
 local bit = require("bit")
@@ -121,11 +112,9 @@ function SunFx.bloomCompose(G, target, w, h, small, strength)
   G.setColor(1, 1, 1, 1)
 end
 
---- This frame's bloom: the light's own, and the landing's burst dying away with its flash
---- (`impact`, 0..1).
-function SunFx.bloomStrength(light, impact)
-  local b = (light and light.bloom or 0) + SunFx.LANDING_BLOOM * (impact or 0)
-  return b > 1 and 1 or b
+--- This frame's bloom: the light's own.
+function SunFx.bloomStrength(light)
+  return math.min(1, light and light.bloom or 0)
 end
 
 return SunFx
