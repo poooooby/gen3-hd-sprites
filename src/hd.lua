@@ -1451,6 +1451,46 @@ function HD.new(G, opts)
   end
   self.spreadDx = spreadDx
 
+  --- Where the scene's shadow number `n` of `side` lies (canvas px before the zoom) and its share
+  --- of the scene's own width, or nil past the last: under the Pokemon's feet (its tag's pivot),
+  --- a foe's as far below them as it hovers (hd.prefit's `air`; not known: its spot's own row). A
+  --- double battle's: one under each Pokemon out; none known, the side's one. The last value: the
+  --- column its battler rests on (a double battle's), for its anchor in a turned view.
+  function self.shadowAt(cur, side, n)
+    local sh = self.scene.SHADOW[side]
+    local double = self.fit.double
+    local i = 0
+    for id = double and 0 or -1, double and 3 or -1 do
+      local rec
+      if double then rec = cur.prefit[id] else rec = cur.prefit[side] end
+      local spec = rec and rec.spec
+      if spec and spec.side == side and not spec.trainer and (not double or rec.out ~= false) then
+        i = i + 1
+        if i == n then
+          local X, Y, _, _, k = self.placeOf(rec)
+          local y = sh[2]
+          local spots = double and self.scene.DOUBLE_SPOTS
+          if spots then
+            local bd = math.huge
+            for j = 1, #spots do
+              local p = spots[j]
+              if p.side == side and math.abs(p.foot[1] - X) < bd then y, bd = p.foot[2], math.abs(p.foot[1] - X) end
+            end
+          end
+          if side == "player" then y = math.max(y, Y) elseif rec.air then y = Y + rec.air end
+          if not double then return sh[1], y, self.worldShadow[side] end
+          local b = spec.body
+          local wide = type(b) == "table" and b[1] and b[3] and k
+            and math.max(0.1, (b[3] - b[1]) * k / (2 * sh[3])) or self.worldShadow[side]
+          X = X + spreadDx(X, spec)
+          return X, y, wide, X
+        end
+      end
+    end
+    if i == 0 and n == 1 then return sh[1], sh[2], self.worldShadow[side] end
+    return nil
+  end
+
   --- (the Battle Camera, src/scene/orbit.lua) The anchor a battler of `side` drawn at canvas
   --- column x (its resting one, spread included) stands on while the 3D world's view is turned
   --- (its rest foot u0, v0; where the view puts it, u, v; and its scale r), or nil at rest. A
@@ -2680,7 +2720,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   --- 3D world's single battles frame only the Pokemon out on the field.
   -- (each key's record kept between passes: the pass's fit and composite read it the same frame)
   local prefitKept = {}
-  function self.prefit(side, image, x, y, key, present)
+  --- air: how far the game has a foe hover over its ground, canvas px (nil: not known).
+  function self.prefit(side, image, x, y, key, present, air)
     self.placeMoved()
     local cur = self.cur
     -- (a Pokemon drawn giant for a while, exports.giant: where it rests at that size, its form's
@@ -2710,6 +2751,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     if not r then r = {}; prefitKept[k] = r end
     r.spec, r.image, r.x, r.y, r.r, r.sx, r.sy, r.ox, r.oy = spec, image, x, y, 0, gs, gs, 32, 32
     r.tx, r.ty, r.tsx, r.tsy, r.rest, r.out = 0, 0, 1, 1, true, present ~= false
+    r.air = tonumber(air)
     cur.prefit[k] = r
     if giantLive(g) then g.restRec, g.fixStale = r, true end
     if cur.sides and speciesTag(spec) then cur.sides[spec.side] = spec end
@@ -2927,6 +2969,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     end
     return self.keepPlace(rec, false, X, Y, hpx, hpy, k, tex, quad, cut)
   end
+  self.placeOf = place
 
   -- the top of a tagged draw's art, in pass-canvas pixels (spec.top: its first row of art
   -- in the frame, the highest over its animation; else the frame's top)
@@ -5057,23 +5100,27 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
           -- (in the 3D world: the scene's shadow scaled about its middle to the Pokemon's body;
           -- the Battle Camera's turned view puts it under its side's anchor, flattened or
           -- rounded by the tilt)
-          local look = self.lookFoot(item.side)
-          local k = (tuned() and self.worldShadow[item.side]) or (look and 1)
-          local sh = k and type(self.scene) == "table" and type(self.scene.SHADOW) == "table"
+          local sh = cur.world and type(self.scene) == "table" and type(self.scene.SHADOW) == "table"
             and self.scene.SHADOW[item.side]
-          if sh then
+          for n = 1, sh and 4 or 0 do
+            local shX, shY, k, col = self.shadowAt(cur, item.side, n)
+            if not shX then break end
+            k = tuned() and k or 1
+            local look = self.lookFoot(item.side, col)
             -- (its middle in the pass canvas's pixels, through the draw's own transform)
             local r = item.rec
             local mx = r.tx + (r.x + sh[1] * r.sx) * r.tsx
             local my = r.ty + (r.y + sh[2] * r.sy) * r.tsy
-            local kx, ky, cx, cy = k, k, mx + d, my + dy
+            local kx, ky = k, k
+            local cx = mx + (shX - sh[1]) * r.sx * r.tsx + d
+            local cy = my + (shY - sh[2]) * r.sy * r.tsy + dy
             if look then
               local L = self.worldScene.look
               cx, cy = look.u + (cx - look.u0) * look.r, look.v + (cy - look.v0) * look.r
               kx, ky = k * look.r, k * look.r * (L.flat or 1)
             end
             -- (what of the world stands in front of its side's feet over it)
-            local anchor = self.lookFoot(item.side, nil, true)
+            local anchor = self.lookFoot(item.side, col, true)
             local occ = false
             if anchor and anchor.d then
               local hx = sh[3] * math.abs(r.sx * r.tsx) * kx * 1.6 * ssx
@@ -5083,7 +5130,8 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
             end
             imageDraw(r, sx0 + (cx - mx * kx) * ssx, sy0 + (cy - my * ky) * ssy, ssx * kx, ssy * ky)
             if occ then self.occEnd() end
-          else
+          end
+          if not sh then
             imageDraw(item.rec, sx0 + d * ssx, sy0 + dy * ssy, ssx, ssy)
           end
         elseif inScene then

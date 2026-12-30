@@ -57,7 +57,7 @@ return function(deps)
   Scene.FEET = { enemy = { 176, 70 }, player = { 72, 114 } }
   Scene.SPRITES = { enemy = { 144, 8, 208, 72 }, player = { 40, 48, 104, 112 } }
   Scene.SHADOW = { enemy = { 176, 70, 26, 6 }, player = { 72, 115, 32, 7 } }
-  Scene.SHADOW_ALPHA = 0.42
+  Scene.SHADOW_ALPHA = 0.7
   -- a double battle's four (the game's: the player's pics centred at (32, 80) and (90, 88), the
   -- foes' at (200, 40) and (152, 32)), as the stage search checks them: each its side's feet and
   -- box moved with it. Where they rest (the spread at 1, fit.doublesOwnSize); in singles terms
@@ -809,7 +809,7 @@ return function(deps)
     local _, lx, ly, mapId = env.where(px, py)
     local L = mapId and World.layout(mapId)
     if not (L and L.name and lx) then return nil end
-    local s = Spots.nearest(T, L.name, class, lx, ly, far)
+    local s = Spots.nearest(T, L.name, class, lx, ly, far, not env.indoor)
     if not s then return nil end
     return s, s.x + (px - lx), s.y + (py - ly)
   end

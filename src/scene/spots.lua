@@ -15,6 +15,7 @@
 --   cells: what "nearest" measures) and the window's hash as the search saw it (Spots.hash: a
 --   window any script changed is searched live); then "H" where SuperVoxel69's world hides one of
 --   the Pokemon there (its map has no clear spot): a battle in that world keeps the wallpaper.
+--   Or "P": much worse ground than the map's best (grass, clutter), kept for being near.
 --
 -- deps = { decompress = function(bytes) -> string } (love.data.decompress's zlib; nil: raw).
 
@@ -86,7 +87,7 @@ return function(deps)
           class = f[2], x = tonumber(f[3]), y = tonumber(f[4]), dx = tonumber(f[5]), dz = tonumber(f[6]),
           ty = tonumber(f[7]), tier = tonumber(f[8]), frameH = tonumber(f[9]),
           pfx = tonumber(f[10]), pfz = tonumber(f[11]), hash = f[12],
-          hidden = f[13] == "H" or nil,
+          hidden = f[13] == "H" or nil, poor = f[13] == "P" or nil,
         }
       end
     end
@@ -94,20 +95,24 @@ return function(deps)
   end
 
   --- The spot of `class` in layout `name` nearest layout cell (x, y), within Spots.REACH, or nil.
-  -- (far: however far off it is - a battle in another mod's world, which has no search of its own)
-  function Spots.nearest(t, name, class, x, y, far)
+  -- (far: however far off it is - a battle in another mod's world, which has no search of its own;
+  -- a hidden spot there only where there is no other. open: outdoors - there a poor spot counts as
+  -- Spots.ROAM cells further off, so good ground nearby on the same route goes first; a room's or a
+  -- cave's nearest is its own part's)
+  Spots.ROAM = 30
+  function Spots.nearest(t, name, class, x, y, far, open)
     local L = t and t.layouts[name]
     if not L then return nil end
     local best, bestD
     for _, s in ipairs(L.spots) do
-      -- (a hidden one there only where there is no other)
-      if s.class == class and not (far and s.hidden and best and not best.hidden) then
+      if s.class == class then
         local dx, dy = s.pfx - (x + 0.5), s.pfz - (y + 0.5)
-        local d = dx * dx + dy * dy
-        if not bestD or d < bestD or (far and best.hidden and not s.hidden) then best, bestD = s, d end
+        local d = math.sqrt(dx * dx + dy * dy)
+        if far then d = d + (s.hidden and 1e6 or open and s.poor and Spots.ROAM or 0) end
+        if not bestD or d < bestD then best, bestD = s, d end
       end
     end
-    if not bestD or (not far and bestD > Spots.REACH * Spots.REACH) then return nil end
+    if not bestD or (not far and bestD > Spots.REACH) then return nil end
     return best
   end
 

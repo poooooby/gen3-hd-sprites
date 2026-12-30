@@ -485,6 +485,17 @@ function Gen3.wrapFit(Engine, hd)
         local sp = type(shown) == "table" and not shown.expTransform and not shown.transformed and tonumber(shown.species)
         return sp or Pokemon.speciesOf(mon)
       end
+      -- (how far the game has a foe's species hover, canvas px; nil: a species it has no row for)
+      local okC, PicCoords = pcall(require, "src.core.game3.battle.pic_coords")
+      local function hover(sp)
+        local front, elev = PicCoords.front, PicCoords.elev
+        return type(front) == "table" and front[sp] ~= nil and (type(elev) == "table" and elev[sp] or 0) or nil
+      end
+      local function airOf(sp)
+        local ok, air = false, nil
+        if okC and type(PicCoords) == "table" then ok, air = pcall(hover, sp) end
+        return ok and air or nil
+      end
       Engine.prefit = function()
         local B = BattleMod
         local st = B and B._st
@@ -520,7 +531,7 @@ function Gen3.wrapFit(Engine, hd)
                 if entry and entry.image then
                   spotArg.x, spotArg.y = h.x, h.y
                   local cx, cy = Ui.battlerSpriteCenter(id, sp, spotArg, nil, false)
-                  hd.prefit(id % 2 == 1 and "enemy" or "player", entry.image, cx, cy, id)
+                  hd.prefit(id % 2 == 1 and "enemy" or "player", entry.image, cx, cy, id, nil, airOf(sp))
                 end
               end
             end
@@ -549,7 +560,7 @@ function Gen3.wrapFit(Engine, hd)
             if entry and entry.image then
               spotArg.x, spotArg.y = spot.x, spot.y
               local cx, cy = Ui.battlerSpriteCenter(side, sp, spotArg, nil, false)
-              hd.prefit(side, entry.image, cx, cy, nil, out)
+              hd.prefit(side, entry.image, cx, cy, nil, out, airOf(sp))
             end
           end
         end

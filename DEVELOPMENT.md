@@ -206,8 +206,9 @@ double battle's from class `double` (then `land`), and no `Scene.STAND_IN` (it d
 player is on). `tests/drivers/sv69_cover.lua` measures, off its depth, how much of each Pokemon it
 hides at every candidate; `tools/spots_pick.py --cover` leaves out those over `HIDDEN`, picks
 `double` from where all four stand clear on open ground, and marks `H` a spot over `WORST` where a
-map has no better: the wallpaper there (`Scene.hiddenOut`). Measured for Emerald and Ruby (Sapphire
-uses Ruby's); FireRed's are not yet. Tests: `hd_test` (a stand-in lib: not on,
+map has no better: the wallpaper there (`Scene.hiddenOut`). `P` marks one `POOR` or more under its
+map's best (grass, clutter): outdoors it counts as `Spots.ROAM` (30) cells further off there. Measured for Emerald, Ruby (Sapphire
+uses Ruby's) and FireRed (LeafGreen uses it, as does Papermon's field). Tests: `hd_test` (a stand-in lib: not on,
 OVERWORLD chosen, not ready, a mod's world, the wrap, the camera and its focus, everything put
 back, a failing draw, a missing part, not Gen 3); `sv69.lua` is on `scene_test`'s cache-guard
 FRESH list (it builds nothing). Driver: `tests/drivers/modded_battle.lua` (SuperVoxel69 installed,
@@ -1180,7 +1181,7 @@ their ground (no side shift or drop: those are for the classic platforms):
   allowed pulled the camera back, which allowed a wider spread: an upright screen's doubles
   ended at the furthest zoom); eased `fit.spreadEase` (0.1) of the
   way a frame, so the sizes it allows grow smoothly. Held otherwise: the zoom it allows never
-  feeds back into it. The scene's shadow under each side is not moved (one per side).
+  feeds back into it. Each Pokemon's shadow moves with it.
 - **The foe's HP box over the heads** (`fit.headBox`: Fill Screen, the 3D world; both foes'
   boxes in a double battle, `fit.ui.enemy` being their group): the
   top band (`dyTop`, UI px) moves so the box's bottom (`fit.boxBottom`, UI px) sits
@@ -1218,7 +1219,10 @@ their ground (no side shift or drop: those are for the classic platforms):
   its on-screen test (a back may stand under the HP boxes, as the cart's do), and the zoom also
   fits each side's art between the scene's edges (`across`). Never zoomed in past 1.
 - The scene's shadows (`Scene.SHADOW`, radii) are scaled about their middle to the side's body
-  width at its size (`hd.worldShadow[side]`, the stage item's draw).
+  width at its size (`hd.worldShadow[side]`, the stage item's draw). `hd.shadowAt` puts them: the
+  player's at its feet (its tag's pivot, a whole back's below the cart's cut row), a foe's as far
+  under its feet as the game has its species hover (`hd.prefit`'s `air`), a double battle's one
+  under each Pokemon out.
 - Indoors the void past a room's or a cave's edges (the camera pulled back for a giant) is a
   soft dark gradient in the room's colour, not black: `roomFill` averages the scene's first
   rendered frame (a 32x18 copy, its near-black pixels left out) into `s.fill` (`Scene.FILL`

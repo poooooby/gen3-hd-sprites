@@ -182,8 +182,9 @@ there:
 
 - **The camera stays put.** SuperVoxel69's world is built to be seen from the south, so the
   **Battle Camera** doesn't turn the view.
-- **Spots in plain view.** In Ruby, Sapphire and Emerald the spots are picked so its buildings and
-  walls leave both Pokémon in view, and all four in a double battle wherever a map has the room.
+- **Spots in plain view.** The spots are picked so its buildings and walls leave both Pokémon in
+  view, and all four in a double battle wherever a map has the room. Outdoors a battle goes to
+  open ground a little further along the same route rather than into grass or flowers close by.
   What does stand in front of a Pokémon is drawn in front of it. In the few places where a wall
   would hide one completely, the battle uses the game's own background.
 - **Its own light.** The world keeps SuperVoxel69's look, without WoobleView's time of day,
@@ -204,19 +205,17 @@ away. Turn Papermon's 3D view off, and WoobleView's world builds and asks as usu
 - **Papermon's Battle Scenes:** its add-on sets battles in 3D scenes of its own, with its own HP
   boxes. A battle it takes is all its own, from start to finish: WoobleView steps aside, with no
   3D battle, Fill Screen or Battle Text Box of its own, so the two never draw over each other.
-- **In Papermon's world:** with the add-on's **Battle Scenes** option off, and for the battles it
-  leaves such as double battles and the Safari Zone, **Battle Scene** on **Overworld** or
+- **In Papermon's world:** with the add-on's **Battle Scenes** option off, and for the battles
+  it leaves such as double battles and the Safari Zone, **Battle Scene** on **Overworld** or
   **Modded** sets the battle in Papermon's own 3D world, at the same battle spots, on clear
-  ground off the grass, where its paper world looks its best. In FireRed (and in LeafGreen
-  wherever its maps are the same) the spot is also worked out ahead for every other place a
-  battle can start, story spots like gyms and Silph Co. included, so the battle begins straight
-  away; where the map has changed since (a tree cut down, a door unlocked), the spot is found as
-  the battle starts, which takes a moment. The camera sweeps down from Papermon's overworld view, and from there it works as in WoobleView's
-  world: the Pokémon at their real sizes with a soft shadow under each, WoobleView's HP boxes and
-  text box, and the **Battle Camera**. There it tilts from low over the ground to high above, and
-  turns only a little either way, since Papermon's world is built to be seen from the south.
-  Nothing of its world stands in front of a Pokémon, and a battle's own weather and terrain
-  aren't drawn in it. This needs a Papermon version that shares its world for battles.
+  ground off the grass, where its paper world looks its best. Double battles have spots of their
+  own there, with room for all four. The camera sweeps down from Papermon's overworld view, and
+  from there it works as in WoobleView's world: the Pokémon at their real sizes with a soft
+  shadow under each, WoobleView's HP boxes and text box, and the **Battle Camera**. There it
+  tilts from low over the ground to high above, and turns only a little either way, since
+  Papermon's world is built to be seen from the south. Nothing of its world stands in front of a
+  Pokémon, and a battle's own weather and terrain aren't drawn in it. This needs a Papermon
+  version that shares its world for battles.
 - **Otherwise:** with Papermon's Original or HGSS view, or a Papermon that doesn't share its
   world, battles use the game's own backdrop, with Battle Fit and full-resolution Pokémon as
   usual.

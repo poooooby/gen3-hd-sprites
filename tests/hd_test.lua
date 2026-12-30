@@ -1233,6 +1233,44 @@ do
     "world: ...about its middle, under the foe's feet (" .. tostring(sh and sh.args[1] + 176 * sh.args[4]) .. ", "
     .. tostring(sh and sh.args[2] + 70 * sh.args[5]) .. " vs " .. tostring(feet and feet.args[2]) .. ", "
     .. tostring(feet and feet.args[3]) .. ")")
+  -- where the shadows lie (hd.shadowAt): the player's at its feet when they stand below the scene's
+  -- row; a foe's under its feet by as far as it hovers, its spot's row when that is not known; a
+  -- double battle's one under each Pokemon out, as wide as its own body
+  do
+    local place0, double0, scene0 = hd.placeOf, hd.fit.double, hd.scene
+    hd.placeOf = function(r) return r.X, r.Y, 0, 0, 1 end
+    hd.scene = { SHADOW = scene0.SHADOW, DOUBLE_SPOTS = {
+      { side = "enemy", foot = { 200, 70 } }, { side = "enemy", foot = { 152, 62 } },
+      { side = "player", foot = { 32, 114 } }, { side = "player", foot = { 90, 122 } } } }
+    local function mon(side, X, Y, air, out)
+      return { spec = { side = side, body = { 0, 0, 52, 40 } }, X = X, Y = Y, air = air, out = out }
+    end
+    local function at(prefit, side, n)
+      local x, y, k = hd.shadowAt({ prefit = prefit }, side, n)
+      return x, y, k
+    end
+    local x, y = at({ player = mon("player", 72, 121) }, "player", 1)
+    check(x == 72 and y == 121, "shadow: the player's at its Pokemon's feet")
+    x, y = at({ player = mon("player", 72, 100) }, "player", 1)
+    check(y == 115, "shadow: ...never above the scene's row")
+    x, y = at({ enemy = mon("enemy", 176, 52, 16) }, "enemy", 1)
+    check(y == 68, "shadow: a hovering foe's on the ground under it")
+    x, y = at({ enemy = mon("enemy", 176, 52) }, "enemy", 1)
+    check(y == 70, "shadow: a foe not known to stand or hover: the scene's row")
+    check(at({ enemy = mon("enemy", 176, 52) }, "enemy", 2) == nil, "shadow: one a side in a single battle")
+    hd.fit.double = true
+    local four = { [0] = mon("player", 32, 119), mon("enemy", 200, 68, 0), mon("player", 90, 127), mon("enemy", 152, 52, 0) }
+    local x1, y1, k1 = at(four, "enemy", 1)
+    local x2, y2 = at(four, "enemy", 2)
+    check(x1 == 200 and y1 == 68 and near(k1, 1) and x2 == 152 and y2 == 52, "shadow: a double battle's under each foe's feet")
+    x1, y1 = at(four, "player", 1)
+    x2, y2 = at(four, "player", 2)
+    check(x1 == 32 and y1 == 119 and x2 == 90 and y2 == 127, "shadow: ...and each of the player's")
+    four[3].out = false
+    check(at(four, "enemy", 1) == 200 and at(four, "enemy", 2) == nil, "shadow: ...none under one that is out of it")
+    check(at({}, "enemy", 1) == 176, "shadow: none known: the side's one")
+    hd.placeOf, hd.fit.double, hd.scene = place0, double0, scene0
+  end
   -- a wide foe (3 m, its art 600 frame px across: 306 canvas px about its feet at x 176): the
   -- camera zooms out until its art lies inside the scene's edges (less the margin), not just
   -- under its top

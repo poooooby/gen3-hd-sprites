@@ -30,6 +30,9 @@ COVER = 16.0
 # (fishing and surfing: a spot only where a fair one, or near it, is found - else the live search)
 MIN_TIER_WATER = 2
 VERSION = 1
+# (a spot this much worse than its map's best is marked poor: outdoors a battle in another mod's
+# world goes to a good one however far, src/scene/spots.lua's "P")
+POOR = 10.0
 # (of a Pokemon hidden in SuperVoxel69's world, at most: read_cover)
 HIDDEN = 0.05
 # (a double battle's four: as bad as this much hidden, one on no open ground; and the worst kept,
@@ -150,6 +153,8 @@ def pick(L, cover=None):
             served.add(keyOf(r))
             if all(math.dist(r["pf"], k["pf"]) >= SPACING / 2 for k in kept):
                 kept.append(r)
+        for r in kept:
+            r["poor"] = r["q"] < best - POOR
         out.extend(kept)
     return out
 
@@ -183,7 +188,7 @@ def main(argv):
                 hid = cover.get((L["name"], r["cls"], math.floor(r["pf"][0]), math.floor(r["pf"][1])), 0)
                 packed.append("P %s %d %d %d %d %s %d %s %.9g %.9g %s%s" % (
                     r["cls"], r["x"], r["y"], r["dx"], r["dz"], r["tyText"], r["tier"], r["frameHText"],
-                    r["pf"][0], r["pf"][1], r["hash"], " H" if hid > WORST else ""))
+                    r["pf"][0], r["pf"][1], r["hash"], " H" if hid > WORST else " P" if r["poor"] else ""))
         lines.append("L %s %s %s %d %d" % (L["name"], L["map"], L["fp"], L["w"], L["h"]))
         for r in kept:
             lines.append("P %s %d %d %d %d %.9g %d %.9g %.6g %.9g %.9g %.9g %.9g" % (

@@ -3456,6 +3456,9 @@ do
     "P land 5 5 0 -3 0 3 160 5.5 5.5 7a8b H",
     "P land 30 5 0 -3 0 3 160 30.5 5.5 7a8b",
     "P surf 8 5 0 -3 0 3 160 8.5 5.5 7a8b H",
+    "L LAYOUT_E 40 10",
+    "P land 5 5 0 -3 0 3 160 5.5 5.5 7a8b P",
+    "P land 30 5 0 -3 0 3 160 30.5 5.5 7a8b",
   }, "\n")
   local t = Spots.read(text)
   check(t and t.layouts.LAYOUT_A and #t.layouts.LAYOUT_A.spots == 3 and #t.layouts.LAYOUT_B.spots == 1,
@@ -3481,6 +3484,13 @@ do
     "...one its world hides a Pokemon at: ours as any")
   check(Spots.nearest(t, "LAYOUT_D", "land", 5, 5, true) == D[2], "...there the next clear one")
   check(Spots.nearest(t, "LAYOUT_D", "surf", 8, 5, true) == D[3], "...or it, with no other")
+  local E = t.layouts.LAYOUT_E.spots
+  check(Spots.nearest(t, "LAYOUT_E", "land", 5, 5, true, true) == E[2], "...outdoors good ground further off before poor near")
+  E[2].pfx = 5.5 + Spots.ROAM + 1
+  check(Spots.nearest(t, "LAYOUT_E", "land", 5, 5, true, true) == E[1], "...but not the far end of a long route")
+  E[2].pfx = 30.5
+  check(Spots.nearest(t, "LAYOUT_E", "land", 5, 5, true) == E[1] and Spots.nearest(t, "LAYOUT_E", "land", 5, 5) == E[1],
+    "...a room's nearest, and our own world's, as ever")
   check(Spots.classOf({ player = "grass", enemy = "grass" }) == "land" and Spots.classOf({ enemy = "water" }) == "fish"
     and Spots.classOf({ enemy = "water" }, true) == "surf", "a battle's class from its want")
   local mids = { [0] = { [0] = 1, 2 }, { [0] = 3, 4 } }
