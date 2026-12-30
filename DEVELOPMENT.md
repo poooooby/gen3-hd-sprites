@@ -383,6 +383,9 @@ starts `Gen4.new` in place of everything above when `Engine.generation() == 4`, 
   it lent put back. The near plane is just before the player's Pokemon, so nothing blocks the view.
 - **Spots:** `World.search` scores every tile that can be walked to from the player (round a room
   the void counts as open ground), 1 ms a frame while walking; the nearest of the best 8 is used.
+  `World:ready` finishes it and draws the world once during the swirl into the battle, so the
+  battle's first frame has only the game's own loading. (A driver replaces the game's update: call
+  `core.update` in it, or none of this runs.)
 - **Checks:** `luajit tests/gen4_test.lua`, and in the game `tests/drivers/heartgold_battle.lua`.
 
 ## Battle Fit

@@ -255,6 +255,22 @@ function World:plan(game)
   end
 end
 
+--- A step of what a battle needs, while the swirl into it still covers the screen: the search's rest
+--- in small shares, then the picture once, so its land is loaded. True when all is ready.
+function World:ready(game, battle)
+  local p = game.player
+  if not (p and p.map and game.world and game.scene) or World.dark(game, p.map) then return true end
+  canvases(self, game.modelDpi or 1)
+  local e = entry(self, game, p.map, battle.terrain == 7)
+  if e.co then
+    advance(e, clock() + World.STEP_SEC * 2)
+    return false
+  end
+  local spot = self:spot(game, battle)
+  if spot then self:draw(game, spot) end
+  return true
+end
+
 function World:spot(game, battle)
   local p = game.player
   if not (p and p.map and game.world and game.scene) or World.dark(game, p.map) then return nil end

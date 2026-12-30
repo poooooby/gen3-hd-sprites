@@ -158,13 +158,11 @@ function Gen4.new(deps)
         return function(battle, ...)
           local game = battle.game
           dpiNow[1] = 2 * (game and game.modelDpi or 1)
-          local sheet = backdrop(battle)
           local ui = battle.ui
           local field = ui and ui.field
-          if not (sheet and field) then
-            -- (its field is loaded by its first draw: nothing to lend it to yet)
-            return first(battle, ...)
-          end
+          -- (its field is loaded by its first draw, a black frame: nothing to lend it to before)
+          local sheet = field and backdrop(battle)
+          if not sheet then return first(battle, ...) end
           ui.pictures = ui.pictures or {}
           local pictures = ui.pictures
           local scene, near, far, scenery = field.scene, field.near, field.far, pictures.scenery
@@ -185,9 +183,20 @@ function Gen4.new(deps)
     return true
   end
 
-  --- Each frame: the map's battle spots searched a little, while its field is up.
+  --- Each frame: the map's battle spots searched a little while its field is up, and a battle's
+  --- world made ready during the swirl into it.
+  local made
   function A.step(game)
-    if not (A.active and A.enabled and world and type(game) == "table") or game.battle or game.title then return end
+    if not (A.active and A.enabled and world and type(game) == "table") or game.title then return end
+    local battle = game.battle
+    if battle then
+      if not battle.transition or made == battle then return end
+      local ok, done = pcall(world.ready, world, game, battle)
+      if not ok then fail(done) end
+      if done or not ok then made = battle end
+      return
+    end
+    made = nil
     local ok, err = pcall(world.plan, world, game)
     if not ok then fail(err) end
   end

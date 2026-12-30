@@ -126,6 +126,7 @@ package.loaded["src.core.game4.battle.Widgets"] = { new = function() end }
 local view, frame = View.draw, Draw.frame
 local spot, option = { x = 1, z = 1, score = 1 }, "overworld"
 local fakeWorld = { new = function() return {
+  ready = function() readied = (readied or 0) + 1 return readied == 2 end,
   spot = function() return spot end, draw = function() return "sheet" end, plan = function() end, release = function() end } end }
 local A = Gen4.new({ World = fakeWorld, log = { warn = function() end }, option = function() return option end })
 check(A.install() and A.active, "installed")
@@ -134,7 +135,28 @@ local function battle() local b = { game = game, ui = ui } game.battle = b retur
 View.draw(battle())
 check(seen[1] == "sheet" and seen[2].image == "sheet", "the world is lent as the backdrop")
 check(ui.field.scene == "own" and ui.field.near == "n" and ui.pictures.scenery == "s", "...and taken back")
+ui.field = nil
+local draws = {}
+A.remove()
+View.draw = function(b)
+  draws[#draws + 1] = b.ui.field and b.ui.field.scene or "none"
+  b.ui.field = b.ui.field or { scene = "own" }
+end
+A.install()
+View.draw(battle())
+View.draw(battle())
+check(#draws == 2 and draws[1] == "none" and draws[2] == "sheet", "the world from the frame after its field is loaded")
+A.remove()
+View.draw, ui.field = view, { scene = "own", near = "n", far = "f" }
+A.install()
 local b = battle()
+b.transition = true
+A.step(game)
+A.step(game)
+check(readied == 2, "a battle's world is made ready during the swirl")
+A.step(game)
+check(readied == 2, "...once")
+b = battle()
 b.boom = true
 check(not pcall(View.draw, b) and ui.field.scene == "own", "...after an error too")
 Draw.frame(G)
