@@ -3886,6 +3886,14 @@ do
   Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 360 })
   Pm.render(item, BX, 0, k, k, { 0, 360, 1280, 360 })
   check(#views == 1 and #blits == 4, "... at rest drawn once: each box laid from that picture")
+  -- (the fit easing in: that picture covers it)
+  Pm.render(item, BX, 0, k * 1.1, k * 1.1, { 0, 0, 1280, 720 })
+  check(#views == 1 and Pm.KEEP == 0.8, "... a little closer: the same picture, Papermon not asked again")
+  Pm.render(item, BX, 0, k * 0.5, k * 0.5, { 0, 0, 1280, 720 })
+  check(#views == 2, "... out past what it holds: drawn again")
+  Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
+  check(#views == 3, "... back from far out: drawn again, sharper")
+  views[3], views[2] = nil, nil
   -- the Battle Camera moved: its pose, turned only by views that turn, within its limits
   local L = Pm.look()
   check(L and L.yawMax == 0 and near(L.pitchMin, math.rad(14)) and near(L.pitchMax, math.rad(55)) and L.zoomMax == 1.3,

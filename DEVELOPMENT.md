@@ -224,7 +224,10 @@ picture. No export, another api, or Original / HGSS: nil.
 - **The picture** covers the whole screen in canvas pixels wherever the battle lays the canvas,
   `Pm.SLACK` (8) over: `hc` = the rows from the canvas's centre to the screen's farther edge,
   each way, `wc = hc * aspect`. Copied into our own canvas (its canvas is the field's too) and
-  laid centred on the canvas's centre; drawn again only when the camera moves (at rest, never).
+  laid centred on the canvas's centre; drawn again only when the camera moves (at rest, never). One
+  larger than the screen needs is kept down to `Pm.KEEP` (0.8) of its rows: Battle Fit easing in at
+  the send-out asked for five smaller views, and Papermon builds its scenery again when the size
+  crosses a tile (100 ms, JIT off).
 - **At rest** (`cameraFor`, no Battle Camera): the stage's target (`s.to`), our pitch, our lens over
   `hc`, `tall = hc * dist / F`. The battle opens there, as everywhere (see "The opening").
 - **The Battle Camera** (`L.on`): its pose through our lens; `Pm.look()` hands `Orbit.step` its

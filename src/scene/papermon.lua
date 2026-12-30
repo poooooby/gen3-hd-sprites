@@ -122,8 +122,12 @@ return function(deps)
   end
 
   -- the picture: Papermon's view for scene `s`, copied (its own canvas is the
-  -- field's too), with where it lies on the canvas; drawn again only when the camera moves
+  -- field's too), with where it lies on the canvas; drawn again only when the camera moves.
+  -- One a little larger than the screen needs is kept (KEEP: the least of its rows needed): the fit
+  -- easing in as the Pokemon come out asked for a smaller view each frame, and Papermon builds its
+  -- scenery again for another size (100 ms with the JIT off, just as the menu opened)
   local pic = { canvas = nil }
+  Pm.KEEP = 0.8
 
   -- its ground under the sides' feet onto the sprites', in its last view (the picture `wc` x
   -- `hc`): canvas pixels to move it by, each way no more than the picture reaches past the screen
@@ -180,8 +184,9 @@ return function(deps)
     local wc = hc * aspect
     lens = 2 * atan(max(0, Camera.CY - v0) / Camera.F)
     local v, L = cameraFor(s, hc)
-    if pic.s == s and pic.hc == hc and pic.canvas and pic.tx == v.tx and pic.tz == v.tz
-        and pic.tall == v.tall and pic.pitch == v.pitch and pic.fov == v.fov and pic.yaw == v.yaw then
+    local dist = L and L.pose.dist or s.ours.to.dist
+    if pic.s == s and pic.canvas and hc <= pic.hc and hc >= pic.hc * Pm.KEEP and pic.sw == sw and pic.sh == sh
+        and pic.tx == v.tx and pic.tz == v.tz and pic.dist == dist and pic.pitch == v.pitch and pic.yaw == v.yaw then
       return pic
     end
     local yaw = v.yaw ~= 0 and api.turn == true and v.yaw or nil
@@ -210,7 +215,7 @@ return function(deps)
     G.draw(image)
     G.pop()
     pic.canvas, pic.s, pic.hc, pic.wc, pic.du, pic.dv = c, s, hc, wc, du, dv
-    pic.tx, pic.tz, pic.tall, pic.pitch, pic.fov, pic.yaw = v.tx, v.tz, v.tall, v.pitch, v.fov, v.yaw
+    pic.tx, pic.tz, pic.dist, pic.pitch, pic.yaw, pic.sw, pic.sh = v.tx, v.tz, dist, v.pitch, v.yaw, sw, sh
     hd.stats.papermonDrawn = (hd.stats.papermonDrawn or 0) + 1
     return pic
   end
