@@ -3310,6 +3310,41 @@ do
     if not (near(top, 18 + r) and near(px, 100 + (r % 2))) then okAll = false end
   end
   check(okAll, "each row draws only its own strip of the HD frame, where the row was")
+
+  -- a foe bigger than the pic's box fainting: its top rows drawn, 8 fewer and 8 lower each step
+  -- (the HD frame 200x240 at (0, 0): on the box 32 columns and 56 rows past it at 1:1; its feet,
+  -- row 184 + 56, on the box's row 64)
+  local foe = canvas("foe", 64, 64)
+  hd.tag(foe, { texture = monHD, quad = quad(0, 0, 200, 240), pivot = { 100, 240 }, lowPivot = { 32, 64 },
+    scale = 1, side = "enemy", top = 40 })
+  hd.sinkRows = function(rows) return rows <= 64 and 64 or nil end
+  local function faint(rows)
+    G.setCanvas(base)
+    hd.beginPass("battle", base)
+    G.draw(foe, quad(0, 0, 64, rows), 176, 60 + (64 - rows), 0, 1, 1, 32, 32)
+    hd.endPass()
+    G.log = {}
+    hd.composite(base, function() end, 0, 0, 1, 1)
+    for _, e in ipairs(G.log) do
+      if e.image == monHD then return e.vp, e.args[3] - e.args[8] * e.args[6], e.args[2] - e.args[7] * e.args[5] end
+    end
+  end
+  local vp, top, left = faint(64)
+  check(vp and near(vp[1], 0) and near(vp[3], 200) and near(vp[2], 0) and near(vp[4], 240) and near(left, 76),
+    "a fainting foe keeps the sides and head past its pic's box")
+  local ground = top and top + 240
+  vp, top = faint(32)
+  check(vp and near(vp[3], 200) and near(vp[4], 140) and near(top + vp[4], ground),
+    "... half way, half of its 200 rows are in the ground, cut at the same line")
+  vp = faint(8)
+  check(vp and near(vp[4], 240 - 175), "... the last step shows its last eighth: gone as the faint ends")
+  -- art standing lower than the game's own pic (Emerald's hovering Pidgey: 48 rows of 64)
+  hd.tag(foe, { texture = monHD, quad = quad(0, 0, 200, 240), pivot = { 100, 240 }, lowPivot = { 32, 64 },
+    scale = 1, side = "enemy", top = 200, body = { 80, 200, 120, 240 } })
+  hd.sinkRows = function() return 48 end
+  vp = faint(48)
+  check(vp and near(vp[4], 240), "... one standing lower than its pic keeps its feet as the faint begins")
+  hd.sinkRows = nil
 end
 
 -- OmniUI draws the screen (src/omni.lua): WoobleView steps aside from it, never from the field

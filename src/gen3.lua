@@ -479,6 +479,22 @@ function Gen3.wrapFit(Engine, hd)
         if okC and type(PicCoords) == "table" then ok, air = pcall(hover, sp) end
         return ok and air or nil
       end
+      -- a foe's faint draws the top rows of its pic, fewer each step (Ui.faintRows to 0, 8 px
+      -- each): the pic's rows it began with, for one now showing `rows` of them, or nil
+      hd.sinkRows = function(rows)
+        local all = okAnim and type(Ui.faintRows) == "function" and type(Anim._present) == "table" and Anim._present
+        if not all then return nil end
+        for id = 1, 3, 2 do
+          local p = rawget(all, id)
+          local n = type(p) == "table" and tonumber(p.faintRows)
+          if n and n > 0 and n * 8 == rows then
+            local ok, full = pcall(Ui.faintRows, id)
+            full = ok and tonumber(full)
+            return full and full >= n and full * 8 or nil
+          end
+        end
+        return nil
+      end
       Engine.prefit = function()
         local B = BattleMod
         local st = B and B._st

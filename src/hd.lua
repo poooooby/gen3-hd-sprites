@@ -892,6 +892,9 @@ function HD.new(G, opts)
     col[1], col[2], col[3], col[4] = cr, cg, cb, ca
     bl[1], bl[2] = bm, am
     t.shader, t.uniforms, t.inAnim, t.hires, t.whole = shader, uniforms, nil, nil, nil
+    -- (a foe sinking as it faints: the rows of its pic the faint began with)
+    t.sink = quad and spec.side == "enemy" and not spec.trainer and qx == 0 and qy == 0 and self.sinkRows
+      and self.sinkRows(qh) or nil
     return t
   end
 
@@ -2964,11 +2967,38 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local cut
     if part then
       local fx, fy, fw, fh = (piece and quad or spec.quad):getViewport()
-      -- (a mirrored frame: the part's columns from the other side of the pivot)
       local x0, x1 = (vx - lpx) / k, (vx + vw - lpx) / k
+      local y0, y1 = (vy - lpy) / k, (vy + vh - lpy) / k
+      if not piece then
+        -- the HD frame may reach past the pic's own box: a part at the box's edge goes on to the
+        -- frame's (else a big foe lost its sides and head as it fainted)
+        local iw, ih = rec.qsw, rec.qsh
+        if not iw and rec.image.getWidth then iw, ih = rec.image:getWidth(), rec.image:getHeight() end
+        if iw then
+          if vx <= 0 then x0 = -math.huge end
+          if vy <= 0 then y0 = -math.huge end
+          if vx + vw >= iw then x1 = math.huge end
+          if vy + vh >= ih then y1 = math.huge end
+        end
+        -- a foe's faint: its pic moves down as many rows as are taken off its bottom, so it sinks
+        -- at the ground (its resting feet, where the art stands lower than the pic did). Art taller
+        -- than those rows sinks faster, to be gone as the faint ends
+        local full = rec.sink
+        if full then
+          local moved = math.max(0, full - vh)
+          local ground = (full - lpy) / k
+          local feet = type(spec.body) == "table" and tonumber(spec.body[4])
+          if feet then ground = math.max(ground, feet - hpy) end
+          local tall = (ground + hpy - (tonumber(spec.top) or 0)) * k
+          local gone = math.max(moved, tall * moved / full)
+          y1 = ground - gone / k
+          Y = Y + (gone - moved) * rec.sy * rec.tsy
+        end
+      end
+      -- (a mirrored frame: the part's columns from the other side of the pivot)
       if spec.flip then x0, x1 = -x1, -x0 end
-      cut = { math.max(fx, fx + hpx + x0), math.max(fy, fy + hpy + (vy - lpy) / k),
-              math.min(fx + fw, fx + hpx + x1), math.min(fy + fh, fy + hpy + (vy + vh - lpy) / k) }
+      cut = { math.max(fx, fx + hpx + x0), math.max(fy, fy + hpy + y0),
+              math.min(fx + fw, fx + hpx + x1), math.min(fy + fh, fy + hpy + y1) }
     end
     return self.keepPlace(rec, false, X, Y, hpx, hpy, k, tex, quad, cut)
   end

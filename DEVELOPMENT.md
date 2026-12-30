@@ -45,7 +45,11 @@ the kept numbers, and draws a moved quad through a copy of its viewport (`viewOf
 **Part of a pic.** A tagged pic drawn through a quad of its own (a `texture` + `quad` spec, the
 quad not in `quadPivots`) is part of the pic: the engine draws a pic row by row, each row shifted,
 for Rapid Spin, Spite, Extrasensory, Dig and a ghost wave. Each such draw keeps the whole pic's
-pivot and draws only the matching strip of the HD frame, so the rows rebuild the frame.
+pivot and draws only the matching strip of the HD frame, so the rows rebuild the frame. A part at
+the edge of the pic's own box goes on to the frame's edge, as a big Pokemon's frame reaches past it.
+A foe's faint (engine 0.4.21 on) is such a part: the pic's top rows, 8 fewer and 8 px lower a step.
+`hd.sinkRows` (set by `src/gen3.lua`) gives the rows it began with (`rec.sink`), and `place` sinks
+taller art faster, cut at the same ground line, so it is gone when the faint ends.
 
 **A multiply over the field.** FireRed's and LeafGreen's shade weather (Viridian Forest, Berry
 Forest, the Pokémon Mansion, Navel Rock's summit) is one rectangle drawn over the whole field in
