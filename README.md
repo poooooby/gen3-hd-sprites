@@ -7,8 +7,8 @@
 <table>
 <tr>
 <td width="50%" valign="top" align="center">
-<img src="docs/battle-3d.png" alt="A 3D battle in Littleroot Town: Blaziken faces a wild Treecko, with the battle text box along the bottom"><br>
-<sub>🏞️ A 3D battle in Littleroot Town, Blaziken towering over a wild Treecko</sub>
+<img src="docs/battle-3d.png" alt="A battle in SuperVoxel69's 3D Littleroot Town: Blaziken faces a wild Treecko, with the battle text box along the bottom"><br>
+<sub>🏞️ A battle in SuperVoxel69's 3D Littleroot Town, Blaziken towering over a wild Treecko</sub>
 </td>
 <td width="50%" valign="top" align="center">
 <img src="docs/ws-blur.png" alt="FireRed's title screen on a wide screen, the sides filled with a soft blur"><br>
@@ -22,8 +22,8 @@
 The Pokémon games were drawn for a small, square-ish screen. Played on a phone or a wide monitor
 they come out blocky and boxed in. WoobleView makes them look at home on the screen you're
 playing on. Pokémon are drawn sharp instead of as blown-up pixels, and battles stretch to fill
-your screen without black bars. In the Gen 3 games your battles can even take place right where
-you're standing, in a 3D version of the world around you.
+your screen without black bars. And in the Gen 3 games, with a 3D overworld mod such as
+SuperVoxel69 or Papermon, your battles can take place in that same 3D world.
 
 It's a display mod for [Gen1Recomp](https://github.com/bryanthaboi/gen1recomp), made for FireRed,
 LeafGreen, Ruby, Sapphire and Emerald. Red, Blue, Yellow, Gold, Silver and Crystal get the sharp
@@ -54,29 +54,20 @@ Pokémon evolves and when an egg hatches.
 
 ### 🏞️ Battles in a 3D world
 
-Set **Battle Scene** to **Overworld** and battles leave the flat backdrop behind. The camera
-swoops down from the overworld, and you fight on the most open ground nearby: every place has a
-few battle spots picked ahead, off the tall grass so both Pokémon stand in plain view. The 3D world
-is built ahead while you stand about, or as the screen wipes into the battle, so the fight starts
-without a pause. Around you
-are the towns, gyms, trees and buildings, rebuilt in 3D from the game's own art and lit by the
-time of day and the weather. Hoenn's caves rise and fall in 3D too, with their ledges, bridges and
-loose rocks. A battle's own weather fills the world too, from a Rain Dance to a
-sandstorm, and WoobleDex's terrains glow on the ground under the battlers, ringed in their
-colour, with leaves, sparks, mist or rings rising from them.
+Exploring in 3D with [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69) or
+[Papermon](https://github.com/Nexhas28/papermon)? Set **Battle Scene** to **3D** and battles
+leave the flat backdrop behind. The camera swoops down from the overworld, and you fight in the
+very world you were just walking through. Every place has a few battle spots picked ahead, on its
+most open ground and off the tall grass, so both Pokémon stand in plain view.
 
 Pokémon stand at their real sizes, so a Wailord towers over a Pikachu. **3D Sizing** lets you
 choose how true to life that is. The camera follows the battle, pulling back for giants and
-coming in close for small Pokémon. 🎮 Want a closer look? Your controller's right stick, a
-right-mouse drag or a finger dragged across a touch screen circles the camera around the battle,
-and the left stick, the mouse wheel or a pinch zooms, with both Pokémon standing on the ground
-and always in view, and the trees, signs and buildings in front of them standing in front of
-them.
+coming in close for small Pokémon. 🎮 Want a closer look? In Papermon's world, your controller's
+right stick, a right-mouse drag or a finger dragged across a touch screen moves the camera around
+the battle, and the left stick, the mouse wheel or a pinch zooms.
 
-🧊 Exploring in [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69)'s voxel world? Set
-**Battle Scene** to **Modded** and your battles take place in its world instead, at the same spot
-and with the same sweeping camera, so a battle looks like the overworld you just left, with nothing
-extra to build. Whenever its voxels are off, Modded battles are set in WoobleView's own 3D world.
+Without a 3D overworld mod, battles keep the game's own backgrounds, sharp and fitted to your
+screen as ever.
 
 ➡️ [Everything about 3D battles](docs/battle-scene.md)
 
@@ -91,14 +82,11 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
 | **Battle Fit** | On | Pokémon at your sprite mod's sizes, never cut off. |
 | **Fill Screen** | On | Battles and full screens fill your screen. |
 | **Battle Textbox** | On | The modern battle text box (Gen 3 games). |
-| **Battle Scene** | Classic | Overworld: battles in the 3D world. Modded: in SuperVoxel69's world while it's on. |
+| **Battle Scene** | Classic | 3D: battles in SuperVoxel69's or Papermon's world while one is on. |
 | **3D Sizing** | Medium | How true to life the sizes are in 3D battles. |
 | **Battle Camera** | On | Look around and zoom in 3D battles with a controller, mouse or touch screen. |
 | **Camera Invert** | Off | Swap the camera's left-right, up-down, or both. |
-| **Build / Clear 3D Cache** | – | Build the 3D world now, or delete it. |
-| **Scene Blur** | On | A soft miniature-style blur in 3D battles. |
-| **Time of Day** | On | 3D battles lit by the time of day. |
-| **Scene Cache** | On | Keep built towns and rooms for fast loading. |
+| **Scene Blur** | On | A soft miniature-style blur in Galar Rising's Ultra Space battles. |
 | **Field HD** | On | Sharp Pokémon in the overworld. |
 | **Pokedex & Summary HD** | On | Sharp Pokémon in the Pokédex and summary. |
 
@@ -119,8 +107,8 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
   [Vivid Worlds: OG](https://github.com/poooooby/vivid-worlds-og): overworld Pokémon drawn sharp
   and at their true sizes.
 - [WoobleDex](https://github.com/poooooby/national_dex_gen3): its move animations play in full,
-  filling your whole screen, in 3D battles too. 3D battles also follow its clock and its Day &
-  Night setting, and its stat chips stay on screen beside the HP boxes.
+  filling your whole screen, in 3D battles too, and its stat chips stay on screen beside the HP
+  boxes.
 - [Galar Rising](https://github.com/poooooby/max-raids): a Dynamaxed Pokémon gets the room it
   needs, its feet where they stood, with the opponent's HP box held steady until it shrinks
   back. In 3D battles it grows as tall as the tallest Pokémon.
@@ -135,22 +123,20 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
   its way. Everywhere else, WoobleView works as usual.
 - [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69): while its 3D voxel overworld is
   on, Field HD pauses so the overworld is drawn its way, and comes back when you turn it off.
-  Battles, 3D battles included, and the Pokédex stay sharp. With **Battle Scene** on **Modded**,
+  Battles, 3D battles included, and the Pokédex stay sharp. With **Battle Scene** on **3D**,
   Gen 3 battles take place in its voxel world.
 - [Papermon](https://github.com/Nexhas28/papermon): the same with its 3D overworld in FireRed,
   at any of its views, and in Crystal on the maps it draws in 3D. Its world stays on screen
   through the swirl into a battle. The FireRed and LeafGreen battles its **Battle Scenes** add-on
   sets in scenes of its own are its own: WoobleView steps aside for them. With the add-on off,
   and for the battles it leaves such as double battles, WoobleView's battle takes over, and with
-  **Battle Scene** on it takes place in Papermon's own 3D world (with a Papermon version that
-  shares its world for battles; otherwise on the game's backdrop), never in WoobleView's, so
-  WoobleView builds no 3D world of its own and doesn't ask about one.
+  **Battle Scene** on **3D** it takes place in Papermon's own 3D world (with a Papermon version
+  that shares its world for battles; otherwise on the game's backdrop).
 
 ## 📌 Good to Know
 
-- 👋 The first time you play each Gen 3 game, WoobleView asks whether you'd like 3D battles and
-  whether to build that game's 3D world now or while you play. When an update improves the 3D
-  world, it asks once whether to rebuild it. You can change all of this in the options.
+- 🏞️ 3D battles need SuperVoxel69 or Papermon (FireRed and LeafGreen) with its 3D overworld on.
+  WoobleView brings no 3D world of its own.
 - 🖼️ Sharp, true-to-size Pokémon need a supported sprite mod. With the game's own sprites, Fill
   Screen still fits battles to your screen.
 - 🛟 If something can't be drawn the new way, that moment is drawn the game's usual way and
@@ -159,13 +145,13 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
 
 ## 🪪 Credits
 
-- **Battle Scene** is adapted from the 3D battles of
-  [Emerald 3DS](https://github.com/ZallaxDev/emerald-3ds) by Zallax and contributors: its camera,
-  entrance, battle placement, trees, buildings, rooms, land shapes, lighting, day-night cycle and
-  weather. The battle text box's modern look follows its HD text box.
-- **Kanto's land** in FireRed and LeafGreen comes from
-  [Pokémon FireRed 3DS](https://github.com/NachoGonzalez2001/Pokemon-FireRed-3DS) by
-  NachoGonzalez2001, and a few of WoobleView's Kanto buildings are modelled after its own.
+- **3D battles** build on [Emerald 3DS](https://github.com/ZallaxDev/emerald-3ds) by Zallax and
+  contributors: the camera, its entrance, the way a battle finds its place, and the light and
+  weather in Galar Rising's Ultra Space are adapted from it. The battle text box's modern look
+  follows its HD text box.
+- The 3D worlds themselves are the work of
+  [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69) by bryanthaboi and
+  [Papermon](https://github.com/Nexhas28/papermon) by Nexhas28.
 
 ## 💡 Inspirations
 

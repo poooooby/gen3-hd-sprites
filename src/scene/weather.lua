@@ -1,4 +1,4 @@
--- The weather in the battle scene (Battle Scene: Overworld): the rain's streaks, the sandstorm's
+-- The weather in the battle scene (Battle Scene: 3D): the rain's streaks, the sandstorm's
 -- grains and the volcanic ash's flakes falling through the world at their own depth (a roof hides
 -- the rain behind it, near drops are larger and faster than far ones, the distance haze swallows
 -- the far ones), and the game's fog as two banks of drifting mist lying over the ground, one at
@@ -84,7 +84,7 @@ Weather.KINDS = {
   } },
 }
 
---- MakeFog's coverage, 128 x 128: wisps rather than a wash - four octaves of the dapples' noise
+--- MakeFog's coverage, 128 x 128: wisps rather than a wash - four octaves of the light's noise
 --- (`noise(u, v, period, seed)`, src/scene/light.lua), thresholded so that clear gaps open
 --- between the banks. set(x, y, value 0..255).
 function Weather.makeFog(noise, set)

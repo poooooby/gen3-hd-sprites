@@ -1,6 +1,6 @@
 -- Driver: the Battle Camera (src/scene/orbit.lua) in a Gen 3 game. Boots a new game, stands the
 -- player at CAM_SPOT (MAP:x:y:facing; default Route 101's grass), starts a wild battle with Battle
--- Scene on OVERWORLD (CAM_FOE vs CAM_MON, species constants; default Tropius vs Aggron), lit at
+-- Scene on 3D (CAM_FOE vs CAM_MON, species constants; default Tropius vs Aggron), lit at
 -- noon, and once it settles shoots it with the view turned to each of CAM (yaw:pitch in degrees,
 -- comma separated; default 0:30,-45:30,45:30,0:10,0:75,-30:55), then a held right stick swept to
 -- each side (stick_left, stick_right: how far it went), then a move at CAM_MOVE_YAW (default -30)
@@ -58,7 +58,16 @@ local function body(game, log)
   local Scene = core.scene
   local Orbit = Scene and Scene.Orbit
   if not Orbit then log("FAIL no Battle Camera (src/scene/orbit.lua)"); return end
-  Scene.timeOverride = 720
+  -- (a plain battle world of our own for every terrain, so no 3D overworld mod is needed)
+  do
+    local data = love.image.newImageData(256, 160)
+    data:mapPixel(function(_, y) return 0.45 + y / 500, 0.65 + y / 700, 0.95, 1 end)
+    local okW, why = Scene.setWorld("woobleview_test", { sky = love.graphics.newImage(data),
+      ground = { 0.35, 0.6, 0.35 }, haze = { 0.75, 0.85, 0.95 } })
+    if not okW then log("FAIL setWorld", tostring(why)); return end
+    local plain = Scene.worlds.woobleview_test
+    setmetatable(Scene.worlds, { __index = function() return plain end })
+  end
   local function speciesOf(name)
     local ok, v = pcall(C.require, C, "species", name)
     if ok and v then return v end

@@ -68,37 +68,19 @@ function Gen3.wrapFit(Engine, hd)
     return false
   end
   local function fitting() return hd.fit.enabled and hd.capturing("battle") end
-  -- this battle's 2.5D scene (Battle Scene: Overworld, src/scene/), or nil: the wallpaper
+  -- this battle's 3D scene (Battle Scene, src/scene/), or nil: the wallpaper
   local okBM, BattleMod = pcall(require, "src.core.game3.battle")
   local function sceneFor(key, entry)
     local Scene = Engine.Scene
     if not (Scene and Scene.enabled and okBM and type(BattleMod) == "table") then return nil end
-    -- (Papermon's field on: the battle in its world while its views are lent, src/scene/papermon.lua,
-    -- else on the wallpaper - never in ours. Only the stage is built: Scene.forBattle's stageOnly.
-    -- A mod's battle world, Scene.setWorld, is as the mod gave it)
-    local Pm = Engine.Pm
-    local papermon = Engine.papermonField and Engine.papermonField()
-    if papermon then
-      local world = key ~= nil and type(Scene.worlds) == "table" and Scene.worlds[key] ~= nil
-      if world then return Scene.forBattle(BattleMod._st, key, entry and entry.bgImage) end
-      if not (Pm and Pm.active()) then return nil end
-      local s = Scene.forBattle(BattleMod._st, key, entry and entry.bgImage, true)
-      local okP, pms = pcall(Pm.forBattle, s)
-      return okP and pms or nil
-    end
-    -- (Battle Scene: MODDED, SuperVoxel69's voxels on: the battle in its world, src/scene/sv69.lua,
-    -- only the stage built; on the wallpaper while its world is not ready)
-    local Sv = Engine.Sv
-    if Sv and Sv.on() and not (key ~= nil and type(Scene.worlds) == "table" and Scene.worlds[key] ~= nil) then
-      if not Sv.active() then return nil end
-      local s = Scene.forBattle(BattleMod._st, key, entry and entry.bgImage, true)
-      local okS, svs = pcall(Sv.forBattle, s)
-      return okS and svs or nil
-    end
-    local s = Scene.forBattle(BattleMod._st, key, entry and entry.bgImage)
-    -- (a scene built stage-only, for another mod's world, while its field was on: no world of ours)
-    if s and s.stageOnly then return nil end
-    return s
+    -- (a mod's battle world, Scene.setWorld, is as the mod gave it)
+    if key ~= nil and Scene.worlds[key] ~= nil then return Scene.forBattle(BattleMod._st, key) end
+    -- (else the world of the 3D field that is on, once it is ready: Papermon's, src/scene/papermon.lua,
+    -- or SuperVoxel69's, src/scene/sv69.lua; without one the game's own wallpaper)
+    local world = Engine.papermonField and Engine.papermonField() and Engine.Pm or Engine.Sv
+    if not (world and world.active()) then return nil end
+    local ok, s = pcall(world.forBattle, Scene.forBattle(BattleMod._st, key))
+    return ok and s or nil
   end
 
   local drawTerrain = Chrome.drawTerrain
@@ -319,10 +301,9 @@ function Gen3.wrapFit(Engine, hd)
       if not (s and s.to) then return end
       -- (drawn in SuperVoxel69's world: built to be seen from the south, no turn; in Papermon's,
       -- only when its views tilt, and then within what they can show)
-      if Engine.Sv and Engine.Sv.drawing(s) then return end
       local limits
-      if Engine.Pm and Engine.Pm.drawing(s) then
-        limits = Engine.Pm.look()
+      if not s.world then
+        limits = Engine.Pm and Engine.Pm.drawing(s) and Engine.Pm.look()
         if not limits then return end
       end
       local F = Scene.FEET

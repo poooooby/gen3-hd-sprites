@@ -1,4 +1,4 @@
--- The Battle Camera (Battle Scene: Overworld): the 3D battle's view turned by the player.
+-- The Battle Camera (Battle Scene: 3D): the 3D battle's view turned by the player.
 --
 -- Each battler stands on a fixed point of the world's ground (its anchor): where its feet stand on
 -- the battle canvas at rest (Scene.FEET; a double battle's spots, spread) cast onto the stage's
@@ -72,7 +72,7 @@ Orbit.nearControls = nil
 
 -- set by the scene (src/scene/init.lua): the camera, the stage's ray checks, the canvas's feet
 -- points and sprite boxes
-Orbit.Camera, Orbit.Stage, Orbit.FEET, Orbit.SPRITES = nil, nil, nil, nil
+Orbit.Camera, Orbit.FEET, Orbit.SPRITES = nil, nil, nil
 -- the Battle Camera option (main.lua)
 Orbit.enabled = false
 -- the Camera Invert option (main.lua): the stick's and the drag's turn (X) and tilt (Y) swapped
@@ -295,8 +295,7 @@ function Orbit.dolly(s, yaw, pitch, zoom)
 end
 
 --- How badly the rig at yaw and pitch, zoomed by `zoom`, shows the battlers (0: well): how far a
---- nearer battler of the other side covers more of a farther one's box than OVERLAP, plus one
---- for each battler a tree, a wall or a model hides most of.
+--- nearer battler of the other side covers more of a farther one's box than OVERLAP.
 function Orbit.badness(s, yaw, pitch, zoom)
   local L = Orbit.look(s)
   local m = Orbit.dolly(s, yaw, pitch, zoom)
@@ -313,22 +312,6 @@ function Orbit.badness(s, yaw, pitch, zoom)
           local share = covered(au0, av0, au1, av1, testBox(b))
           if share > Orbit.OVERLAP then bad = bad + (share - Orbit.OVERLAP) end
         end
-      end
-    end
-  end
-  -- (and nothing standing in front of most of one: the stage's own ray checks)
-  local St, grid = Orbit.Stage, s.grid
-  if St and St.hidden and grid then
-    local rect = L.rect
-    if not rect then
-      rect = { 0, 0, 0, 0 }
-      L.rect = rect
-    end
-    for _, f in pairs(L.feet) do
-      if real(L, f) then
-        rect[1], rect[2], rect[3], rect[4] = testBox(f)
-        local ok, hid = pcall(St.hidden, Orbit.Camera, grid, pose, rect, f.x, f.z - ty)
-        if ok and hid then bad = bad + 1 end
       end
     end
   end

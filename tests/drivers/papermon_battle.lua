@@ -2,9 +2,9 @@
 --   off      Papermon's Battle Scenes add-on off: our battle in Papermon's world (sweep, rest,
 --            Battle Camera moves)
 --   on       add-on on (original sprites): Papermon's own battle, WoobleView aside
---   hgss     add-on off, Papermon's HGSS view: the wallpaper, never our world
---   noexport add-on off, Papermon's export hidden: the wallpaper, never our world
---   ours     Papermon off (F7): our own world, for comparison
+--   hgss     add-on off, Papermon's HGSS view: the wallpaper
+--   noexport add-on off, Papermon's export hidden: the wallpaper
+--   none     Papermon off (F7): the wallpaper
 -- PM_MODE (battle_scene, default overworld), PM_MAP/PM_X/PM_Y, PM_FOE, PM_MON; PM_SHORT stops at rest.
 local function env(n) local v = os.getenv(n); if v == "" then return nil end return v end
 
@@ -33,8 +33,7 @@ local function body(game, log)
     table.sort(parts)
     local Sc = core.scene
     local last = Sc and Sc.last
-    log(tag, table.concat(parts, " "), "| last scene:", last and ("stageOnly=%s meshes=%s"):format(tostring(last.stageOnly),
-      tostring(last.meshes ~= nil)) or "none")
+    log(tag, table.concat(parts, " "), "| last scene:", last and "yes" or "none")
   end
   for _ = 1, 900 do if game.phase == "boot" and game.boot then break end U.wait(1) end
   game:_handleBootAction({ action = "new_game", name = "HD", gender = 0 })
@@ -47,7 +46,7 @@ local function body(game, log)
   local okM, errM = pcall(Map.load, nil, game, env("PM_MAP") or "FR_ROUTE_1",
     { x = tonumber(env("PM_X") or "10"), y = tonumber(env("PM_Y") or "20"), facing = "up" })
   log("case", case, "map", tostring(okM), tostring(errM))
-  P.setLevel("papermon:hd", case == "hgss" and 3 or case == "ours" and 0 or 1)
+  P.setLevel("papermon:hd", case == "hgss" and 3 or case == "none" and 0 or 1)
   local s = Runtime.getSession()
   s.party = {}
   Party.giveMon(s, C.species.byName[env("PM_MON") or "SPECIES_CHARMANDER"], 10)

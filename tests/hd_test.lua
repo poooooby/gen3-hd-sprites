@@ -856,7 +856,7 @@ do
     "scissorOver: on a whole DPI, the box out to whole pixels (" .. table.concat(got, ",") .. ")")
 end
 
--- World scale (Battle Scene: Overworld): with the 3D world drawn, each battler stands in it at
+-- World scale (Battle Scene: 3D): with the 3D world drawn, each battler stands in it at
 -- the world's scale: its art's real height (tag `height`, metres) over a tile's metres, times the
 -- canvas px a tile spans where its feet stand (the scene's groundScale), over its art's frame px;
 -- the camera alone makes room (no side shift, drop or raise); a giant held to its room at the
@@ -3666,7 +3666,7 @@ do
   love = love0
 end
 
--- Battle Scene: MODDED (src/scene/sv69.lua): a Gen 3 battle drawn in SuperVoxel69's world while
+-- Battle Scene with SuperVoxel69 (src/scene/sv69.lua): a Gen 3 battle drawn in SuperVoxel69's world while
 -- its voxels are on, against a stand-in of its internals: only while all it needs is there, and
 -- everything of it put back after
 do
@@ -3702,10 +3702,10 @@ do
   end
   local ours = { from = Camera.pose(0, 0, Camera.FIELD_PITCH, Camera.FIELD_DIST),
     to = Camera.pose(1, -1, math.rad(30), 7), progress = 1, frames = 0 }
-  check(Sv.parts() == nil and Sv.forBattle(ours) == nil, "MODDED: SuperVoxel69 not on, our world as usual")
+  check(Sv.parts() == nil and Sv.forBattle(ours) == nil, "SuperVoxel69 not on: none of its world")
   V = fake(3)
   check(Sv.parts() ~= nil and host.stats.sv69Parts == "ok", "... on, with all it needs: its parts")
-  check(Sv.forBattle(ours) == nil and not Sv.on(), "... OVERWORLD chosen (not MODDED): our world")
+  check(Sv.forBattle(ours) == nil and not Sv.on(), "... Battle Scene on CLASSIC: none")
   Sv.enabled = true
   V.full.ready = false
   check(Sv.forBattle(ours) == nil and not Sv.active() and Sv.on(),

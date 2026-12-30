@@ -94,16 +94,6 @@ local function body(game, log)
   local hd = loader and loader.exports and loader.exports["gen3-hd-sprites"]
   if not hd then log("FAIL gen3-hd-sprites exports missing"); return end
   log("hd active:", hd.isActive(), "fit:", hd.fitEnabled(), "fill:", hd.fillEnabled())
-  -- RELIEF_BUILD=1: the relief built (or read from its cache) first, as the frame hook does in play
-  if os.getenv("RELIEF_BUILD") and hd._reliefStep then
-    local st, why
-    for _ = 1, 200000 do
-      st, why = hd._reliefStep()
-      if st ~= "running" and st ~= "idle" then break end
-      U.wait(1)
-    end
-    log("relief:", tostring(st), tostring(why))
-  end
   -- HD_FILLOFF=1: Fill Screen off; HD_HIDEBOTTOM=1: the battle's bottom UI hidden, as Kanto
   -- Gear's GEAR screens hide it (battle.bottom_ui_visible)
   if os.getenv("HD_FILLOFF") == "1" and hd.setFill then hd.setFill(false) end
@@ -211,7 +201,7 @@ local function body(game, log)
   for w, h in (os.getenv("HD_SIZES") or "432x768,540x960,540x1200,1280x720"):gmatch("(%d+)x(%d+)") do
     sizes[#sizes + 1] = { tonumber(w), tonumber(h) }
   end
-  -- HD_SCENES=on,off,...: Battle Scene for each battle in turn (OVERWORLD / CLASSIC)
+  -- HD_SCENES=on,off,...: Battle Scene for each battle in turn (3D / CLASSIC)
   local scenes = {}
   for v in (os.getenv("HD_SCENES") or ""):gmatch("[^,]+") do scenes[#scenes + 1] = v end
   for i, sz in ipairs(sizes) do

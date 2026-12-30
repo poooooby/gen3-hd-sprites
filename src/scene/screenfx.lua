@@ -1,4 +1,4 @@
--- The battle scene as a shot (Battle Scene: Overworld): the diorama's tilt-shift blur, and the
+-- The battle scene as a shot (Battle Scene: 3D): the diorama's tilt-shift blur, and the
 -- entrance's effects while the camera flies in from the field - a zoom blur and speed lines as
 -- fast as it travels, a dark indigo vignette as high as it climbs, a white flash where it lands,
 -- and cinema bars framing it.

@@ -1,36 +1,33 @@
 -- Battle spots worked out ahead: a few per map, the best of its open ground (want "clear": a
--- Pokemon sitting in grass the least of it), one for each class of battle a map has (land,
--- fishing, surfing). A battle stands at the spot of its class nearest the player, its world built
--- round the cell the spot was searched from - the same window, so the same stage, and the same
--- scene for every battle there (built ahead while the player walks: src/scene/init.lua).
--- Made by tests/drivers/stage_table.lua (STAGE_MODE=spots), picked and packed by
--- tools/spots_pick.py; numbers only (no tiles, no pixels).
+-- Pokemon sitting in grass the least of it), for each class of battle a map has (land, fishing,
+-- surfing, double). A battle stands at the spot of its class nearest the player. Measured in
+-- SuperVoxel69's world with the tools of WoobleView 0.22.0-beta.3 (tests/drivers/stage_table.lua,
+-- tests/drivers/sv69_cover.lua, tools/spots_pick.py); numbers only (no tiles, no pixels).
 --
 -- The file (zlib-compressed text, as love.data.compress makes it):
 --   "WVSP <version>"
 --   per layout "L <name> <width> <height>", then its spots, each
 --   "P <class> <x> <y> <dx> <dz> <ty> <tier> <frameH> <pfx> <pfz> <hash>": the cell searched from
 --   (layout cells), the target's whole cells off the one that stands the player's Pokemon there,
---   the target's ground height and tier, the frame's height, the player's Pokemon's feet (layout
---   cells: what "nearest" measures) and the window's hash as the search saw it (Spots.hash: a
---   window any script changed is searched live); then "H" where SuperVoxel69's world hides one of
---   the Pokemon there (its map has no clear spot): a battle in that world keeps the wallpaper.
---   Or "P": much worse ground than the map's best (grass, clutter), kept for being near.
+--   the target's ground height and tier, the frame's height (unused), the player's Pokemon's feet
+--   (layout cells: what "nearest" measures) and the window's hash as the search saw it (Spots.hash);
+--   then "H" where SuperVoxel69's world hides one of the Pokemon there (its map has no clear spot):
+--   a battle in that world keeps the wallpaper. Or "P": much worse ground than the map's best
+--   (grass, clutter), kept for being near.
+--   "A <map> <name>": a map drawn with another map's layout, that layout's name (the "LAYOUT_" left
+--   off the map's).
 --
 -- deps = { decompress = function(bytes) -> string } (love.data.decompress's zlib; nil: raw).
 
 return function(deps)
   deps = deps or {}
   local Spots = { VERSION = 1 }
-  -- (cells: a battle further than this from every spot of its class is searched live - another
-  -- room's spot is no battle's of this one)
-  Spots.REACH = 16
   -- the classes and what each wants of the ground (Stage.search's want)
   Spots.WANT = {
     land = { player = "clear", enemy = "clear" },
     fish = { player = "clear", enemy = "water" },
     surf = { player = "water", enemy = "water" },
-    -- (land where a double battle's four all stand clear in SuperVoxel69's world: only drawn there)
+    -- (land where a double battle's four all stand clear)
     double = { player = "clear", enemy = "clear" },
   }
 
@@ -61,8 +58,8 @@ return function(deps)
     return Spots.hashWith(grid.w, grid.h, function(i, j) return rows[j][i].mid end)
   end
 
-  --- Read a spots file. Returns a table { layouts = { [name] = { w, h, spots = {...} } } }, or nil
-  --- and why.
+  --- Read a spots file. Returns a table { layouts = { [name] = { w, h, spots = {...} } }, alias =
+  --- { [map] = name } }, or nil and why.
   function Spots.read(bytes)
     if type(bytes) ~= "string" then return nil, "no file" end
     local text = bytes
@@ -73,7 +70,7 @@ return function(deps)
     end
     local version = text:match("^WVSP (%d+)")
     if tonumber(version) ~= Spots.VERSION then return nil, "version " .. tostring(version) end
-    local layouts, cur = {}, nil
+    local layouts, alias, cur = {}, {}, nil
     for line in text:gmatch("[^\n]+") do
       local tag = line:sub(1, 1)
       if tag == "L" then
@@ -89,37 +86,44 @@ return function(deps)
           pfx = tonumber(f[10]), pfz = tonumber(f[11]), hash = f[12],
           hidden = f[13] == "H" or nil, poor = f[13] == "P" or nil,
         }
+      elseif tag == "A" then
+        local map, name = line:match("^A (%S+) (%S+)")
+        if map then alias[map] = name end
       end
     end
-    return { layouts = layouts }
+    return { layouts = layouts, alias = alias }
   end
 
-  --- The spot of `class` in layout `name` nearest layout cell (x, y), within Spots.REACH, or nil.
-  -- (far: however far off it is - a battle in another mod's world, which has no search of its own;
-  -- a hidden spot there only where there is no other. open: outdoors - there a poor spot counts as
-  -- Spots.ROAM cells further off, so good ground nearby on the same route goes first; a room's or a
-  -- cave's nearest is its own part's)
+  --- The layout a map is drawn with (its name without the game's prefix: "ROUTE_101"), as `t` names
+  --- it; nil for one with no spots.
+  function Spots.layoutOf(t, map)
+    local name = "LAYOUT_" .. map
+    if t.layouts[name] then return name end
+    return t.alias[map]
+  end
+
+  --- The spot of `class` in layout `name` nearest layout cell (x, y), however far off it is, or nil: a
+  --- hidden one only where there is no other. open: outdoors - there a poor spot counts as
+  --- Spots.ROAM cells further off, so good ground nearby on the same route goes first; a room's or a
+  --- cave's nearest is its own part's.
   Spots.ROAM = 30
-  function Spots.nearest(t, name, class, x, y, far, open)
+  function Spots.nearest(t, name, class, x, y, open)
     local L = t and t.layouts[name]
     if not L then return nil end
     local best, bestD
     for _, s in ipairs(L.spots) do
       if s.class == class then
         local dx, dy = s.pfx - (x + 0.5), s.pfz - (y + 0.5)
-        local d = math.sqrt(dx * dx + dy * dy)
-        if far then d = d + (s.hidden and 1e6 or open and s.poor and Spots.ROAM or 0) end
+        local d = math.sqrt(dx * dx + dy * dy) + (s.hidden and 1e6 or open and s.poor and Spots.ROAM or 0)
         if not bestD or d < bestD then best, bestD = s, d end
       end
     end
-    if not bestD or (not far and bestD > Spots.REACH) then return nil end
     return best
   end
 
-  --- The class of a battle with `want` (Stage.search's, as the live search would ask it).
-  function Spots.classOf(want, surfing)
-    if surfing then return "surf" end
-    if want and want.enemy == "water" and want.player ~= "water" then return "fish" end
+  --- The class of a battle with `want` (Stage.search's).
+  function Spots.classOf(want)
+    if want and want.enemy == "water" then return want.player == "water" and "surf" or "fish" end
     return "land"
   end
 

@@ -1,4 +1,4 @@
--- The battle scene's camera (Battle Scene: Overworld), in the battle canvas's own pixels.
+-- The battle scene's camera (Battle Scene: 3D), in the battle canvas's own pixels.
 --
 -- The world is in tiles: x east, y up, z south; a cell (cx, cy) of the map covers x in
 -- [cx, cx + 1], z in [cy, cy + 1], its ground at y = 0. The camera looks north (yaw 0), pitched
@@ -34,7 +34,7 @@ Camera.FIELD_PITCH = rad(90)
 Camera.FIELD_DIST = 5 / tan(Camera.FOV / 2)
 
 --- A pose: { tx, tz, pitch, dist, ty, yaw } (ty: the target's height, 0 when not given; on lifted
---- ground its tz is as far south again, src/scene/relief.lua; yaw: radians the view turns east of
+--- ground its tz is as far south again; yaw: radians the view turns east of
 --- north, 0 when not given - the battle always looks north; the dev shots turn). out: a kept
 --- table filled instead of a new one.
 function Camera.pose(tx, tz, pitch, dist, ty, yaw, out)

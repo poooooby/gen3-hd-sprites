@@ -59,13 +59,6 @@ local function body(game, log)
   hd.setFit(true)
   hd.setFill(os.getenv("HD_FILL") ~= "off")
   hd.setScene(os.getenv("HD_SCENE") == "on")
-  -- (the 3D world's cache built first: FireRed's world needs it)
-  if os.getenv("HD_SCENE") == "on" and hd._reliefStep then
-    for _ = 1, 200000 do
-      local st = hd._reliefStep()
-      if st == "ready" or st == nil or st == "failed" then log("relief " .. tostring(st)) break end
-    end
-  end
   if hd.setRealSizes then hd.setRealSizes(os.getenv("HD_REALSIZES") ~= "off") end
   local core = hd._core and hd._core()
   if core and os.getenv("HD_SIZEMODE") then core.fit.sizeMode = os.getenv("HD_SIZEMODE") end

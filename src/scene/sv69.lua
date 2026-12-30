@@ -1,18 +1,18 @@
--- Battle Scene: MODDED - a Gen 3 battle in SuperVoxel69's 3D world.
+-- Battle Scene with SuperVoxel69: a Gen 3 battle in SuperVoxel69's 3D world.
 --
--- While SuperVoxel69's voxels are on (src/fieldworlds.lua), a battle takes place in its world
--- instead of ours, so the battle stands in the world the overworld just showed. Only our scene's
--- stage is built (src/scene/init.lua, stage-only, as with Papermon's field): its spot, its camera
--- and entrance, the Pokemon's sizes and shadows are ours; SuperVoxel69's own renderer draws the world behind them, reached through its
+-- While SuperVoxel69's voxels are on (src/fieldworlds.lua), a battle takes place in its world,
+-- the one the overworld just showed. The spot, the camera and its entrance, the Pokemon's sizes
+-- and shadows are ours (src/scene/init.lua's scene); SuperVoxel69's own renderer draws the world
+-- behind them, reached through its
 -- exports (`exports.lib`, its internal modules: it has no public API for this). Its camera is set
 -- to the battle's (Voxel3D.camera), its people are left out (Actors.draw / Actors.blobs swapped
 -- for the call), and the picture goes where the wallpaper would (hd.world, src/hd.lua; main.lua's
 -- hd.sceneRenderer sends a scene marked `sv69` here).
 --
--- Every internal used is checked when first asked; any missing (another version) and the battle
--- is drawn in our own world; its world not ready or failing, on the wallpaper. Its depth is read for what stands in front of a Pokemon (withDepth
--- below; none where the device cannot keep it readable). Its limits: its world is built to be seen from the south (the Battle Camera
--- does not turn here), and the battle's own weather and terrain are not drawn in it.
+-- Every internal used is checked when first asked; any missing (another version), or its
+-- world not ready or failing, and the battle is on the wallpaper. Its depth is read for what stands
+-- in front of a Pokemon (withDepth below; none where the device cannot keep it readable). Its
+-- limits: its world is built to be seen from the south (the Battle Camera does not turn here), and the battle's own weather and terrain are not drawn in it.
 
 local rad, sin, cos, atan = math.rad, math.sin, math.cos, math.atan
 
@@ -68,14 +68,14 @@ return function(deps)
     return P and P.full.ready == true and P or nil
   end
 
-  --- Whether SuperVoxel69's world is the battles' (MODDED chosen, its voxels on, all this needs of
-  --- it there), built already or not: nothing of our own world is readied then.
+  --- Whether SuperVoxel69's world is the battles' (Battle Scene on, its voxels on, all this needs
+  --- of it there), built already or not.
   function Sv.on()
     return Sv.enabled == true and Sv.known() ~= nil
   end
 
-  --- Whether a battle now would be drawn in SuperVoxel69's world (MODDED chosen, its voxels on and
-  --- its world ready).
+  --- Whether a battle now would be drawn in SuperVoxel69's world (Battle Scene on, its voxels on
+  --- and its world ready).
   function Sv.active()
     return Sv.enabled == true and Sv.parts() ~= nil
   end

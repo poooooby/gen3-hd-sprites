@@ -1112,7 +1112,7 @@ function HD.new(G, opts)
     return k
   end
 
-  -- World scale (Battle Scene: Overworld): with the 3D world drawn this pass (self.worldScene,
+  -- World scale (Battle Scene: 3D): with the 3D world drawn this pass (self.worldScene,
   -- the world item's scene), each battler stands in it at the world's own scale in place of the
   -- species sizing above: its tag's `height` (the real height of its art, feet row to the top of
   -- its animation, metres) over the scene's metres per tile, times the canvas pixels a tile
@@ -2581,7 +2581,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     cur.open = nil
   end
 
-  --- The battle scene's world in place of the wallpaper (Battle Scene: Overworld, src/scene/):
+  --- The battle scene's world in place of the wallpaper (Battle Scene: 3D, src/scene/):
   --- recorded with the draw state the wallpaper would have had (a move's dimming, flash or
   --- palette shader, the background's shake as the transform), then drawn by the composite at
   --- window resolution through self.sceneRenderer, with the scene's own mapping. `image` (the

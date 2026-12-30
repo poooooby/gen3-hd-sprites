@@ -1,11 +1,11 @@
--- Driver (Battle Scene: MODDED, src/scene/sv69.lua): a Gen 3 battle in SuperVoxel69's world.
+-- Driver (Battle Scene with SuperVoxel69, src/scene/sv69.lua): a Gen 3 battle in SuperVoxel69's world.
 -- SuperVoxel69 installed with its voxels on. Waits for its world (a driver's frames skip the
--- update hook it builds in: stepped here), sets Battle Scene to MODDED the way the options menu
+-- update hook it builds in: stepped here), sets Battle Scene to 3D the way the options menu
 -- does (this run only: nothing persisted), starts a wild battle (SV_FOE) at SV_MAP:SV_X:SV_Y,
--- shoots the entrance (SV_FRAMES) and the battle at rest in MODDED, OVERWORLD and CLASSIC, then
--- back on the field. SV_SIZE (1280x720), SHOT_DIR. Run from the engine root:
+-- shoots the entrance (SV_FRAMES) and the battle at rest in 3D, on CLASSIC
+-- and with the voxels off (SV_OFF=1), then back on the field. SV_SIZE (1280x720), SHOT_DIR. Run from the engine root:
 --   SHOT_DIR=<dir> POKEPORT_GAME=emerald POKEPORT_VERSION=emerald \
---   POKEPORT_DRIVER=mods/gen3-hd-sprites/tests/drivers/modded_battle.lua love .
+--   POKEPORT_DRIVER=mods/gen3-hd-sprites/tests/drivers/world_battle.lua love .
 
 local function env(n) local v = os.getenv(n); if v == "" then return nil end return v end
 
@@ -79,10 +79,11 @@ local function body(game, log)
   stats("field:")
   U.shot(game, dir .. "/field.png")
 
-  -- the battle, Battle Scene on MODDED
+  -- the battle, Battle Scene on 3D
   if hd.setFit then hd.setFit(true) end
   hd.setFill(true)
-  setOption("battle_scene", "modded")
+  setOption("battle_scene", "overworld")
+  if env("SV_OFF") then require("src.render.Pipelines").setLevel("supervoxel69", 0) end
   U.wait(4)
   local ok, err = BattleBridge.startWild(Runtime._mod, game,
     { species = C:require("species", env("SV_FOE") or "SPECIES_WURMPLE"), level = 3 }, { fade = false })
@@ -104,26 +105,19 @@ local function body(game, log)
   end
   log("menu", tostring(ready))
   U.wait(30)
-  stats("modded:")
-  U.shot(game, dir .. "/battle_modded.png")
+  stats("3d:")
+  U.shot(game, dir .. "/battle_3d.png")
   local t0 = love.timer.getTime()
   U.wait(120)
-  log(("modded: 120 frames in %.0f ms"):format((love.timer.getTime() - t0) * 1000))
-  -- (the same battle in our world, then the classic screen)
-  setOption("battle_scene", "overworld")
-  U.wait(tonumber(env("SV_SETTLE")) or 300)
-  stats("overworld:")
-  U.shot(game, dir .. "/battle_overworld.png")
-  t0 = love.timer.getTime()
-  U.wait(120)
-  log(("overworld: 120 frames in %.0f ms"):format((love.timer.getTime() - t0) * 1000))
+  log(("3d: 120 frames in %.0f ms"):format((love.timer.getTime() - t0) * 1000))
+  -- (the same battle on the classic screen)
   setOption("battle_scene", "classic")
   U.wait(30)
   U.shot(game, dir .. "/battle_classic.png")
-  setOption("battle_scene", "modded")
+  setOption("battle_scene", "overworld")
   U.wait(30)
-  stats("modded again:")
-  U.shot(game, dir .. "/battle_modded2.png")
+  stats("3d again:")
+  U.shot(game, dir .. "/battle_3d_again.png")
   -- back to the overworld (RUN), its own world drawn again
   if atMenu() then
     for _, k in ipairs({ "right", "down", "a" }) do U.tap(game, k); U.wait(6) end

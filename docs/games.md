@@ -10,11 +10,14 @@ WoobleView is made for the Gen 3 games, and brings what it can to the older ones
 | Sharp overworld Pokémon (from supported mods) | ✅ | ✅ | ✅ | ✅ |
 | Fill Screen | ✅ | ✅ | ✅ | – |
 | Modern battle text box | ✅ | ✅ | – | – |
-| 3D battles | ✅ | ✅ | – | – |
+| 3D battles in SuperVoxel69's world | ✅ | ✅ | – | – |
+| 3D battles in Papermon's world | ✅ | – | – | – |
 
 - **Gold, Silver and Crystal** keep the game's own framed battle screen, so their battles look
   the way other mods (such as Facets' battle scenes) draw them.
 - **Red, Blue and Yellow with Facets** keep the game's own battle screen too, so Facets' battle
   scenes, boxes and borders show its way; without Facets their battles fit and fill as usual.
-- **Time of day** in 3D battles follows the game's clock in Ruby, Sapphire and Emerald, and your
-  device's clock in FireRed and LeafGreen, unless WoobleDex's clock is in charge.
+- **3D battles** take place in the 3D world of a 3D overworld mod, so they need
+  [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69) or
+  [Papermon](https://github.com/Nexhas28/papermon) with its 3D view on
+  ([more about 3D battles](battle-scene.md)).

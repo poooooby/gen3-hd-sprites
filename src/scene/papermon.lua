@@ -1,15 +1,14 @@
 -- Battle Scene with Papermon: a FireRed or LeafGreen battle in Papermon's 3D field.
 --
--- While Papermon's field is the one that is on (src/fieldworlds.lua), WoobleView's own world is
--- never drawn for a battle. A battle Papermon's Battle Scenes add-on takes is the add-on's
--- (src/pmbattles.lua). The rest, with Battle Scene on Overworld or Modded, take place in
+-- While Papermon's field is the one that is on (src/fieldworlds.lua), a battle
+-- takes place in it. A battle Papermon's Battle Scenes add-on takes is the add-on's
+-- (src/pmbattles.lua). The rest, with Battle Scene on 3D, take place in
 -- Papermon's world when its 3D view lends battle views (its exports.battle, api 1, with tilt;
 -- Papermon's docs/Battle Views.md), and on the game's wallpaper when it does not (src/gen3.lua's
 -- sceneFor).
 --
--- Our scene is built stage-only (Scene.forBattle's stageOnly): our stage search picks the spot
--- and the pose at rest, so the Pokemon keep the sizes and places they have in ours (3D Sizing
--- reads our camera). Papermon draws its field through our camera: the sweep from its own field
+-- Our scene (src/scene/init.lua) gives the spot and the pose at rest (3D Sizing reads its
+-- camera). Papermon draws its field through our camera: the sweep from its own field
 -- view (FIELD_*: over the player, its pitch and lens) down to the pose at rest, then the Battle
 -- Camera within Pm.look's limits. The last pixels are moved so its ground under each side's feet
 -- meets the sprites' (exports.battle.project): its ground and ours differ a little in height.
@@ -52,7 +51,7 @@ return function(deps)
 
   -- ---------------------------------------------------------------- scenes
 
-  --- Our stage-only scene `ours` drawn in Papermon's world: a scene reading and writing through
+  --- Our scene `ours` drawn in Papermon's world: a scene reading and writing through
   --- to ours, or nil (not active, or a mod's battle world: as that mod gave it).
   local wraps = setmetatable({}, { __mode = "k" })
   function Pm.forBattle(ours)

@@ -1,7 +1,6 @@
--- The battle's own weather and terrain in the battle scene (WoobleView's own, not Emerald 3DS's).
--- A battle's weather can differ from the route's: Rain Dance, Drought, Sunny Day, Sandstorm,
--- Hail, and other mods' moves (Galar Rising's Max Moves). While a battle is up, its weather is
--- shown in the world over the field's: rain and the sandstorm as the field's own (their ids
+-- The battle's own weather and terrain in a battle world a mod gave (WoobleView's own, not Emerald
+-- 3DS's): Rain Dance, Drought, Sunny Day, Sandstorm, Hail, and other mods' moves (Galar Rising's Max
+-- Moves). While a battle is up its weather is shown in the world: rain and the sandstorm (their ids
 -- through src/scene/light.lua and src/scene/weather.lua), the sun as a harsher, warmer light
 -- than the route's (Light.battle) and hail as ice falling heavier and slower than rain
 -- (Weather.KINDS.hail). WoobleDex's terrains (its exports.battle.terrainOf) glow on the ground
@@ -323,31 +322,22 @@ end
 -- (the field weather state the battle's rain or sand is read as: kept, filled each frame)
 local wxState = {}
 
---- The field weather id and state the battle's weather `kind` at `amount` is drawn as, over the
---- field's own (weather, state); Light: src/scene/light.lua. The field's rain or sand of the same
---- kind is kept as it is (a thunderstorm's bolts too), its amount at least the battle's. The sun
---- and hail clear the field's weather: their light is Light.battle's, hail's ice Weather's.
-function BW.fieldFor(kind, amount, weather, state, Light)
+--- The field weather id and state the battle's weather `kind` at `amount` (0..1) is drawn as; Light:
+--- src/scene/light.lua. nil for hail: its light is Light.battle's, its ice src/scene/weather.lua's.
+function BW.fieldFor(kind, amount, Light)
   local W = Light.WEATHER
-  local fieldClass = Light.class(weather)
   local S = wxState
   for k in pairs(S) do S[k] = nil end
   if kind == "rain" then
-    local a = math.max(amount, fieldClass == "rain" and Light.amount(state) or 0)
-    local id = fieldClass == "rain" and weather or W.RAIN
-    S.currWeather, S.curRainSpriteIndex, S.currBlendEVA = id, a * 24, 16
-    S.colorMapIndex = fieldClass == "rain" and state and state.colorMapIndex or nil
-    return id, S
+    S.currWeather, S.curRainSpriteIndex = W.RAIN, amount * 24
   elseif kind == "sand" then
-    local a = math.max(amount, fieldClass == "sand" and Light.amount(state) or 0)
-    S.currWeather, S.sandstormSpritesCreated, S.currBlendEVA = W.SANDSTORM, true, a * 16
-    return W.SANDSTORM, S
+    S.currWeather, S.sandstormSpritesCreated, S.currBlendEVA = W.SANDSTORM, true, amount * 16
   elseif kind == "sun" then
     S.currWeather = W.SUNNY
-    return W.SUNNY, S
+  else
+    return nil, nil
   end
-  -- hail: nothing of the field's
-  return nil, nil
+  return S.currWeather, S
 end
 
 return BW
