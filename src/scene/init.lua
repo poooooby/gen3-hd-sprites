@@ -5063,7 +5063,9 @@ return function(deps)
   -- the battle's ground wrong (a double, say)
   local function build(st, key, wallpaper, stageOnly, early)
     -- (a map battled on another, Scene.STAND_IN: the Abandoned Ship's cabins on its deck)
-    local alt, altX, altY, altFacing = standIn()
+    -- (not in another mod's world: that draws the map the player is on)
+    local alt, altX, altY, altFacing
+    if not stageOnly then alt, altX, altY, altFacing = standIn() end
     local env = engineEnv(alt)
     local Player = req("src.core.game3.player")
     local NativeTileset = req("src.core.game3.tileset_native")
@@ -5152,6 +5154,11 @@ return function(deps)
     hd.stats.sceneSpot = nil
     local s, sx, sy
     if not alt and not Scene.forceWant then s, sx, sy = Scene.spotNow(st, stageOnly) end
+    -- (no clear ground on this map in that world: the wallpaper)
+    if s and s.hidden and stageOnly and Scene.hiddenOut and Scene.hiddenOut() then
+      hd.stats.sceneSpot = "hidden: the wallpaper"
+      return nil, "no clear spot"
+    end
     if s then
       grid = window(sx, sy)
       -- (another mod's world: a tile changed in view is no reason to search, only one under a side's feet)
@@ -6131,7 +6138,8 @@ return function(deps)
     --- it was searched from; nil where none is (no file, none near, a double battle, a map battled
     --- on another, diving, Scene.noSpots).
     function Scene.spotNow(st, far)
-      if Scene.noSpots or (st and st.double == true) or standIn() then return nil end
+      -- (a double battle searches its own four's ground, but in another mod's world: no search there)
+      if Scene.noSpots or (st and st.double == true and not far) or (not far and standIn()) then return nil end
       local Player, Profile = req("src.core.game3.player"), req("src.core.game3.profile")
       -- (diving: the seabed has no spots - its battles search as ever)
       if not (Player and Profile) or Player.underwater then return nil end
@@ -6161,7 +6169,10 @@ return function(deps)
       else
         want.enemy = hereKind
       end
-      local s, sx, sy = SpotK.near(T, env, px, py, SpotK.Spots.classOf(want, Player.surfing), far)
+      local class = SpotK.Spots.classOf(want, Player.surfing)
+      local s, sx, sy
+      if class == "land" and st and st.double == true then s, sx, sy = SpotK.near(T, env, px, py, "double", far) end
+      if not s then s, sx, sy = SpotK.near(T, env, px, py, class, far) end
       if k then spotNowAt, spotNowWas = k, { s, sx, sy } end
       return s, sx, sy
     end

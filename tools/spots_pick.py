@@ -32,6 +32,9 @@ MIN_TIER_WATER = 2
 VERSION = 1
 # (of a Pokemon hidden in SuperVoxel69's world, at most: read_cover)
 HIDDEN = 0.05
+# (a double battle's four: as bad as this much hidden, one on no open ground; and the worst kept,
+# where a map has none all clear)
+OFF, WORST = 0.25, 0.5
 
 
 def seabed(name):
@@ -76,14 +79,23 @@ def read_cover(paths):
                 elif p and p[0] == "V":
                     x, y, dx, dz = (int(v) for v in p[2:6])
                     cover[(name, p[1], x + dx, y + dz)] = max(float(p[6]), float(p[7]))
+                elif p and p[0] == "D" and p[1] == "land":
+                    # (a double battle's four: the likeliest hidden, and OFF more for each on no open ground)
+                    x, y, dx, dz = (int(v) for v in p[2:6])
+                    cover[(name, "double", x + dx, y + dz)] = max(float(v) for v in p[6:10]) + OFF * (4 - int(p[10]))
     return cover
 
 
 def pick(L, cover=None):
     w, h = L["w"], L["h"]
     out = []
-    for cls in ("land", "fish", "surf"):
-        runs = [r for r in L["runs"] if r["cls"] == cls]
+    for cls in ("land", "fish", "surf", "double"):
+        if cls == "double":
+            # (land where a double battle's four all stand clear, as measured, or the nearest to it)
+            runs = [dict(r, cls=cls) for r in L["runs"] if r["cls"] == "land" and (cover or {}).get(
+                (L["name"], cls, math.floor(r["pf"][0]), math.floor(r["pf"][1])), 1) <= WORST]
+        else:
+            runs = [r for r in L["runs"] if r["cls"] == cls]
 
         def inside(pt):
             return 0 <= pt[0] < w and 0 <= pt[1] < h
@@ -96,10 +108,10 @@ def pick(L, cover=None):
             most = max(HIDDEN, min(hid))
             seen = [r for r, c in zip(runs, hid) if c <= most]
             # (a fishing or surfing spot partly hidden before none at all)
-            if cls == "land" or max(r["tier"] for r in seen) >= MIN_TIER_WATER:
+            if cls not in ("fish", "surf") or max(r["tier"] for r in seen) >= MIN_TIER_WATER:
                 runs = seen
         top = max(r["tier"] for r in runs)
-        if cls != "land" and top < MIN_TIER_WATER:
+        if cls in ("fish", "surf") and top < MIN_TIER_WATER:
             continue
         runs = [r for r in runs if r["tier"] == top]
         # one per spot: the player's Pokemon's cell names it; kept with the cell nearest it
@@ -168,9 +180,10 @@ def main(argv):
             for r in kept:
                 if r["hash"] == "-":
                     raise SystemExit("%s: a spot with no window hash" % L["name"])
-                packed.append("P %s %d %d %d %d %s %d %s %.9g %.9g %s" % (
+                hid = cover.get((L["name"], r["cls"], math.floor(r["pf"][0]), math.floor(r["pf"][1])), 0)
+                packed.append("P %s %d %d %d %d %s %d %s %.9g %.9g %s%s" % (
                     r["cls"], r["x"], r["y"], r["dx"], r["dz"], r["tyText"], r["tier"], r["frameHText"],
-                    r["pf"][0], r["pf"][1], r["hash"]))
+                    r["pf"][0], r["pf"][1], r["hash"], " H" if hid > WORST else ""))
         lines.append("L %s %s %s %d %d" % (L["name"], L["map"], L["fp"], L["w"], L["h"]))
         for r in kept:
             lines.append("P %s %d %d %d %d %.9g %d %.9g %.6g %.9g %.9g %.9g %.9g" % (

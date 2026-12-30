@@ -75,8 +75,8 @@ them.
 
 🧊 Exploring in [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69)'s voxel world? Set
 **Battle Scene** to **Modded** and your battles take place in its world instead, at the same spot
-and with the same sweeping camera, so a battle looks like the overworld you just left. Whenever its
-voxels are off, Modded battles are set in WoobleView's own 3D world.
+and with the same sweeping camera, so a battle looks like the overworld you just left, with nothing
+extra to build. Whenever its voxels are off, Modded battles are set in WoobleView's own 3D world.
 
 ➡️ [Everything about 3D battles](docs/battle-scene.md)
 

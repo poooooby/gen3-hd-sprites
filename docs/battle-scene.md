@@ -16,8 +16,9 @@ The first time you play each Gen 3 game, WoobleView asks whether you'd like 3D b
 whether to build that game's 3D world now or a little at a time while you play. Building it all
 at once takes a minute or two. You can also do it later with **Build 3D Cache**, or start over
 with **Clear 3D Cache**. When an update improves the 3D world, WoobleView asks once whether to
-rebuild it now or while you play. While Papermon's 3D overworld is on, it doesn't ask, and
-doesn't build a 3D world of its own (see [With Papermon](#with-papermon-)).
+rebuild it now or while you play. While Papermon's 3D overworld is on, or SuperVoxel69's voxels with
+**Battle Scene** on **Modded**, it doesn't ask, and doesn't build a 3D world of its own (see
+[With Papermon](#with-papermon-) and [In SuperVoxel69's world](#in-supervoxel69s-world-)).
 
 Each battle's surroundings are put together during the screen wipe that opens it, so the battle
 starts without a pause. With **Scene Cache** on, built towns and rooms are kept, so that goes
@@ -174,19 +175,23 @@ however far the camera pulls back.
 
 With **Battle Scene** on **Modded** and SuperVoxel69's voxels on, battles take place in its voxel
 world instead of WoobleView's, so a battle looks like the overworld you just left. Everything else
-works as with **Overworld**: the same spot near where you stand, the camera sweeping down from the
-overworld, the Pokémon at their real sizes with a soft shadow under each, and the same HP boxes
-and text box. A few things differ there:
+works as with **Overworld**: the same battle spots, the camera sweeping down from the overworld,
+the Pokémon at their real sizes with a soft shadow under each, and the same HP boxes and text box.
+WoobleView builds nothing of its own meanwhile, so there's nothing to wait for. A few things differ
+there:
 
 - **The camera stays put.** SuperVoxel69's world is built to be seen from the south, so the
   **Battle Camera** doesn't turn the view.
-- **Nothing stands in front.** The Pokémon are always drawn over its world, so a tree or a sign
-  never hides part of one.
+- **Spots in plain view.** In Ruby, Sapphire and Emerald the spots are picked so its buildings and
+  walls leave both Pokémon in view, and all four in a double battle wherever a map has the room.
+  What does stand in front of a Pokémon is drawn in front of it. In the few places where a wall
+  would hide one completely, the battle uses the game's own background.
 - **Its own light.** The world keeps SuperVoxel69's look, without WoobleView's time of day,
   haze, blur or a battle's own weather and terrain.
 
-Before its world has finished loading, or whenever its voxels are off, **Modded** battles use
-WoobleView's own 3D world.
+Until its world has finished loading, battles use the game's own backgrounds. Whenever its voxels
+are off, **Modded** battles use WoobleView's own 3D world. With **Battle Scene** on **Overworld**,
+they always do.
 
 ## With Papermon 📜
 

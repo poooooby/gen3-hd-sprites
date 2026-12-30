@@ -3452,6 +3452,10 @@ do
     "P fish 12 25 0 -4 0 2 160 12.5 25.5 5e6f",
     "L LAYOUT_B 10 10",
     "P land 5 5 0 -3 0 3 160 5.5 5.5 7a8b",
+    "L LAYOUT_D 40 10",
+    "P land 5 5 0 -3 0 3 160 5.5 5.5 7a8b H",
+    "P land 30 5 0 -3 0 3 160 30.5 5.5 7a8b",
+    "P surf 8 5 0 -3 0 3 160 8.5 5.5 7a8b H",
   }, "\n")
   local t = Spots.read(text)
   check(t and t.layouts.LAYOUT_A and #t.layouts.LAYOUT_A.spots == 3 and #t.layouts.LAYOUT_B.spots == 1,
@@ -3469,6 +3473,14 @@ do
     "...one out of reach is not used")
   check(Spots.nearest(t, "LAYOUT_B", "land", 5 + Spots.REACH + 1, 5) == nil, "...out of every spot's reach: none")
   check(Spots.nearest(t, "LAYOUT_C", "land", 1, 1) == nil, "...a map with no spots: none")
+  -- (another mod's world, `far`: no search of its own there)
+  local D = t.layouts.LAYOUT_D.spots
+  check(Spots.nearest(t, "LAYOUT_B", "land", 5 + Spots.REACH + 1, 5, true) == t.layouts.LAYOUT_B.spots[1],
+    "...another mod's world: however far it is")
+  check(D[1].hidden == true and D[2].hidden == nil and Spots.nearest(t, "LAYOUT_D", "land", 5, 5) == D[1],
+    "...one its world hides a Pokemon at: ours as any")
+  check(Spots.nearest(t, "LAYOUT_D", "land", 5, 5, true) == D[2], "...there the next clear one")
+  check(Spots.nearest(t, "LAYOUT_D", "surf", 8, 5, true) == D[3], "...or it, with no other")
   check(Spots.classOf({ player = "grass", enemy = "grass" }) == "land" and Spots.classOf({ enemy = "water" }) == "fish"
     and Spots.classOf({ enemy = "water" }, true) == "surf", "a battle's class from its want")
   local mids = { [0] = { [0] = 1, 2 }, { [0] = 3, 4 } }

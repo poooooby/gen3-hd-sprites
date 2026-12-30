@@ -352,6 +352,8 @@ return function(mod)
       if okV and type(Sv) == "table" then
         Engine.Sv = Sv
         hd.sv69 = Sv
+        -- (a spot its world hides a Pokemon at is none: src/scene/spots.lua's "H")
+        Engine.Scene.hiddenOut = Sv.on
         local sceneRender, sceneOverlay = hd.sceneRenderer, hd.sceneOverlay
         hd.sceneRenderer = function(item, ...)
           local s = type(item) == "table" and item.scene

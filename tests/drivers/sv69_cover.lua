@@ -3,7 +3,8 @@
 -- CAND: the spots, as tools/spots_pick.py's --out writes them ("L <name> <map> ...", then
 -- "P <class> <x> <y> <dx> <dz> <ty> <tier> <frameH> ..."). SLICE=i/n: every nth layout.
 -- Writes SHOT_DIR/cover.txt: "V <class> <x> <y> <dx> <dz> <player 0..1> <enemy 0..1>", or "N ..."
--- where no battle could be stood. SHOTS=1: each spot's picture too.
+-- where no battle could be stood. Then "D <class> <x> <y> <dx> <dz> <each of a double battle's four 0..1>
+-- <how many of them stand on open ground>". SHOTS=1: each spot's picture too.
 local function env(n) local v = os.getenv(n); if v == "" then return nil end return v end
 local G = love.graphics
 local function body(game, log)
@@ -21,6 +22,8 @@ local function body(game, log)
   local sess = require("src.core.game3.runtime").getSession()
   local full = game.mods.exports["supervoxel69"].lib.full
   local Sv = hd.sv69
+  -- (every spot as if its window were unchanged)
+  Sc._spotK.stands = function() return true end
   local K, W, H = 2, 480, 320
   local mask = G.newCanvas(W, H, { format = "rgba8" })
   local sh = G.newShader([[
@@ -80,6 +83,17 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             return h / t
           end
           local cp, ce = cov(BOX.player, 1), cov(BOX.enemy, 2)
+          local d, open4 = {}, 0
+          local tx, tz = s.stage.tx, s.stage.tz
+          for i, ds in ipairs(Sc.DOUBLE_SPOTS) do
+            local b = BOX[ds.side]
+            d[i] = ("%.2f"):format(cov({ ds.foot[1], ds.foot[2], b[3], b[4] }, ds.side == "player" and 1 or 2))
+            local gx, gz = Sc.Camera.ground(Sc.Camera.pose(0, 0), ds.foot[1], ds.foot[2])
+            local c = gx and s.grid.at(math.floor(tx + gx), math.floor(tz + gz))
+            local kd = c and c.kind
+            if kd == "grass" or kd == "sand" or kd == "floor" or kd == "water" then open4 = open4 + 1 end
+          end
+          out:write(("D %s %d %d %d %d %s %d\n"):format(cls, x, y, spot.dx, spot.dz, table.concat(d, " "), open4))
           img:release()
           out:write(("V %s %d %d %d %d %.3f %.3f\n"):format(cls, x, y, spot.dx, spot.dz, cp, ce))
           n = n + 1; if cp > 0.1 or ce > 0.1 then bad = bad + 1 end

@@ -13,7 +13,8 @@
 --   (layout cells), the target's whole cells off the one that stands the player's Pokemon there,
 --   the target's ground height and tier, the frame's height, the player's Pokemon's feet (layout
 --   cells: what "nearest" measures) and the window's hash as the search saw it (Spots.hash: a
---   window any script changed is searched live).
+--   window any script changed is searched live); then "H" where SuperVoxel69's world hides one of
+--   the Pokemon there (its map has no clear spot): a battle in that world keeps the wallpaper.
 --
 -- deps = { decompress = function(bytes) -> string } (love.data.decompress's zlib; nil: raw).
 
@@ -28,6 +29,8 @@ return function(deps)
     land = { player = "clear", enemy = "clear" },
     fish = { player = "clear", enemy = "water" },
     surf = { player = "water", enemy = "water" },
+    -- (land where a double battle's four all stand clear in SuperVoxel69's world: only drawn there)
+    double = { player = "clear", enemy = "clear" },
   }
 
   --- A window's hash: FNV-1a over its size and every cell's metatile (none: 0, else mid + 1), as
@@ -83,6 +86,7 @@ return function(deps)
           class = f[2], x = tonumber(f[3]), y = tonumber(f[4]), dx = tonumber(f[5]), dz = tonumber(f[6]),
           ty = tonumber(f[7]), tier = tonumber(f[8]), frameH = tonumber(f[9]),
           pfx = tonumber(f[10]), pfz = tonumber(f[11]), hash = f[12],
+          hidden = f[13] == "H" or nil,
         }
       end
     end
@@ -96,10 +100,11 @@ return function(deps)
     if not L then return nil end
     local best, bestD
     for _, s in ipairs(L.spots) do
-      if s.class == class then
+      -- (a hidden one there only where there is no other)
+      if s.class == class and not (far and s.hidden and best and not best.hidden) then
         local dx, dy = s.pfx - (x + 0.5), s.pfz - (y + 0.5)
         local d = dx * dx + dy * dy
-        if not bestD or d < bestD then best, bestD = s, d end
+        if not bestD or d < bestD or (far and best.hidden and not s.hidden) then best, bestD = s, d end
       end
     end
     if not bestD or (not far and bestD > Spots.REACH * Spots.REACH) then return nil end

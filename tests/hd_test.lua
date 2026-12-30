@@ -3637,7 +3637,8 @@ do
   local Camera = dofile("src/scene/camera.lua")
   local host = { stats = {} }
   local V
-  local Sv = dofile("src/scene/sv69.lua")({ Camera = Camera, hd = host, lib = function() return V end })
+  local FEET = { enemy = { 176, 70 }, player = { 72, 114 } }
+  local Sv = dofile("src/scene/sv69.lua")({ Camera = Camera, hd = host, feet = FEET, lib = function() return V end })
   local CANVAS = {}
   local theirCam = { theirs = true }
   local calls = {}
@@ -3686,6 +3687,27 @@ do
   check(c and c.cam.focus[2] == 3 and c.cam.focus[1] == 16 and c.cam.focus[3] == -16 - 2,
     "... the focus on its ground under ours (16 of its pixels a tile, its lean)")
   check(V.mods.Voxel3D.camera == theirCam and V.A.draw() == 5 and V.A.drawGhost() == 7, "... and everything of it put back after")
+  -- (its depth read: a canvas slot of the battle's own, its depth canvas made readable)
+  do
+    local made, slots = {}, {}
+    local DEPTH = { getWidth = function() return 1200 end, getHeight = function() return 800 end, setFilter = nop }
+    local function newCanvas(_, _, o) made[#made + 1] = o; return o and o.format == "depth24" and DEPTH or {} end
+    love.graphics.newCanvas = newCanvas
+    local function begin(w, h, _, _, _, _, _, slot)
+      slots[#slots + 1] = slot
+      love.graphics.newCanvas(w, h, { format = "depth24", readable = false })
+    end
+    V.mods.Voxel3D.beginScene = begin
+    local render = V.source.scene.render
+    V.source.scene.render = function(st, w, h) V.mods.Voxel3D.beginScene(w, h); return render(st, w, h) end
+    Sv.render(item, 0, 0, 5, 5, { 0, 0, 1200, 800 })
+    check(slots[1] == "woobleview_battle" and made[1] and made[1].readable == true and s.depthTex == DEPTH
+      and host.stats.sv69Depth == "read", "... its depth made readable, in a slot of the battle's own")
+    check(s.depthAt[3] == 1200 and s.footDepth.enemy > s.footDepth.player and s.footDepth.player > 0,
+      "... with how deep each side's feet stand")
+    check(V.mods.Voxel3D.beginScene == begin and love.graphics.newCanvas == newCanvas, "... and both put back")
+    V.source.scene.render = render
+  end
   V.source.state = function() error("boom") end
   out = Sv.render(item, 0, 0, 5, 5, { 0, 0, 1200, 800 })
   check(out == nil and V.mods.Voxel3D.camera == theirCam and V.A.draw() == 5 and host.stats.sv69Error ~= nil,

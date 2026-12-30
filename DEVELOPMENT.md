@@ -170,10 +170,13 @@ fake `Pipelines`: off, on at any level, an erroring check, Gen 2 scoped to the d
 `battle_scene` = `modded`: Gen 3 battles in SuperVoxel69's world while its voxels are on
 (`Engine.fieldWorld()`, `FieldWorlds.on`, says `supervoxel69`), our own world otherwise (never
 with Papermon's field on: `src/scene/papermon.lua`, below). `Engine.Scene.enabled` is on for both
-OVERWORLD and MODDED; `Engine.Sv.enabled` for MODDED alone. Our scene is still built (spot,
-camera, entrance, sizes, shadows: `Scene.forBattle`); `sceneFor` in `src/gen3.lua` hands back
+OVERWORLD and MODDED; `Engine.Sv.enabled` for MODDED alone. Our scene is built **stage-only** (spot,
+camera, entrance, sizes, shadows: `Scene.forBattle(..., true)`, as for Papermon); while `Sv.on()` but
+not `Sv.active()` (its world not ready) there is none: the wallpaper. `Engine.worldAside()`
+(Papermon's field, or `Sv.on()`) keeps everything of ours from being warmed, built, cached or asked
+about. `sceneFor` in `src/gen3.lua` hands back
 `Sv.forBattle(s)` instead, a wrap reading and writing through to ours (`__index`/`__newindex`:
-`Scene.step` steps ours) marked `sv69`, `look = false`, `depthTex = false` (no occlusion; no
+`Scene.step` steps ours) marked `sv69`, `look = false` (no
 Battle Camera, `Engine.lookStep` returns on `Sv.drawing(s)`: its world is sheared for a camera
 from the south). A mod's battle world (`s.world`) is never wrapped. main.lua's
 `hd.sceneRenderer` / `hd.sceneOverlay` send a `sv69` scene to `Sv.render` (no overlay), the
@@ -188,9 +191,23 @@ vh)`, `V.require("Voxel3D")` (`.camera` overridden for the call, `.available`),
 lean at our focus: 16 of its pixels a tile) and `V.gen3("Actors")` (`draw` / `blobs` swapped for
 no-ops for the call: its people left out). Everything swapped is put back after, error or not;
 a failing or empty draw returns nil and the composite draws the wallpaper (`stats.sv69Error`,
-`sv69Nil`; `sv69Ms`, `sv69Drawn`). Checked against SuperVoxel69 0.1.7 and its main at 913b1bb
-(2026-12-21). A public hook (`renderAt({eye, focus, fov}, w, h, {actors = false, depth =
-true})`) would make this sturdy and give depth back. Tests: `hd_test` (a stand-in lib: not on,
+`sv69Nil`; `sv69Ms`, `sv69Drawn`). Checked against SuperVoxel69 0.1.16. A public hook
+(`renderAt({eye, focus, fov}, w, h, {actors = false, depth = true})`) would make this sturdy.
+
+**Its depth** is read for the occlusion: for the call `Voxel3D.beginScene` is wrapped to draw in a
+slot of our own (`woobleview_battle`: its field's canvases untouched), `G.newCanvas` swapped inside
+it so the depth canvas is made readable. After a draw the wrap has `depthTex`, `depthAt`, `depthAB`
+(in tiles) and `footDepth[side]` (its view never turns, so hd.lua has no `lookFoot` anchors);
+`stats.sv69Depth` `read` / `none` (a version without slots: drawn over all of it).
+
+**The spots there** (`Scene.spotNow(st, far)`, stage-only builds): the nearest however far, kept
+though a tile in view changed so long as both sides' feet stand on open ground (`SpotK.stands`), a
+double battle's from class `double` (then `land`), and no `Scene.STAND_IN` (it draws the map the
+player is on). `tests/drivers/sv69_cover.lua` measures, off its depth, how much of each Pokemon it
+hides at every candidate; `tools/spots_pick.py --cover` leaves out those over `HIDDEN`, picks
+`double` from where all four stand clear on open ground, and marks `H` a spot over `WORST` where a
+map has no better: the wallpaper there (`Scene.hiddenOut`). Measured for Emerald and Ruby (Sapphire
+uses Ruby's); FireRed's are not yet. Tests: `hd_test` (a stand-in lib: not on,
 OVERWORLD chosen, not ready, a mod's world, the wrap, the camera and its focus, everything put
 back, a failing draw, a missing part, not Gen 3); `sv69.lua` is on `scene_test`'s cache-guard
 FRESH list (it builds nothing). Driver: `tests/drivers/modded_battle.lua` (SuperVoxel69 installed,
