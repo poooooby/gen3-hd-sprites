@@ -364,9 +364,9 @@ and `"gen2_wide"` (the ORIGINAL's scene moved right by 72, the player's HUD by 1
 canvas is wider than 16:9, so on a wide screen Fill Screen uses the stacked arrangement (the
 UI across the width, the enemy's HP box up at the top, the scene growing between).
 
-### HeartGold (`src/gen4.lua`, `src/gen4world.lua`)
+### HeartGold and SoulSilver (`src/gen4.lua`, `src/gen4world.lua`)
 
-HeartGold draws nothing through the Renderer: `Game4` paints its own 512 x 384 canvas. `main.lua`
+They draw nothing through the Renderer: `Game4` paints its own 512 x 384 canvas. `main.lua`
 starts `Gen4.new` in place of everything above when `Engine.generation() == 4`, defines only the
 `battle_scene` option and leaves the exports answering that nothing is drawn sharp. G1R knows the
 `gen4` target from 0.4.22; an older one refuses the manifest, hence `game_version`.
