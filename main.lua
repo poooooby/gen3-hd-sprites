@@ -330,8 +330,8 @@ return function(mod)
     if ok and type(Scene) == "table" then
       Engine.Scene = Scene
       hd.scene = Scene
-      -- (no battle built ahead while Papermon's field is on: its battles are stage-only)
-      Scene.preWanted = function() return not (Engine.papermonField and Engine.papermonField()) end
+      -- (no battle built ahead while another mod's world is the battles': those are stage-only)
+      Scene.preWanted = function() return not (Engine.worldAside and Engine.worldAside()) end
       hd.sceneRenderer = Scene.render
       hd.sceneOverlay = Scene.overlay
     end
@@ -342,7 +342,7 @@ return function(mod)
   do
     local svOf = loadSibling(mod, "src/scene/sv69.lua", true)
     if type(svOf) == "function" and Engine.Scene and sceneDeps.Camera then
-      local okV, Sv = pcall(svOf, { Camera = sceneDeps.Camera, hd = hd, lib = function()
+      local okV, Sv = pcall(svOf, { Camera = sceneDeps.Camera, hd = hd, feet = Engine.Scene.FEET, lib = function()
         local w = Engine.fieldWorld and Engine.fieldWorld()
         if not (w and w.id == "supervoxel69") then return nil end
         local okF, found = pcall(function() return mod:find("supervoxel69") end)
@@ -463,8 +463,8 @@ return function(mod)
         -- (a battle's transition on: its world built ahead instead, Scene.preStep)
         onFrame = function()
           if Engine.Scene.preStep and Engine.Scene.preStep() then return end
-          -- (Papermon's field turned on with models still queued: they wait until it is off)
-          if Engine.papermonField and Engine.papermonField() then return end
+          -- (another mod's world turned on with models still queued: they wait until it is off)
+          if Engine.worldAside and Engine.worldAside() then return end
           Engine.Scene.warmStep()
         end,
         -- (a game key's models folder, and the files an older one can hold: its cache's record, and
@@ -475,8 +475,9 @@ return function(mod)
         end,
         -- (built only while the battle scene is on: a player who keeps Classic never pays for it)
         wanted = function() return Engine.Scene.enabled == true end,
-        -- (Papermon's field on: a relief already kept is read for the stage search, none is built)
-        cacheOnly = function() return Engine.papermonField and Engine.papermonField() == true end,
+        -- (another mod's world the battles': a relief already kept is read for the stage search,
+        -- none is built)
+        cacheOnly = function() return Engine.worldAside and Engine.worldAside() == true end,
       })
       if okR and type(run) == "table" then
         reliefRun = run
@@ -536,6 +537,12 @@ return function(mod)
   function Engine.papermonField()
     local w = Engine.fieldWorld and Engine.fieldWorld()
     return type(w) == "table" and w.id == "papermon:hd"
+  end
+  -- (another mod's world the battles', so nothing of ours is built, warmed or asked about:
+  -- Papermon's field on, or SuperVoxel69's voxels with Battle Scene on MODDED)
+  function Engine.worldAside()
+    if Engine.papermonField() then return true end
+    return Engine.Sv ~= nil and Engine.Sv.on() == true
   end
   -- (the 3D field that is on, its FieldWorlds.LIST entry, or nil: Battle Scene MODDED draws in
   -- SuperVoxel69's)
@@ -619,9 +626,9 @@ return function(mod)
   if Engine.Scene then
     mod.events:on("map.entered", function(ev)
       if not (ev and ev.mapId and Engine.Scene.enabled) then return end
-      -- (Papermon's field on: its world is the battles', never ours - nothing of ours is readied
+      -- (another mod's world the battles', never ours - nothing of ours is readied
       -- or cached; a battle's stage search readies only what it looks at, src/gen3.lua's sceneFor)
-      if Engine.papermonField and Engine.papermonField() then return end
+      if Engine.worldAside and Engine.worldAside() then return end
       if Engine.Scene._tidyHidden then pcall(Engine.Scene._tidyHidden, ev.via) end
       -- (this map's models first; then, Scene Cache on, every town's built and kept that the
       -- cache does not hold yet)
@@ -674,8 +681,8 @@ return function(mod)
   if Engine.Scene then
     local promptOf = loadSibling(mod, "src/prompt.lua")
     local okP, p = pcall(function() return type(promptOf) == "function" and promptOf({ mod = mod, Scene = Engine.Scene,
-      -- (no 3D question or build offer while Papermon's field is on: its world is the battles')
-      aside = function() return Engine.papermonField and Engine.papermonField() == true end }) end)
+      -- (no 3D question or build offer while another mod's world is the battles')
+      aside = function() return Engine.worldAside and Engine.worldAside() == true end }) end)
     if okP and type(p) == "table" then
       Prompt = p
       hd.prompt = p

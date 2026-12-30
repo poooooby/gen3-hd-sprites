@@ -787,15 +787,29 @@ return function(deps)
     return t or nil
   end
   Scene._spotTable = SpotK.table
+  -- whether both sides' feet still stand on open ground at spot `s`, searched from cell (sx, sy)
+  function SpotK.stands(grid, s, sx, sy)
+    local rest = Camera.pose(0, 0)
+    local fx, fz = Camera.ground(rest, Scene.FEET.player[1], Scene.FEET.player[2])
+    local ex, ez = Camera.ground(rest, Scene.FEET.enemy[1], Scene.FEET.enemy[2])
+    if not (fx and ex) then return false end
+    local tx, tz = sx + 0.5 - fx + s.dx, sy + 0.5 - fz + s.dz
+    local function open(x, z)
+      local c = grid.at(math.floor(x), math.floor(z))
+      local k = c and c.kind
+      return k == "grass" or k == "sand" or k == "water" or k == "floor"
+    end
+    return open(tx + fx, tz + fz) and open(tx + ex, tz + ez)
+  end
   Scene.spotsHash = Spots and Spots.hash
   -- the spot of `class` nearest the player at (px, py): the spot and the cell (the battle map's)
   -- it was searched from, or nil
-  function SpotK.near(T, env, px, py, class)
+  function SpotK.near(T, env, px, py, class, far)
     if not (T and World and env.where) then return nil end
     local _, lx, ly, mapId = env.where(px, py)
     local L = mapId and World.layout(mapId)
     if not (L and L.name and lx) then return nil end
-    local s = Spots.nearest(T, L.name, class, lx, ly)
+    local s = Spots.nearest(T, L.name, class, lx, ly, far)
     if not s then return nil end
     return s, s.x + (px - lx), s.y + (py - ly)
   end
@@ -5137,10 +5151,11 @@ return function(deps)
     local spot, grid, want
     hd.stats.sceneSpot = nil
     local s, sx, sy
-    if not alt and not Scene.forceWant then s, sx, sy = Scene.spotNow(st) end
+    if not alt and not Scene.forceWant then s, sx, sy = Scene.spotNow(st, stageOnly) end
     if s then
       grid = window(sx, sy)
-      if Spots.hash(grid) == s.hash then
+      -- (another mod's world: a tile changed in view is no reason to search, only one under a side's feet)
+      if Spots.hash(grid) == s.hash or (stageOnly and Scene._spotK.stands(grid, s, sx, sy)) then
         spot, px, py = s, sx, sy
         local w = Spots.WANT[s.class]
         want = { player = w.player, enemy = w.enemy }
@@ -6115,7 +6130,7 @@ return function(deps)
     --- cell and the one ahead, as the live search would ask it - and the cell of the battle's map
     --- it was searched from; nil where none is (no file, none near, a double battle, a map battled
     --- on another, diving, Scene.noSpots).
-    function Scene.spotNow(st)
+    function Scene.spotNow(st, far)
       if Scene.noSpots or (st and st.double == true) or standIn() then return nil end
       local Player, Profile = req("src.core.game3.player"), req("src.core.game3.profile")
       -- (diving: the seabed has no spots - its battles search as ever)
@@ -6125,7 +6140,7 @@ return function(deps)
       local T = okV and SpotK.table(gameId)
       if not T then return nil end
       local wild = st == nil or (st.trainerId == nil)
-      local k = wild and standKey() or nil
+      local k = wild and not far and standKey() or nil
       if k and k == spotNowAt then return spotNowWas[1], spotNowWas[2], spotNowWas[3] end
       local env = engineEnv(nil)
       if not env then return nil end
@@ -6146,7 +6161,7 @@ return function(deps)
       else
         want.enemy = hereKind
       end
-      local s, sx, sy = SpotK.near(T, env, px, py, SpotK.Spots.classOf(want, Player.surfing))
+      local s, sx, sy = SpotK.near(T, env, px, py, SpotK.Spots.classOf(want, Player.surfing), far)
       if k then spotNowAt, spotNowWas = k, { s, sx, sy } end
       return s, sx, sy
     end

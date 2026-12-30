@@ -14,6 +14,7 @@ Per layout and class of battle (land, fish, surf), of every search's spot:
 Layouts dived into (UNDERWATER) keep none.
 
 Usage: python tools/spots_pick.py spots_1.txt [spots_2.txt ...] [--out picked.txt] [--pack spots_<game>.bin]
+       [--cover cover_1.txt ...repeated] (leave out what SuperVoxel69's world hides a Pokemon at)
 (--pack: the game's file, src/scene/spots.lua's format)
 Writes "L <name> <first map> <fingerprint> <width> <height>" then per spot kept
 "P class x y dx dz ty tier frameH quality pfx pfz efx efz" (x, y the cell searched from).
@@ -29,6 +30,8 @@ COVER = 16.0
 # (fishing and surfing: a spot only where a fair one, or near it, is found - else the live search)
 MIN_TIER_WATER = 2
 VERSION = 1
+# (of a Pokemon hidden in SuperVoxel69's world, at most: read_cover)
+HIDDEN = 0.05
 
 
 def seabed(name):
@@ -60,7 +63,23 @@ def read(paths):
     return layouts
 
 
-def pick(L):
+def read_cover(paths):
+    """How much of the likelier hidden Pokemon SuperVoxel69's world covers at each spot measured:
+    {(layout, class, the player's Pokemon's cell): 0..1} (tests/drivers/sv69_cover.lua)."""
+    cover, name = {}, None
+    for path in paths:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                p = line.split()
+                if p and p[0] == "L":
+                    name = p[1]
+                elif p and p[0] == "V":
+                    x, y, dx, dz = (int(v) for v in p[2:6])
+                    cover[(name, p[1], x + dx, y + dz)] = max(float(p[6]), float(p[7]))
+    return cover
+
+
+def pick(L, cover=None):
     w, h = L["w"], L["h"]
     out = []
     for cls in ("land", "fish", "surf"):
@@ -71,6 +90,14 @@ def pick(L):
         runs = [r for r in runs if inside(r["pf"]) and inside(r["ef"])]
         if not runs:
             continue
+        if cover:
+            # (hidden behind something of SuperVoxel69's: none of those, or where all are the least)
+            hid = [cover.get((L["name"], cls, math.floor(r["pf"][0]), math.floor(r["pf"][1])), 0) for r in runs]
+            most = max(HIDDEN, min(hid))
+            seen = [r for r, c in zip(runs, hid) if c <= most]
+            # (a fishing or surfing spot partly hidden before none at all)
+            if cls == "land" or max(r["tier"] for r in seen) >= MIN_TIER_WATER:
+                runs = seen
         top = max(r["tier"] for r in runs)
         if cls != "land" and top < MIN_TIER_WATER:
             continue
@@ -116,7 +143,7 @@ def pick(L):
 
 
 def main(argv):
-    paths, dest, pack = [], None, None
+    paths, dest, pack, covers = [], None, None, []
     i = 0
     while i < len(argv):
         if argv[i] == "--out":
@@ -125,13 +152,17 @@ def main(argv):
         elif argv[i] == "--pack":
             pack = argv[i + 1]
             i += 2
+        elif argv[i] == "--cover":
+            covers.append(argv[i + 1])
+            i += 2
         else:
             paths.append(argv[i])
             i += 1
     lines, packed = [], ["WVSP %d" % VERSION]
     total = 0
+    cover = read_cover(covers)
     for L in read(paths):
-        kept = [] if seabed(L["name"]) else pick(L)
+        kept = [] if seabed(L["name"]) else pick(L, cover)
         if kept:
             packed.append("L %s %d %d" % (L["name"], L["w"], L["h"]))
             for r in kept:

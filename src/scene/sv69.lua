@@ -1,17 +1,17 @@
 -- Battle Scene: MODDED - a Gen 3 battle in SuperVoxel69's 3D world.
 --
 -- While SuperVoxel69's voxels are on (src/fieldworlds.lua), a battle takes place in its world
--- instead of ours, so the battle stands in the world the overworld just showed. Our scene is
--- still built (src/scene/init.lua): its spot, its camera and entrance, the Pokemon's sizes and
--- shadows are ours; SuperVoxel69's own renderer draws the world behind them, reached through its
+-- instead of ours, so the battle stands in the world the overworld just showed. Only our scene's
+-- stage is built (src/scene/init.lua, stage-only, as with Papermon's field): its spot, its camera
+-- and entrance, the Pokemon's sizes and shadows are ours; SuperVoxel69's own renderer draws the world behind them, reached through its
 -- exports (`exports.lib`, its internal modules: it has no public API for this). Its camera is set
 -- to the battle's (Voxel3D.camera), its people are left out (Actors.draw / Actors.blobs swapped
 -- for the call), and the picture goes where the wallpaper would (hd.world, src/hd.lua; main.lua's
 -- hd.sceneRenderer sends a scene marked `sv69` here).
 --
--- Every internal used is checked when first asked; any missing (another version) or failing and
--- the battle is drawn in our own world. Its limits: no depth comes back (nothing of its world
--- stands in front of a Pokemon), its world is built to be seen from the south (the Battle Camera
+-- Every internal used is checked when first asked; any missing (another version) and the battle
+-- is drawn in our own world; its world not ready or failing, on the wallpaper. Its depth is read for what stands in front of a Pokemon (withDepth
+-- below; none where the device cannot keep it readable). Its limits: its world is built to be seen from the south (the Battle Camera
 -- does not turn here), and the battle's own weather and terrain are not drawn in it.
 
 local rad, sin, cos, atan = math.rad, math.sin, math.cos, math.atan
@@ -25,13 +25,14 @@ return function(deps)
   local Sv = { enabled = false }
   Sv.K = 16                          -- SuperVoxel69's world pixels to a walking cell (a tile)
   Sv.FAR = 400                       -- its far plane, in tiles
+  Sv.FEET = deps.feet                -- the battlers' feet on the canvas at rest (Scene.FEET)
 
   -- ---------------------------------------------------------------- SuperVoxel69's internals
 
   local libKept, parts = nil, nil
-  --- SuperVoxel69's parts this needs, or nil (not on, its world not built yet, not Gen 3, another
-  --- version without them).
-  function Sv.parts()
+  --- SuperVoxel69's parts this needs, its world built or not, or nil (not on, not Gen 3, another
+  --- version without them, a device it cannot draw on).
+  function Sv.known()
     local V = findLib and findLib()
     if type(V) ~= "table" then return nil end
     if V ~= libKept then
@@ -56,10 +57,21 @@ return function(deps)
       hd.stats.sv69Parts = ok and (p and "ok" or "missing") or ("error: " .. tostring(p))
     end
     if not parts then return nil end
-    if parts.full.ready ~= true then return nil end
     local okA, avail = pcall(parts.Voxel3D.available)
     if not (okA and avail) then return nil end
     return parts
+  end
+
+  --- Its parts once its world is built, or nil.
+  function Sv.parts()
+    local P = Sv.known()
+    return P and P.full.ready == true and P or nil
+  end
+
+  --- Whether SuperVoxel69's world is the battles' (MODDED chosen, its voxels on, all this needs of
+  --- it there), built already or not: nothing of our own world is readied then.
+  function Sv.on()
+    return Sv.enabled == true and Sv.known() ~= nil
   end
 
   --- Whether a battle now would be drawn in SuperVoxel69's world (MODDED chosen, its voxels on and
@@ -144,6 +156,48 @@ return function(deps)
   local function noActors() return 0 end
   local function noBlobs() return nil end
 
+  -- its scene drawn into a canvas of the battle's own (a `slot` of Voxel3D.beginScene: its field's
+  -- stays as it was), that one's depth made readable: it asks its canvases unreadable, so
+  -- newCanvas is swapped while beginScene makes them. depthTex: the depth made last, or nil
+  -- (another version without slots, or a device without: the battlers drawn over all of it)
+  local SLOT = "woobleview_battle"
+  local depthTex
+  local function withDepth(P)
+    local begin = P.Voxel3D.beginScene
+    if type(begin) ~= "function" then return end
+    keep.begin = begin
+    P.Voxel3D.beginScene = function(w, h, cx, cy, vw, vh, sky, slot)
+      local new = G.newCanvas
+      G.newCanvas = function(cw, ch, settings, ...)
+        local format = type(settings) == "table" and settings.format
+        if slot == nil and type(format) == "string" and format:find("^depth") then
+          local s = {}
+          for k, v in pairs(settings) do s[k] = v end
+          s.readable = true
+          local okD, d = pcall(new, cw, ch, s)
+          if okD and d then
+            if d.setFilter then pcall(d.setFilter, d, "nearest", "nearest") end
+            depthTex = d
+            return d
+          end
+          depthTex = nil
+        end
+        return new(cw, ch, settings, ...)
+      end
+      local ok, began = pcall(begin, w, h, cx, cy, vw, vh, sky, slot or SLOT)
+      G.newCanvas = new
+      if not ok then error(began, 0) end
+      return began
+    end
+  end
+  -- (its depth still there: it frees its canvases when its world is dropped)
+  local function depthKept(w, h)
+    if not depthTex then return false end
+    local ok, dw, dh = pcall(function() return depthTex:getWidth(), depthTex:getHeight() end)
+    if ok and dw == w and dh == h then return depthTex end
+    return false
+  end
+
   -- (in a pcall: its people swapped out, its camera set, its world drawn)
   local function drawWorld(P, w, h, vw, vh)
     local fo = camKept.focus
@@ -151,9 +205,12 @@ return function(deps)
     ctx.vw, ctx.vh, ctx.width, ctx.height = vw, vh, w, h
     local state = P.source.state(ctx)
     if not state then error("no SuperVoxel69 state", 0) end
-    keep.draw, keep.blobs = P.Actors.draw, P.Actors.blobs
+    keep.draw, keep.blobs, keep.ghost = P.Actors.draw, P.Actors.blobs, P.Actors.drawGhost
     P.Actors.draw, P.Actors.blobs = noActors, noBlobs
+    -- (the outline of a player behind something: a version without it has none to leave out)
+    if keep.ghost ~= nil then P.Actors.drawGhost = noActors end
     P.Voxel3D.camera = camKept
+    withDepth(P)
     local t0 = love.timer.getTime()
     local out = P.source.scene.render(state, w, h, vw, vh)
     hd.stats.sv69Ms = math.floor((love.timer.getTime() - t0) * 10000 + 0.5) / 10
@@ -184,12 +241,13 @@ return function(deps)
     camKept = Sv.camera(P, pose, gy, dz, u0, v0, bsx, bsy, w, h, camKept)
     local vw, vh = w / camKept.cell, h / camKept.cell
     G.push("all")
-    keep.cam, keep.draw, keep.blobs = P.Voxel3D.camera, nil, nil
+    keep.cam, keep.draw, keep.blobs, keep.ghost = P.Voxel3D.camera, nil, nil, nil
     local ok, out = pcall(drawWorld, P, w, h, vw, vh)
     -- (everything of SuperVoxel69's put back as it was)
     P.Voxel3D.camera = keep.cam
-    if keep.draw then P.Actors.draw, P.Actors.blobs = keep.draw, keep.blobs end
-    keep.cam, keep.draw, keep.blobs = nil, nil, nil
+    if keep.draw then P.Actors.draw, P.Actors.blobs, P.Actors.drawGhost = keep.draw, keep.blobs, keep.ghost end
+    if keep.begin then P.Voxel3D.beginScene = keep.begin end
+    keep.cam, keep.draw, keep.blobs, keep.ghost, keep.begin = nil, nil, nil, nil, nil
     G.pop()
     if not ok then
       hd.stats.sv69Error = tostring(out)
@@ -200,6 +258,21 @@ return function(deps)
       return nil
     end
     hd.stats.sv69Drawn = (hd.stats.sv69Drawn or 0) + 1
+    -- (what stands in front of a battler over it, src/hd.lua's occBegin: the depth's terms in
+    -- tiles, and how deep each side's feet stand on the flat ground of the pose)
+    local tex = depthKept(w, h)
+    rawset(s, "depthTex", tex)
+    hd.stats.sv69Depth = tex and "read" or "none"
+    if tex then
+      local at, ab, fd = rawget(s, "depthAt") or {}, rawget(s, "depthAB") or {}, rawget(s, "footDepth") or {}
+      at[1], at[2], at[3], at[4] = x, y, w, h
+      ab[1], ab[2] = -camKept.proj[11], camKept.proj[12] / Sv.K
+      for side, foot in pairs(Sv.FEET or {}) do
+        local gx, gz = Camera.ground(pose, foot[1], foot[2])
+        fd[side] = gx and select(3, Camera.view(pose, gx, 0, gz)) or nil
+      end
+      rawset(s, "depthAt", at); rawset(s, "depthAB", ab); rawset(s, "footDepth", fd)
+    end
     return out, x, y
   end
 

@@ -5118,14 +5118,19 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
           end
           -- (what of the world stands in front of its feet over it: drawn through the occlusion
           -- layer, within its body's box and as much again round it)
+          -- (a world whose view never turns has no anchors: how deep its side's feet stand,
+          -- src/scene/sv69.lua's footDepth)
           local occ = false
-          if anchor and anchor.d then
+          local fd = not anchor and b0 and side and not item.rec.inAnim and not spec.pinBottom
+            and type(self.worldScene) == "table" and self.worldScene.footDepth
+          local footD = anchor and anchor.d or fd and fd[side] or nil
+          if footD then
             local x0, x1 = bx + b0 * bsx, bx + b2 * bsx
             local y0, y1 = by + b1 * bsy, by + b3 * bsy
             if x1 < x0 then x0, x1 = x1, x0 end
             if y1 < y0 then y0, y1 = y1, y0 end
             local ew, eh = x1 - x0, y1 - y0
-            occ = self.occBegin(anchor.d, x0 - ew, y0 - eh, x1 + ew, y1 + eh)
+            occ = self.occBegin(footD, x0 - ew, y0 - eh, x1 + ew, y1 + eh)
           end
           tagDraw(item.rec, cur, blit, bx, by, bsx, bsy, sceneBox, pin)
           if occ then self.occEnd() end

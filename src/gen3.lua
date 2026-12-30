@@ -86,15 +86,17 @@ function Gen3.wrapFit(Engine, hd)
       local okP, pms = pcall(Pm.forBattle, s)
       return okP and pms or nil
     end
-    local s = Scene.forBattle(BattleMod._st, key, entry and entry.bgImage)
-    -- (Battle Scene: MODDED, SuperVoxel69's voxels on: the same scene drawn in its world,
-    -- src/scene/sv69.lua; nil and ours as usual)
+    -- (Battle Scene: MODDED, SuperVoxel69's voxels on: the battle in its world, src/scene/sv69.lua,
+    -- only the stage built; on the wallpaper while its world is not ready)
     local Sv = Engine.Sv
-    if s and Sv and Sv.enabled then
+    if Sv and Sv.on() and not (key ~= nil and type(Scene.worlds) == "table" and Scene.worlds[key] ~= nil) then
+      if not Sv.active() then return nil end
+      local s = Scene.forBattle(BattleMod._st, key, entry and entry.bgImage, true)
       local okS, svs = pcall(Sv.forBattle, s)
-      if okS and svs then return svs end
+      return okS and svs or nil
     end
-    -- (a scene built stage-only, for Papermon's world, while its field was on: no world of ours)
+    local s = Scene.forBattle(BattleMod._st, key, entry and entry.bgImage)
+    -- (a scene built stage-only, for another mod's world, while its field was on: no world of ours)
     if s and s.stageOnly then return nil end
     return s
   end

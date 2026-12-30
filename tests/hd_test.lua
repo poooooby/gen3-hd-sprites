@@ -3631,13 +3631,13 @@ do
       Voxel3D = { available = function() return true end, camera = theirCam },
       Mat4 = { lookAtInPlace = function(out) return out end },
     }
-    local A = { draw = function() return 5 end, blobs = function() end }
+    local A = { draw = function() return 5 end, blobs = function() end, drawGhost = function() return 7 end }
     local Sc = { placeAt = function() return 3, -2 end, lastNil = "none" }
     local me
     me = { generation = gen, full = { ready = true }, mods = mods, A = A,
       source = { state = function() return { camera = "theirs" } end,
         scene = { render = function(_, w, h)
-          calls[#calls + 1] = { cam = mods.Voxel3D.camera, actors = A.draw(), w = w, h = h }
+          calls[#calls + 1] = { cam = mods.Voxel3D.camera, actors = A.draw() + A.drawGhost(), w = w, h = h }
           return CANVAS
         end } },
       require = function(name) return mods[name] end,
@@ -3649,10 +3649,11 @@ do
   check(Sv.parts() == nil and Sv.forBattle(ours) == nil, "MODDED: SuperVoxel69 not on, our world as usual")
   V = fake(3)
   check(Sv.parts() ~= nil and host.stats.sv69Parts == "ok", "... on, with all it needs: its parts")
-  check(Sv.forBattle(ours) == nil, "... OVERWORLD chosen (not MODDED): our world")
+  check(Sv.forBattle(ours) == nil and not Sv.on(), "... OVERWORLD chosen (not MODDED): our world")
   Sv.enabled = true
   V.full.ready = false
-  check(Sv.forBattle(ours) == nil, "... its world not built yet: ours")
+  check(Sv.forBattle(ours) == nil and not Sv.active() and Sv.on(),
+    "... its world not built yet: no scene, but nothing of ours readied")
   V.full.ready = true
   check(Sv.forBattle({ world = {}, to = ours.to }) == nil, "... a mod's battle world: drawn as the mod gave")
   local s = Sv.forBattle(ours)
@@ -3669,14 +3670,14 @@ do
     "... drawn with the battle's camera, its people left out")
   check(c and c.cam.focus[2] == 3 and c.cam.focus[1] == 16 and c.cam.focus[3] == -16 - 2,
     "... the focus on its ground under ours (16 of its pixels a tile, its lean)")
-  check(V.mods.Voxel3D.camera == theirCam and V.A.draw() == 5, "... and everything of it put back after")
+  check(V.mods.Voxel3D.camera == theirCam and V.A.draw() == 5 and V.A.drawGhost() == 7, "... and everything of it put back after")
   V.source.state = function() error("boom") end
   out = Sv.render(item, 0, 0, 5, 5, { 0, 0, 1200, 800 })
   check(out == nil and V.mods.Voxel3D.camera == theirCam and V.A.draw() == 5 and host.stats.sv69Error ~= nil,
     "... a failing draw: nothing (the wallpaper), its camera and people untouched")
   V = fake(3)
   V.mods.Mat4 = {}
-  check(Sv.parts() == nil and host.stats.sv69Parts == "missing" and not Sv.drawing(ours),
+  check(Sv.parts() == nil and host.stats.sv69Parts == "missing" and not Sv.drawing(ours) and not Sv.on(),
     "... another version, a part missing: our world")
   V = fake(1)
   check(Sv.parts() == nil, "... Red or Gold: not Gen 3, ours")

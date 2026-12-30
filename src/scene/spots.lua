@@ -90,7 +90,8 @@ return function(deps)
   end
 
   --- The spot of `class` in layout `name` nearest layout cell (x, y), within Spots.REACH, or nil.
-  function Spots.nearest(t, name, class, x, y)
+  -- (far: however far off it is - a battle in another mod's world, which has no search of its own)
+  function Spots.nearest(t, name, class, x, y, far)
     local L = t and t.layouts[name]
     if not L then return nil end
     local best, bestD
@@ -101,7 +102,7 @@ return function(deps)
         if not bestD or d < bestD then best, bestD = s, d end
       end
     end
-    if not bestD or bestD > Spots.REACH * Spots.REACH then return nil end
+    if not bestD or (not far and bestD > Spots.REACH * Spots.REACH) then return nil end
     return best
   end
 
