@@ -231,6 +231,8 @@ picture. No export, another api, or Original / HGSS: nil.
   limits there (`{ yawMax, pitchMin, pitchMax, zoomMax }`: 14 to 55 degrees, 20 degrees of turn
   with `turn`, else none, zoom out to 1.3; the floor never lets the screen's top rise more than
   `Pm.ABOVE` over the horizon).
+- **Lit:** for the call the engine's `FieldView.flashRadius` answers nil (put back after, error or
+  not): in a cave not lit with Flash, Papermon's shaders black out all but a circle.
 - **The nudge** moves the picture so its ground under each side's stage feet (`project`) meets
   the sprites' (`Scene.FEET`, or the look's feet), within `SLACK`: measured on each view drawn.
   Route 1 measures 0.0, 0.0.
@@ -1204,7 +1206,9 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   - **The file:** zlib'd text, numbers only; its header comment gives the format. `H` marks a spot
     SuperVoxel69's world hides a Pokemon at (last choice, and the wallpaper there); `P` one on much
     worse ground than its map's best (grass, clutter), outdoors counted as `Spots.ROAM` (30) cells
-    further off; an `A` line names the layout a map shares with another. LeafGreen reads FireRed's,
+    further off; `M` (alone or after either) one Papermon's scenery hides a Pokemon at, for battles
+    in its world only (`Scene.paperOn`, `Spots.isHidden`; there `H` doesn't count): the next spot, or
+    the wallpaper; an `A` line names the layout a map shares with another. LeafGreen reads FireRed's,
     Sapphire Ruby's.
   - **`Scene.spotNow(st)`** finds it (class off the player's cell and the one ahead, `wantOf`; the
     layout by `layoutName`, `Scene.REDRAWN` for Shoal Cave at high tide). It is kept as long as the
@@ -1213,7 +1217,8 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
   - **They were made** with the tools at tag `v0.22.0-beta.3`: `tests/drivers/stage_table.lua`
     (`STAGE_MODE=spots`), `tests/drivers/sv69_cover.lua` (how much of each Pokemon SuperVoxel69's
     world hides at every candidate) and `tools/spots_pick.py`, whose headers say how; the `A` lines
-    were added after. Those tools need that version's 3D models, so work in a checkout of the tag.
+    were added after, and the `M`s by eye, from pictures of every FireRed spot in Papermon 1.15.2
+    (its views give no depth to measure). Those tools need that version's 3D models, so work in a checkout of the tag.
 - `stage.lua`: where no spot is known (diving, a map a mod added or changed), Emerald 3DS's stage
   search off the map's collision: 13x13 targets scored on what each side's feet stand on, cards in
   front of a sprite and void on screen. Ours on top: a strict check (`Stage.tier`) ranks the

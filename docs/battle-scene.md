@@ -158,7 +158,8 @@ overworld you just left. The Pokémon stand at their real sizes with a soft shad
   **Battle Camera** tilts from low over the ground to
   high above, turning only a little either way, since its world is built to be seen from the
   south. Nothing of its world stands in front of a Pokémon, and a battle's own weather and terrain
-  aren't drawn in it. This needs a Papermon version that shares its world for battles.
+  aren't drawn in it. Dark caves are lit for the battle, Flash or not. This needs a Papermon
+  version that shares its world for battles.
 - **Papermon's Battle Scenes:** its add-on sets battles in 3D scenes of its own, with its own HP
   boxes. A battle it takes is all its own, from start to finish: WoobleView steps aside, with no
   3D battle, Fill Screen or Battle Text Box of its own, so the two never draw over each other. The

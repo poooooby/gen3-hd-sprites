@@ -1078,6 +1078,10 @@ do
     "P land 5 5 0 -3 0 3 160 5.5 5.5 7a8b H",
     "P land 30 5 0 -3 0 3 160 30.5 5.5 7a8b",
     "P surf 8 5 0 -3 0 3 160 8.5 5.5 7a8b H",
+    "L LAYOUT_F 40 10",
+    "P land 5 5 0 -3 0 3 160 5.5 5.5 7a8b M",
+    "P land 30 5 0 -3 0 3 160 30.5 5.5 7a8b PM",
+    "P land 20 5 0 -3 0 3 160 20.5 5.5 7a8b H",
     "L LAYOUT_E 40 10",
     "P land 5 5 0 -3 0 3 160 5.5 5.5 7a8b P",
     "P land 30 5 0 -3 0 3 160 30.5 5.5 7a8b",
@@ -1101,6 +1105,13 @@ do
   check(D[1].hidden == true and D[2].hidden == nil and Spots.nearest(t, "LAYOUT_D", "land", 5, 5) == D[2],
     "...one the world hides a Pokemon at: the next clear one")
   check(Spots.nearest(t, "LAYOUT_D", "surf", 8, 5) == D[3], "...or it, with no other")
+  local F = t.layouts.LAYOUT_F.spots
+  check(F[1].paper and not F[1].hidden and F[2].paper and F[2].poor and not F[3].paper,
+    "...what Papermon's world hides, marked apart")
+  check(Spots.nearest(t, "LAYOUT_F", "land", 5, 5, false, true) == F[3]
+    and Spots.nearest(t, "LAYOUT_F", "land", 5, 5, false) == F[1], "...each world's own hidden ones left out")
+  check(Spots.isHidden(F[1], true) and not Spots.isHidden(F[1]) and Spots.isHidden(F[3]) and not Spots.isHidden(F[3], true),
+    "...isHidden: by the world the battle is drawn in")
   local E = t.layouts.LAYOUT_E.spots
   check(Spots.nearest(t, "LAYOUT_E", "land", 5, 5, true) == E[2], "...outdoors good ground further off before poor near")
   E[2].pfx = 5.5 + Spots.ROAM + 1

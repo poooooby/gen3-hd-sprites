@@ -230,6 +230,8 @@ return function(mod)
       if okP and type(Pm) == "table" then
         Engine.Pm = Pm
         hd.papermon = Pm
+        -- (a spot its scenery hides a Pokemon at is none: src/scene/spots.lua's "M")
+        Engine.Scene.paperOn = Pm.active
         local sceneRender = hd.sceneRenderer
         hd.sceneRenderer = function(item, ...)
           local s = type(item) == "table" and item.scene

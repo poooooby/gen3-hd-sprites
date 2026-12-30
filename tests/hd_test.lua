@@ -3864,7 +3864,16 @@ do
   check(ours.landed == false and rawget(s, "landed") == nil, "... its opening stepped as ours")
   local item = { scene = s, rec = { tx = 0, ty = 0, x = 0, y = 0, tsx = 1, tsy = 1 } }
   local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-9 end
+  -- (a dark cave, not lit with Flash: drawn as if it were, the field's own darkness put back)
+  local FV = "src.core.game3.field_view"
+  local hadFV, seen = package.loaded[FV], {}
+  local function radius() return 24 end
+  package.loaded[FV] = { flashRadius = radius }
+  local lit, draw0 = package.loaded[FV], api.draw
+  api.draw = function(...) seen[#seen + 1] = lit.flashRadius() or "lit"; return draw0(...) end
   local out = Pm.render(item, BX, 0, k, k, { 0, 0, 1280, 720 })
+  check(seen[1] == "lit" and lit.flashRadius == radius, "... a dark cave lit for its view, and dark again after")
+  api.draw, package.loaded[FV] = draw0, hadFV
   local ours35 = 2 * math.atan(88 / Camera.F)
   local v = views[1]
   check(v and near(v[1], 10.5) and near(v[2], 16.22) and near(v[3], 176 * Camera.STAGE_DIST / Camera.F)

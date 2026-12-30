@@ -325,8 +325,11 @@ return function(deps)
     if not name then return nil end
     local _, class = wantOf(st, Cells.build(env, px - 1, py - 1, 3, 3))
     local s
-    if class == "land" and st and st.double == true then s = Spots.nearest(T, name, "double", px, py, not env.indoor) end
-    return s or Spots.nearest(T, name, class, px, py, not env.indoor)
+    local paper = Scene.paperOn ~= nil and Scene.paperOn() == true
+    if class == "land" and st and st.double == true then
+      s = Spots.nearest(T, name, "double", px, py, not env.indoor, paper)
+    end
+    return s or Spots.nearest(T, name, class, px, py, not env.indoor, paper)
   end
 
   -- how far each side's feet lie from the camera's target on the ground, at rest: player x, z, enemy x, z
@@ -369,7 +372,8 @@ return function(deps)
     hd.stats.sceneSpot = nil
     local spot, stage, grid = Scene.spotNow(st, env), nil, nil
     -- (no clear ground on this map in that world: the wallpaper)
-    if spot and spot.hidden and Scene.hiddenOut and Scene.hiddenOut() then
+    local paper = Scene.paperOn ~= nil and Scene.paperOn() == true
+    if spot and Spots.isHidden(spot, paper) and (paper or Scene.hiddenOut and Scene.hiddenOut()) then
       hd.stats.sceneSpot = "hidden: the wallpaper"
       return nil, "no clear spot"
     end

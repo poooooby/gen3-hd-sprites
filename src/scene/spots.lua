@@ -13,7 +13,8 @@
 --   (layout cells: what "nearest" measures) and the window's hash as the search saw it (Spots.hash);
 --   then "H" where SuperVoxel69's world hides one of the Pokemon there (its map has no clear spot):
 --   a battle in that world keeps the wallpaper. Or "P": much worse ground than the map's best
---   (grass, clutter), kept for being near.
+--   (grass, clutter), kept for being near. "M" (alone or after either): Papermon's world hides one
+--   there (a tree's crown, a roof), looked at by eye: the same, for a battle in that world.
 --   "A <map> <name>": a map drawn with another map's layout, that layout's name (the "LAYOUT_" left
 --   off the map's).
 --
@@ -84,7 +85,8 @@ return function(deps)
           class = f[2], x = tonumber(f[3]), y = tonumber(f[4]), dx = tonumber(f[5]), dz = tonumber(f[6]),
           ty = tonumber(f[7]), tier = tonumber(f[8]), frameH = tonumber(f[9]),
           pfx = tonumber(f[10]), pfz = tonumber(f[11]), hash = f[12],
-          hidden = f[13] == "H" or nil, poor = f[13] == "P" or nil,
+          hidden = (f[13] or ""):find("H") and true or nil, poor = (f[13] or ""):find("P") and true or nil,
+          paper = (f[13] or ""):find("M") and true or nil,
         }
       elseif tag == "A" then
         local map, name = line:match("^A (%S+) (%S+)")
@@ -106,19 +108,28 @@ return function(deps)
   --- hidden one only where there is no other. open: outdoors - there a poor spot counts as
   --- Spots.ROAM cells further off, so good ground nearby on the same route goes first; a room's or a
   --- cave's nearest is its own part's.
+  --- paper: a battle in Papermon's world, where its own hidden ones ("M") count and not
+  --- SuperVoxel69's ("H").
   Spots.ROAM = 30
-  function Spots.nearest(t, name, class, x, y, open)
+  function Spots.nearest(t, name, class, x, y, open, paper)
     local L = t and t.layouts[name]
     if not L then return nil end
     local best, bestD
     for _, s in ipairs(L.spots) do
       if s.class == class then
         local dx, dy = s.pfx - (x + 0.5), s.pfz - (y + 0.5)
-        local d = math.sqrt(dx * dx + dy * dy) + (s.hidden and 1e6 or open and s.poor and Spots.ROAM or 0)
+        local d = math.sqrt(dx * dx + dy * dy) + (Spots.isHidden(s, paper) and 1e6 or open and s.poor and Spots.ROAM or 0)
         if not bestD or d < bestD then best, bestD = s, d end
       end
     end
     return best
+  end
+
+  --- Whether the world a battle is drawn in (paper: Papermon's, else SuperVoxel69's) hides a
+  --- Pokemon at spot `s`.
+  function Spots.isHidden(s, paper)
+    if paper then return s.paper == true end
+    return s.hidden == true
   end
 
   --- The class of a battle with `want` (Stage.search's).

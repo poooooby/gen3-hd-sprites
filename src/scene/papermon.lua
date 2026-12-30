@@ -149,6 +149,23 @@ return function(deps)
     return math.max(-m, math.min(m, du)), math.max(-m, math.min(m, dv))
   end
 
+  -- its view drawn, the battle's lit: in a cave not lit with Flash the field is black but for a circle
+  -- round the player, which its shaders take off the engine's field view
+  local FieldView
+  local function noDark() return nil end
+  local function drawLit(api, ...)
+    if FieldView == nil then
+      local ok, V = pcall(require, "src.core.game3.field_view")
+      FieldView = ok and type(V) == "table" and type(V.flashRadius) == "function" and V or false
+    end
+    if not FieldView then return pcall(api.draw, ...) end
+    local was = FieldView.flashRadius
+    FieldView.flashRadius = noDark
+    local ok, image = pcall(api.draw, ...)
+    FieldView.flashRadius = was
+    return ok, image
+  end
+
   local function picture(api, s, bx, by, bsx, bsy, shx, shy)
     local st = s.pmStage
     -- (it covers the whole screen, in canvas pixels, its views the field's shape, centred on the
@@ -169,7 +186,7 @@ return function(deps)
     end
     local yaw = v.yaw ~= 0 and api.turn == true and v.yaw or nil
     G.push("all")
-    local okD, image = pcall(api.draw, v.tx - 0.5, v.tz - 0.78, v.tall, v.pitch, v.fov, yaw)
+    local okD, image = drawLit(api, v.tx - 0.5, v.tz - 0.78, v.tall, v.pitch, v.fov, yaw)
     G.pop()
     if not (okD and image) then
       hd.stats.papermonError = okD and "no view" or tostring(image)
