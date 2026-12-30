@@ -205,7 +205,8 @@ though a tile in view changed so long as both sides' feet stand on open ground (
 double battle's from class `double` (then `land`), and no `Scene.STAND_IN` (it draws the map the
 player is on). `tests/drivers/sv69_cover.lua` measures, off its depth, how much of each Pokemon it
 hides at every candidate; `tools/spots_pick.py --cover` leaves out those over `HIDDEN`, picks
-`double` from where all four stand clear on open ground, and marks `H` a spot over `WORST` where a
+`double` from where all four stand clear on open ground (`EDGE` / `OFF`: a foot at the edge of it, or
+off it - over water, past a room's edge - weighed as that much hidden), and marks `H` a spot over `WORST` where a
 map has no better: the wallpaper there (`Scene.hiddenOut`). `P` marks one `POOR` or more under its
 map's best (grass, clutter): outdoors it counts as `Spots.ROAM` (30) cells further off there. Measured for Emerald, Ruby (Sapphire
 uses Ruby's) and FireRed (LeafGreen uses it, as does Papermon's field). Tests: `hd_test` (a stand-in lib: not on,

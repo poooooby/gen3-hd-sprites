@@ -35,9 +35,10 @@ VERSION = 1
 POOR = 10.0
 # (of a Pokemon hidden in SuperVoxel69's world, at most: read_cover)
 HIDDEN = 0.05
-# (a double battle's four: as bad as this much hidden, one on no open ground; and the worst kept,
-# where a map has none all clear)
-OFF, WORST = 0.25, 0.5
+# (a double battle's four: as bad as this much hidden, one at the edge of open ground (over HIDDEN),
+# and one off it - over water, past a room's edge; and the worst hidden kept, where a map has none
+# all clear)
+EDGE, OFF, WORST = 0.06, 0.4, 0.5
 
 
 def seabed(name):
@@ -83,9 +84,11 @@ def read_cover(paths):
                     x, y, dx, dz = (int(v) for v in p[2:6])
                     cover[(name, p[1], x + dx, y + dz)] = max(float(p[6]), float(p[7]))
                 elif p and p[0] == "D" and p[1] == "land":
-                    # (a double battle's four: the likeliest hidden, and OFF more for each on no open ground)
+                    # (a double battle's four: the likeliest hidden, and more for each on no open ground)
                     x, y, dx, dz = (int(v) for v in p[2:6])
-                    cover[(name, "double", x + dx, y + dz)] = max(float(v) for v in p[6:10]) + OFF * (4 - int(p[10]))
+                    hid = max(float(v) for v in p[6:10])
+                    cover[(name, "hidden", x + dx, y + dz)] = hid
+                    cover[(name, "double", x + dx, y + dz)] = hid + OFF * int(p[11]) + EDGE * (4 - int(p[10]) - int(p[11]))
     return cover
 
 
@@ -94,9 +97,10 @@ def pick(L, cover=None):
     out = []
     for cls in ("land", "fish", "surf", "double"):
         if cls == "double":
-            # (land where a double battle's four all stand clear, as measured, or the nearest to it)
+            # (land where a double battle's four all stand clear, as measured, or the nearest to it: open
+            # ground under all of them where the map has it, else under the most)
             runs = [dict(r, cls=cls) for r in L["runs"] if r["cls"] == "land" and (cover or {}).get(
-                (L["name"], cls, math.floor(r["pf"][0]), math.floor(r["pf"][1])), 1) <= WORST]
+                (L["name"], "hidden", math.floor(r["pf"][0]), math.floor(r["pf"][1])), 1) <= WORST]
         else:
             runs = [r for r in L["runs"] if r["cls"] == cls]
 
@@ -185,7 +189,8 @@ def main(argv):
             for r in kept:
                 if r["hash"] == "-":
                     raise SystemExit("%s: a spot with no window hash" % L["name"])
-                hid = cover.get((L["name"], r["cls"], math.floor(r["pf"][0]), math.floor(r["pf"][1])), 0)
+                seen = "hidden" if r["cls"] == "double" else r["cls"]
+                hid = cover.get((L["name"], seen, math.floor(r["pf"][0]), math.floor(r["pf"][1])), 0)
                 packed.append("P %s %d %d %d %d %s %d %s %.9g %.9g %s%s" % (
                     r["cls"], r["x"], r["y"], r["dx"], r["dz"], r["tyText"], r["tier"], r["frameHText"],
                     r["pf"][0], r["pf"][1], r["hash"], " H" if hid > WORST else " P" if r["poor"] else ""))

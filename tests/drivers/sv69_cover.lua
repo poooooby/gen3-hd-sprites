@@ -4,9 +4,21 @@
 -- "P <class> <x> <y> <dx> <dz> <ty> <tier> <frameH> ..."). SLICE=i/n: every nth layout.
 -- Writes SHOT_DIR/cover.txt: "V <class> <x> <y> <dx> <dz> <player 0..1> <enemy 0..1>", or "N ..."
 -- where no battle could be stood. Then "D <class> <x> <y> <dx> <dz> <each of a double battle's four 0..1>
--- <how many of them stand on open ground>". SHOTS=1: each spot's picture too.
+-- <how many of them stand on open ground> <how many off it: standsOn>". SHOTS=1: each spot's picture too.
 local function env(n) local v = os.getenv(n); if v == "" then return nil end return v end
 local G = love.graphics
+-- (where a Pokemon stands, looked at a third of a tile either side and a little nearer: "open"; "off"
+-- - over water in a land battle, past the map, or wholly in what blocks the way; else "edge")
+local function standsOn(grid, x, z, cls)
+  local open, blocked = 0, 0
+  for _, o in ipairs({ { -0.35, 0 }, { 0.35, 0 }, { 0, 0.3 } }) do
+    local c = grid.at(math.floor(x + o[1]), math.floor(z + o[2]))
+    local kd = c and c.kind
+    if kd == "grass" or kd == "sand" or kd == "floor" or (kd == "water" and cls ~= "land") then open = open + 1
+    elseif kd == "blocked" then blocked = blocked + 1 else return "off" end
+  end
+  return open == 3 and "open" or blocked == 3 and "off" or "edge"
+end
 local function body(game, log)
   local U = dofile("tests/drivers/util.lua")
   love.window.setMode(480, 320, { resizable = true, vsync = 0 })
@@ -83,17 +95,16 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             return h / t
           end
           local cp, ce = cov(BOX.player, 1), cov(BOX.enemy, 2)
-          local d, open4 = {}, 0
+          local d, open4, off4 = {}, 0, 0
           local tx, tz = s.stage.tx, s.stage.tz
           for i, ds in ipairs(Sc.DOUBLE_SPOTS) do
             local b = BOX[ds.side]
             d[i] = ("%.2f"):format(cov({ ds.foot[1], ds.foot[2], b[3], b[4] }, ds.side == "player" and 1 or 2))
             local gx, gz = Sc.Camera.ground(Sc.Camera.pose(0, 0), ds.foot[1], ds.foot[2])
-            local c = gx and s.grid.at(math.floor(tx + gx), math.floor(tz + gz))
-            local kd = c and c.kind
-            if kd == "grass" or kd == "sand" or kd == "floor" or kd == "water" then open4 = open4 + 1 end
+            local on = gx and standsOn(s.grid, tx + gx, tz + gz, cls) or "off"
+            if on == "open" then open4 = open4 + 1 elseif on == "off" then off4 = off4 + 1 end
           end
-          out:write(("D %s %d %d %d %d %s %d\n"):format(cls, x, y, spot.dx, spot.dz, table.concat(d, " "), open4))
+          out:write(("D %s %d %d %d %d %s %d %d\n"):format(cls, x, y, spot.dx, spot.dz, table.concat(d, " "), open4, off4))
           img:release()
           out:write(("V %s %d %d %d %d %.3f %.3f\n"):format(cls, x, y, spot.dx, spot.dz, cp, ce))
           n = n + 1; if cp > 0.1 or ce > 0.1 then bad = bad + 1 end
