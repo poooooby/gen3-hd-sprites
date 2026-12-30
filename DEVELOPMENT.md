@@ -306,7 +306,8 @@ picture. No export, another api, or Original / HGSS: nil.
   `Pm.SLACK` (8) over: `hc` = the rows from the canvas's centre to the screen's farther edge,
   each way, `wc = hc * aspect`. Copied into our own canvas (its canvas is the field's too) and
   laid centred on the canvas's centre; drawn again only when the camera moves (at rest, never).
-- **The sweep** (`cameraFor`, no Battle Camera): from Papermon's own field view (`Pm.FIELD_*`:
+- **The sweep** (`cameraFor`, no Battle Camera; unused while `progress` is held at 1, see
+  "No swoop"): from Papermon's own field view (`Pm.FIELD_*`:
   48.68 degrees, its 16.18 degree lens over the screen's height, ten tiles on the screen, over the
   player's feet) to our pose at rest (`s.to`: the stage's target, our pitch, our lens over `hc`,
   `tall = hc * dist / F`), each eased by `progress`; the tiles' height eased geometrically.
@@ -1876,7 +1877,14 @@ Modules in `src/scene/`, loaded by `main.lua` and handed to `init.lua`:
       screen's before any). That makes the world's canvases and compiles the shaders. Emerald at
       1920 x 1080, JIT off: the battle's first scene draw 83 ms to 1 ms. Its haze is set again
       from the battle's wallpaper where it takes one (a cave's).
-    - **The swoop:** `Scene.render` notes when it draws an intro not yet landed (`Scene.introAt`),
+    - **No swoop:** `Scene.step` holds `progress` at 1, so the camera is at rest from the battle's
+      first frame and the opening is the game's own: its black bars (win0) part over the still
+      world, the battlers and their shadows slide in. `s.landed` is set once they have; the Battle
+      Camera waits for it. The swoop redrew the world each frame: in Papermon's, a dozen frames of
+      40-95 ms an opening (it streams the places flown over in; 1280x720, JIT off), none after.
+      What the glide read from `progress` (`Camera.glide`, `ScreenFx.intro`, `SunFx.impact`,
+      Papermon's sweep) is at its end.
+    - **The opening held clear:** `Scene.render` notes when it draws an intro not yet landed (`Scene.introAt`),
       and `preStep` keeps the warm-up waiting `Scene.INTRO_HOLD` (0.5 s) past it. A model read or
       built a frame (Build as I play) would stutter the flight.
     - **The engine's warm queue held too** (`Scene.holdEngineWarm`, installed by the first

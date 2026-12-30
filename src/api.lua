@@ -216,7 +216,7 @@ return function(mod, hd, state)
     if not (s and Camera) then return false end
     s.to = Camera.pose(tx, tz, pitch and math.rad(pitch) or nil, dist, s.to and s.to.ty or 0,
       yaw and math.rad(yaw) or 0)
-    s.progress = 1
+    s.progress, s.landed = 1, true
     return true
   end
   -- (dev: a relief.bin's bytes for the scene to draw, src/scene/relief.lua; read by the driver)

@@ -54,8 +54,8 @@ Pokémon evolves and when an egg hatches.
 
 ### 🏞️ Battles in a 3D world
 
-Set **Battle Scene** to **Overworld** and battles leave the flat backdrop behind. The camera
-swoops down from the overworld, and you fight on the most open ground nearby: every place has a
+Set **Battle Scene** to **Overworld** and battles leave the flat backdrop behind. They
+open just as the game's own do, on the most open ground nearby: every place has a
 few battle spots picked ahead, off the tall grass so both Pokémon stand in plain view. The 3D world
 is built ahead while you stand about, or as the screen wipes into the battle, so the fight starts
 without a pause. Around you
@@ -75,7 +75,7 @@ them.
 
 🧊 Exploring in [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69)'s voxel world? Set
 **Battle Scene** to **Modded** and your battles take place in its world instead, at the same spot
-and with the same sweeping camera, so a battle looks like the overworld you just left, with nothing
+and from the same camera angle, so a battle looks like the overworld you just left, with nothing
 extra to build. Whenever its voxels are off, Modded battles are set in WoobleView's own 3D world.
 
 ➡️ [Everything about 3D battles](docs/battle-scene.md)

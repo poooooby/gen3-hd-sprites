@@ -78,7 +78,8 @@ only as far as it needs to keep every one of them in view.
 
 ## The camera 🎬
 
-- **Entrance:** The camera swoops down from the overworld into the battle.
+- **Entrance:** Battles open as the game's own do: the black bars part and both sides slide in,
+  over the world around you.
 - **Following the battle:** A single battle opens at the camera's usual view, so the trainer is
   shown at their proper size. As the opponent's Pokémon comes out, the camera zooms out to fit a
   giant, then adjusts again when yours comes out. It comes in close when every Pokémon on the
@@ -175,7 +176,7 @@ however far the camera pulls back.
 
 With **Battle Scene** on **Modded** and SuperVoxel69's voxels on, battles take place in its voxel
 world instead of WoobleView's, so a battle looks like the overworld you just left. Everything else
-works as with **Overworld**: the same battle spots, the camera sweeping down from the overworld,
+works as with **Overworld**: the same battle spots, the same camera angle, the same opening,
 the Pokémon at their real sizes with a soft shadow under each, and the same HP boxes and text box.
 WoobleView builds nothing of its own meanwhile, so there's nothing to wait for. A few things differ
 there:
@@ -209,8 +210,8 @@ away. Turn Papermon's 3D view off, and WoobleView's world builds and asks as usu
   it leaves such as double battles and the Safari Zone, **Battle Scene** on **Overworld** or
   **Modded** sets the battle in Papermon's own 3D world, at the same battle spots, on clear
   ground off the grass, where its paper world looks its best. Double battles have spots of their
-  own there, with room for all four. The camera sweeps down from Papermon's overworld view, and
-  from there it works as in WoobleView's world: the Pokémon at their real sizes with a soft
+  own there, with room for all four. Battles open as the game's own do, and
+  the rest works as in WoobleView's world: the Pokémon at their real sizes with a soft
   shadow under each, WoobleView's HP boxes and text box, and the **Battle Camera**. There it
   tilts from low over the ground to high above, and turns only a little either way, since
   Papermon's world is built to be seen from the south. Nothing of its world stands in front of a

@@ -6189,7 +6189,7 @@ return function(deps)
     local function keptCopy(kept, key, wallpaper)
       local c = {}
       for k, v in pairs(kept.scene) do c[k] = v end
-      c.progress, c.frames, c.key, c.keptCopy = 0, 0, key, true
+      c.progress, c.landed, c.frames, c.key, c.keptCopy = 0, nil, 0, key, true
       c.projKept, c.depthKept, c.poseKept, c.look = nil, nil, nil, nil
       if c.hazeOff then c.haze = topColour(wallpaper) or Scene.HAZE.outdoor end
       return c
@@ -6214,7 +6214,7 @@ return function(deps)
   --- (from each renderer: ours, Papermon's, SuperVoxel69's) Scene `s` drawn this frame: its swoop
   --- noted while it runs (Scene.swooping).
   function Scene.noteSwoop(s)
-    if type(s) == "table" and (s.progress or 1) < 1 then
+    if type(s) == "table" and s.landed == false then
       local clock = love and love.timer and love.timer.getTime or os.clock
       Scene.introAt = clock()
     end
@@ -6525,14 +6525,14 @@ return function(deps)
     return built[st] or nil
   end
 
-  --- The intro's progress: the battlers' slide (enemyOx runs -240 -> 0), never going back;
-  --- a battle that starts with nothing sliding is at rest from its first frame.
+  --- The battle's opening is the game's own: the camera at rest from its first frame, the
+  --- battlers sliding in over the still world (enemyOx runs -240 -> 0; s.landed once they have,
+  --- never going back; a battle that starts with nothing sliding has landed on its first frame).
   function Scene.step(s, enemyOx)
     local ox = tonumber(enemyOx) or 0
-    local p = 1 - math.min(1, math.abs(ox) / 240)
     s.frames = s.frames + 1
-    if s.frames == 1 and p >= 1 then s.progress = 1 end
-    if p > s.progress then s.progress = p end
+    s.progress = 1
+    s.landed = s.landed or ox == 0
     hd.stats.sceneProgress = s.progress
   end
 
@@ -6870,7 +6870,7 @@ return function(deps)
     local proj, depth = Camera.screenProjection(u0, v0, bsx, bsy, s.projKept, s.depthKept)
     -- (turned by the player: the Battle Camera, src/scene/orbit.lua, stepped as the battle drew)
     local look = s.look
-    local pose = (look and look.on and s.progress >= 1) and look.pose
+    local pose = (look and look.on and s.landed) and look.pose
       or Camera.glide(s.from, s.to, s.progress, s.poseKept)
     local haze, fog, sky, light = hazeFor(s, pose)
     -- (the world shows beside the text box when the UI's box is narrower than the view: the
