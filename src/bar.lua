@@ -169,29 +169,98 @@ end
 local pieces = {}
 local CAP = 9   -- an end piece's width (UI px): past the side, the corners and the line
 
--- a panel's end (round or seam) or its middle column ("mid"), at s screen px per UI px
-local function piece(kind, which, s)
-  local key = kind .. which .. string.format("%.3f", s)
-  local p = pieces[key]
-  if p then return p end
+local function pieceKey(kind, which, s) return kind .. which .. string.format("%.3f", s) end
+
+-- a piece begun: its pixels are filled row by row (fill), all at once or over many frames
+local function begin(kind, which, s)
   local w = which == "mid" and 1 or math.ceil(CAP * s)
   local h = math.ceil((H + PAD) * s)
-  local data = love.image.newImageData(w, h)
+  return { key = pieceKey(kind, which, s), kind = kind, which = which, s = s, w = w, h = h, row = 0,
+    data = love.image.newImageData(w, h) }
+end
+
+-- fill a begun piece's rows, up to the time `stop` (nil: all of them); true once it is whole
+local function fill(job, stop)
+  local s, data, which = job.s, job.data, job.which
   local aa = 0.5 / s
-  for py = 0, h - 1 do
+  while job.row < job.h do
+    local py = job.row
     local y = (py + 0.5) / s - PAD
-    for px = 0, w - 1 do
+    for px = 0, job.w - 1 do
       -- (the middle: a column far from either end)
       local x = which == "mid" and CAP + 5 or (px + 0.5) / s
-      local r, g, b, a = Bar.pixel(kind, x, y, 1e4, which == "round", aa)
+      local r, g, b, a = Bar.pixel(job.kind, x, y, 1e4, which == "round", aa)
       data:setPixel(px, py, r, g, b, a)
     end
+    job.row = py + 1
+    if stop and love.timer.getTime() >= stop then break end
   end
-  local image = love.graphics.newImage(data)
+  return job.row >= job.h
+end
+
+local function finish(job)
+  local image = love.graphics.newImage(job.data)
   image:setFilter("nearest", "nearest")
-  p = { image = image, w = w, h = h }
-  pieces[key] = p
+  local p = { image = image, w = job.w, h = job.h }
+  pieces[job.key] = p
   return p
+end
+
+local pending              -- the piece being made ahead
+local aheadL, aheadS       -- the layout and scale whose pieces are all made
+
+-- a panel's end (round or seam) or its middle column ("mid"), at s screen px per UI px
+local function piece(kind, which, s)
+  local key = pieceKey(kind, which, s)
+  local p = pieces[key]
+  if p then return p end
+  local job = pending and pending.key == key and pending or begin(kind, which, s)
+  if job == pending then pending = nil end
+  fill(job)
+  return finish(job)
+end
+
+-- the pieces a battle's panels use, the message's first (it is up first)
+local AHEAD = { { "message", "round" }, { "message", "mid" }, { "message", "seam" },
+  { "menu", "seam" }, { "menu", "round" }, { "menu", "mid" } }
+Bar.AHEAD_SEC = 0.0015
+
+--- The screen px per canvas px a battle's bar will be drawn at (hd.composite's UI scale), before
+--- there is a battle: R the Renderer's frameRects, top and bottom the rows a battle may use
+--- (window units; Engine.usableRows), fill: Fill Screen on.
+function Bar.scaleFor(R, fill, top, bottom)
+  local function round2(v) return math.floor(v * 100 + 0.5) / 100 end
+  local vy, vh = R.vuy, R.vuh
+  top = math.max(vy, top or vy)
+  bottom = math.min(vy + vh, bottom or (vy + vh))
+  if bottom - top < 160 * R.Uy then top, bottom = vy, vy + vh end
+  if fill and (bottom - top) * 240 > R.vuw * 160 + 0.5 then
+    return round2(round2(R.vuw / 240) * R.Uy / R.Ux)
+  end
+  return R.Uy
+end
+
+--- Make a layout's pieces at scale s, AHEAD_SEC a frame, before they are drawn (src/gen3.lua's
+--- Engine.barTick): made when first drawn, the action menu's held that frame up (45 ms at
+--- 1280x720 without the JIT, more on bigger screens) just as the player's Pokemon had come out,
+--- and the message's a battle's first frame. True once they are all made.
+function Bar.ahead(L, s)
+  if aheadL == L and aheadS == s then return true end
+  if not (love.timer and love.timer.getTime) then return false end
+  local stop = love.timer.getTime() + Bar.AHEAD_SEC
+  for _, a in ipairs(AHEAD) do
+    local kind = L.kinds and L.kinds[a[1]] or a[1]
+    local key = pieceKey(kind, a[2], s)
+    if not pieces[key] then
+      if not (pending and pending.key == key) then pending = begin(kind, a[2], s) end
+      if not fill(pending, stop) then return false end
+      finish(pending)
+      pending = nil
+      if love.timer.getTime() >= stop then return false end
+    end
+  end
+  aheadL, aheadS = L, s
+  return true
 end
 
 --- Forget the cached pieces (a new window size makes new ones anyway).
@@ -200,6 +269,7 @@ function Bar.reset()
     if p.image and p.image.release then pcall(p.image.release, p.image) end
     pieces[k] = nil
   end
+  pending, aheadL, aheadS = nil, nil, nil
 end
 
 --- Where the menus' panel starts (screen px): the cart's split column (canvas x, on the UI
@@ -243,6 +313,7 @@ end
 --- left and right (l, r), the UI's margin to its right (extraR).
 function Bar.paint(a, ctx)
   local s = ctx.sy
+  Bar.drawnScale = s
   local top = math.floor(ctx.y + Bar.TOP * s + 0.5)
   local l, r = math.floor(ctx.l + 0.5), math.floor(ctx.r + 0.5)
   love.graphics.setColor(1, 1, 1, 1)

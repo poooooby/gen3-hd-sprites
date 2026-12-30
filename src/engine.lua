@@ -313,6 +313,8 @@ function Engine.install(hd)
       local function afterEnd(...)
         hd.endFrame()
         Engine.wrapDex(hd)
+        -- (the battle bar's art made ahead: src/gen3.lua)
+        if Engine.barTick then Engine.barTick() end
         return ...
       end
       Renderer.endFrame = function(self, ...)

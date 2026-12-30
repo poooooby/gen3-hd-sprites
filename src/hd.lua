@@ -1455,9 +1455,12 @@ function HD.new(G, opts)
   --- of the scene's own width, or nil past the last: under the Pokemon's feet (its tag's pivot),
   --- a foe's as far below them as it hovers (hd.prefit's `air`; not known: its spot's own row). A
   --- double battle's: one under each Pokemon out; none known, the side's one. The last value: the
-  --- column its battler rests on (a double battle's), for its anchor in a turned view.
+  --- column its battler rests on (a double battle's), for its anchor in a turned view; and how
+  --- much of it shows, 0..1 (Scene.shades: none under a Pokemon that is not out).
   function self.shadowAt(cur, side, n)
     local sh = self.scene.SHADOW[side]
+    local shade = self.shadowShade
+    local all = shade and shade[side] or 1
     local double = self.fit.double
     local i = 0
     for id = double and 0 or -1, double and 3 or -1 do
@@ -1478,16 +1481,16 @@ function HD.new(G, opts)
             end
           end
           if side == "player" then y = math.max(y, Y) elseif rec.air then y = Y + rec.air end
-          if not double then return sh[1], y, self.worldShadow[side] end
+          if not double then return sh[1], y, self.worldShadow[side], nil, all end
           local b = spec.body
           local wide = type(b) == "table" and b[1] and b[3] and k
             and math.max(0.1, (b[3] - b[1]) * k / (2 * sh[3])) or self.worldShadow[side]
           X = X + spreadDx(X, spec)
-          return X, y, wide, X
+          return X, y, wide, X, shade and shade[id] or 1
         end
       end
     end
-    if i == 0 and n == 1 then return sh[1], sh[2], self.worldShadow[side] end
+    if i == 0 and n == 1 then return sh[1], sh[2], self.worldShadow[side], nil, all end
     return nil
   end
 
@@ -5103,8 +5106,9 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
           local sh = cur.world and type(self.scene) == "table" and type(self.scene.SHADOW) == "table"
             and self.scene.SHADOW[item.side]
           for n = 1, sh and 4 or 0 do
-            local shX, shY, k, col = self.shadowAt(cur, item.side, n)
+            local shX, shY, k, col, shown = self.shadowAt(cur, item.side, n)
             if not shX then break end
+            if shown > 0 then
             k = tuned() and k or 1
             local look = self.lookFoot(item.side, col)
             -- (its middle in the pass canvas's pixels, through the draw's own transform)
@@ -5128,8 +5132,12 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
               local px, py = sx0 + cx * ssx, sy0 + cy * ssy
               occ = self.occBegin(anchor.d, px - hx, py - hy, px + hx, py + hy)
             end
+            local a = r.color[4]
+            r.color[4] = (a or 1) * shown
             imageDraw(r, sx0 + (cx - mx * kx) * ssx, sy0 + (cy - my * ky) * ssy, ssx * kx, ssy * ky)
+            r.color[4] = a
             if occ then self.occEnd() end
+            end
           end
           if not sh then
             imageDraw(item.rec, sx0 + d * ssx, sy0 + dy * ssy, ssx, ssy)
