@@ -4,20 +4,23 @@
 
 WoobleView is made for the Gen 3 games, and brings what it can to the older ones.
 
-| | FireRed, LeafGreen | Ruby, Sapphire, Emerald | Red, Blue, Yellow | Gold, Silver, Crystal |
-|---|:---:|:---:|:---:|:---:|
-| Sharp battle and Pokédex Pokémon | ✅ | ✅ | ✅ | ✅ |
-| Sharp overworld Pokémon (from supported mods) | ✅ | ✅ | ✅ | ✅ |
-| Fill Screen | ✅ | ✅ | ✅ | – |
-| Modern battle text box | ✅ | ✅ | – | – |
-| 3D battles in SuperVoxel69's world | ✅ | ✅ | – | – |
-| 3D battles in Papermon's world | ✅ | – | – | – |
+| | FireRed, LeafGreen | Ruby, Sapphire, Emerald | Red, Blue, Yellow | Gold, Silver, Crystal | HeartGold |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Sharp battle and Pokédex Pokémon | ✅ | ✅ | ✅ | ✅ | – |
+| Sharp overworld Pokémon (from supported mods) | ✅ | ✅ | ✅ | ✅ | – |
+| Fill Screen | ✅ | ✅ | ✅ | – | – |
+| Modern battle text box | ✅ | ✅ | – | – | – |
+| 3D battles in SuperVoxel69's world | ✅ | ✅ | – | – | – |
+| 3D battles in Papermon's world | ✅ | – | – | – | – |
+| 3D battles in the game's own world | – | – | – | – | ✅ |
 
 - **Gold, Silver and Crystal** keep the game's own framed battle screen, so their battles look
   the way other mods (such as Facets' battle scenes) draw them.
 - **Red, Blue and Yellow with Facets** keep the game's own battle screen too, so Facets' battle
   scenes, boxes and borders show its way; without Facets their battles fit and fill as usual.
-- **3D battles** take place in the 3D world of a 3D overworld mod, so they need
+- **HeartGold** gets 3D battles, in its own 3D world with no other mod. Its boxes
+  and screens are the game's own, and so are its Pokémon unless your sprite mod draws them.
+- **3D battles in the Gen 3 games** take place in the 3D world of a 3D overworld mod, so they need
   [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69) or
   [Papermon](https://github.com/Nexhas28/papermon) with its 3D view on
   ([more about 3D battles](battle-scene.md)).

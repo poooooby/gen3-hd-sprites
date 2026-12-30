@@ -19,6 +19,22 @@ That's all: your next battle is in 3D. Until that world has finished loading, an
 overworld is on, battles use the game's own backgrounds, with sharp Pokémon and Fill Screen as
 usual. WoobleView brings no 3D world of its own.
 
+## HeartGold
+
+HeartGold's own world is already in 3D, so its battles need no other mod: set **Battle Scene** to
+**3D** and that's it.
+
+- Battles take place at an open spot near you: on the route, in town, in the cave or tower you're
+  exploring, or out on the water while you surf. Trainer and double battles too.
+- Moves play right in that world. Its colours dim, flash and shake with them, and a move with a
+  backdrop of its own, like Psychic, still shows it.
+- With the game's **High Res Models** on, the battle's world is drawn just as finely.
+- Dark caves, the Ecruteak Gym and the few places with no room for two Pokémon keep the game's own
+  backgrounds.
+- The Pokémon are the game's own, or your sprite mod's (such as WoobleSpritePack's) if it covers
+  HeartGold, at the size the game or that mod gives them. 3D Sizing, the Battle Camera and the rest of this page
+  are about the Gen 3 games.
+
 ## Where battles happen 🗺️
 
 - **Battle spots:** Every place has a few battle spots, picked ahead as its most open ground:

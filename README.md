@@ -23,11 +23,12 @@ The Pokémon games were drawn for a small, square-ish screen. Played on a phone 
 they come out blocky and boxed in. WoobleView makes them look at home on the screen you're
 playing on. Pokémon are drawn sharp instead of as blown-up pixels, and battles stretch to fill
 your screen without black bars. And in the Gen 3 games, with a 3D overworld mod such as
-SuperVoxel69 or Papermon, your battles can take place in that same 3D world.
+SuperVoxel69 or Papermon, your battles can take place in that same 3D world. In HeartGold they can
+take place in the game's own.
 
 It's a display mod for [Gen1Recomp](https://github.com/bryanthaboi/gen1recomp), made for FireRed,
 LeafGreen, Ruby, Sapphire and Emerald. Red, Blue, Yellow, Gold, Silver and Crystal get the sharp
-Pokémon too ([what works in which game](docs/games.md)).
+Pokémon too, and HeartGold the 3D battles ([what works in which game](docs/games.md)).
 
 ## ✨ What it does
 
@@ -66,7 +67,10 @@ coming in close for small Pokémon. 🎮 Want a closer look? In Papermon's world
 right stick, a right-mouse drag or a finger dragged across a touch screen moves the camera around
 the battle, and the left stick, the mouse wheel or a pinch zooms.
 
-Without a 3D overworld mod, battles keep the game's own backgrounds, sharp and fitted to your
+HeartGold's own world is already in 3D, so its battles need no other mod: set **Battle Scene** to
+**3D** and they take place on the route, in the town or in the cave you're in, moves and all.
+
+Without a 3D overworld mod, Gen 3 battles keep the game's own backgrounds, sharp and fitted to your
 screen as ever.
 
 ➡️ [Everything about 3D battles](docs/battle-scene.md)
@@ -82,7 +86,7 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
 | **Battle Fit** | On | Pokémon at your sprite mod's sizes, never cut off. |
 | **Fill Screen** | On | Battles and full screens fill your screen. |
 | **Battle Textbox** | On | The modern battle text box (Gen 3 games). |
-| **Battle Scene** | Classic | 3D: battles in SuperVoxel69's or Papermon's world while one is on. |
+| **Battle Scene** | Classic | 3D: battles in SuperVoxel69's or Papermon's world while one is on, or in HeartGold's own. |
 | **3D Sizing** | Medium | How true to life the sizes are in 3D battles. |
 | **Battle Camera** | On | Look around and zoom in 3D battles with a controller, mouse or touch screen. |
 | **Camera Invert** | Off | Swap the camera's left-right, up-down, or both. |
@@ -93,6 +97,8 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
 ➡️ [Every option and choice explained](docs/options.md)
 
 ## 💾 Installation
+
+You need Gen1Recomp 0.4.22 or later.
 
 1. Download the latest release from the
    [Releases](https://github.com/poooooby/gen3-hd-sprites/releases) page.
@@ -135,7 +141,7 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
 
 ## 📌 Good to Know
 
-- 🏞️ 3D battles need SuperVoxel69 or Papermon (FireRed and LeafGreen) with its 3D overworld on.
+- 🏞️ In the Gen 3 games, 3D battles need SuperVoxel69 or Papermon (FireRed and LeafGreen) with its 3D overworld on.
   WoobleView brings no 3D world of its own.
 - 🖼️ Sharp, true-to-size Pokémon need a supported sprite mod. With the game's own sprites, Fill
   Screen still fits battles to your screen.

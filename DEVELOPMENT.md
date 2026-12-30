@@ -364,6 +364,27 @@ and `"gen2_wide"` (the ORIGINAL's scene moved right by 72, the player's HUD by 1
 canvas is wider than 16:9, so on a wide screen Fill Screen uses the stacked arrangement (the
 UI across the width, the enemy's HP box up at the top, the scene growing between).
 
+### HeartGold (`src/gen4.lua`, `src/gen4world.lua`)
+
+HeartGold draws nothing through the Renderer: `Game4` paints its own 512 x 384 canvas. `main.lua`
+starts `Gen4.new` in place of everything above when `Engine.generation() == 4`, defines only the
+`battle_scene` option and leaves the exports answering that nothing is drawn sharp. G1R knows the
+`gen4` target from 0.4.22; an older one refuses the manifest, hence `game_version`.
+
+- **Backdrop:** `View.draw` is wrapped to lend the battle's `ui.field.scene` (and nothing for the
+  ground, `near` / `far`) and, for moves, `ui.pictures.scenery`: the layer `battle/anim/Draw.lua`
+  shakes, tints and fades. All are put back after each draw. The picture is 512 x 256, mirrored past
+  256 x 192, as moves scroll it.
+- **Finer moves:** `Draw.lua` paints on 256 x 192 canvases made with the graphics module it is
+  passed. `Gen4.painter` stands in for that module: finer canvases, and a `unit` uniform in its
+  shader. If the shader's `effect` line changes, moves fall back to the game's own coarser picture.
+  The painter stays on the module (`Draw.woobleviewPainter`), as `Draw.lua` makes its tools once.
+- **World:** the field's `Scene` draws again with a camera in `scene.shot`, people hidden, and all
+  it lent put back. The near plane is just before the player's Pokemon, so nothing blocks the view.
+- **Spots:** `World.search` scores every tile that can be walked to from the player (round a room
+  the void counts as open ground), 1 ms a frame while walking; the nearest of the best 8 is used.
+- **Checks:** `luajit tests/gen4_test.lua`, and in the game `tests/drivers/heartgold_battle.lua`.
+
 ## Battle Fit
 
 The own-size rule below, the side shift and the player's drop apply to the classic backgrounds.

@@ -4,7 +4,7 @@
 
 Pick **WOOBLEVIEW** on the game's own OPTION screen, or open **OPTIONS → MODS → WoobleView**.
 Pressing B there takes you straight back. Battle Textbox and the 3D battle options only show in
-FireRed, LeafGreen, Ruby, Sapphire and Emerald.
+FireRed, LeafGreen, Ruby, Sapphire and Emerald. HeartGold has one option, Battle Scene.
 
 ## Sharp Pokémon
 
@@ -28,7 +28,7 @@ More in [Fitting battles to your screen](fitting-the-screen.md).
 
 | Option | Choices | Default | What it does |
 |---|---|---|---|
-| **Battle Scene** | Classic / 3D | Classic | 3D: while SuperVoxel69's voxels or Papermon's 3D overworld is on, battles take place in that 3D world. Until that world has loaded, and whenever neither is on, battles use the game's own backgrounds. In SuperVoxel69's world the Battle Camera doesn't turn. Papermon needs a version that shares its world for battles, and a battle its Battle Scenes add-on takes is left to it. Needs Battle Fit. Classic: always the game's own backgrounds. |
+| **Battle Scene** | Classic / 3D | Classic | 3D: while SuperVoxel69's voxels or Papermon's 3D overworld is on, battles take place in that 3D world. Until that world has loaded, and whenever neither is on, battles use the game's own backgrounds. In SuperVoxel69's world the Battle Camera doesn't turn. Papermon needs a version that shares its world for battles, and a battle its Battle Scenes add-on takes is left to it. Needs Battle Fit. In HeartGold, 3D needs no other mod: battles take place in the game's own 3D world. Classic: always the game's own backgrounds. |
 | **3D Sizing** | Off / Minimal / Medium / Accurate | Medium | With Battle Scene on 3D, how true to life the Pokémon's sizes are. Medium: real sizes, with the biggest gently scaled down to about 5 m tall and 6 m wide and the smallest raised so they're easy to see. Minimal: like Medium, with everyone drawn toward the middle. Accurate: every Pokémon at its real measured height, scaled down only to fit the screen or the room. Off: drawn and framed as in Classic battles, at your sprite pack's own sizes. |
 | **Battle Camera** | On / Off | On | With Battle Scene on 3D, look around the battle in Papermon's world and Galar Rising's Ultra Space: the right stick on a controller, a drag with the right mouse button or a finger's drag on a touch screen turns the view up to 45° either way and tilts it from near the ground to almost overhead; the left stick's up and down, the mouse wheel or a pinch zoom in and out (the D-pad works the battle's menus meanwhile). In Papermon's world it moves a little less far each way. Both Pokémon are always in view. It stays where you leave it; click the right stick (or double-click the right mouse button, or double-tap) to bring it back. A touch on or close to the on-screen buttons never moves it. Needs a sprite mod that draws the battle Pokémon in HD. Off: the battle's fixed view. |
 | **Camera Invert** | Off / X / Y / Both | Off | Which way the Battle Camera turns. X: the right stick's, the mouse drag's and the finger drag's left and right are swapped. Y: their up and down are swapped. Both: both are swapped. |

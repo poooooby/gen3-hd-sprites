@@ -64,12 +64,47 @@ return function(mod)
     end
     schema = kept
   end
+  -- (HeartGold and SoulSilver: Battle Scene alone, in the game's own 3D world)
+  if type(schema) == "table" and Engine.generation() == 4 then
+    local kept = {}
+    for _, row in ipairs(schema) do
+      if type(row) == "table" and row.key == "battle_scene" then
+        row.description = "3D: battles take place in the game's own 3D world, at an open spot near where they started, moves and all. Dark caves and places with no room for two Pokemon keep the game's own backgrounds. CLASSIC: the game's own battle backgrounds."
+        kept[#kept + 1] = row
+      end
+    end
+    schema = kept
+  end
   if type(schema) == "table" and mod.options and mod.options.define then
     pcall(mod.options.define, mod.options, schema)
   end
 
   local hd = HD.new(love.graphics, { log = mod.log })
   local state = { active = false }
+  -- HeartGold and SoulSilver share none of what follows (src/gen4.lua): theirs is started here, and
+  -- the exports answer that nothing is drawn sharp, so a sprite mod draws its own way
+  if Engine.generation() >= 4 then
+    local Gen4, World = loadSibling(mod, "src/gen4.lua"), loadSibling(mod, "src/gen4world.lua")
+    if Engine.generation() == 4 and Gen4 and World then
+      local ds = Gen4.new({ World = World, log = mod.log, option = function(key, default)
+        local ok, v = pcall(function() return mod.options:get(key) end)
+        if ok and v ~= nil then return v end
+        return default
+      end })
+      hd.ds = ds
+      mod.events:on("game.ready", function()
+        local ok, why = ds.install()
+        if not ok then mod.log:warn("not active: %s -- battles are drawn the game's usual way", tostring(why)) end
+      end, 0)
+      mod.events:on("session.ending", function() ds.remove() end)
+      mod.events:on("mod.options_changed", function(ev) if ev and ev.mod == mod.id then ds.apply() end end)
+      mod.hooks:wrap("core.update", function(next, g, dt)
+        next(g, dt)
+        ds.step(g)
+      end)
+    end
+    return Api(mod, hd, state)
+  end
   -- the screens OmniUI draws, where WoobleView steps aside (src/omni.lua; optional)
   do
     local omniOf = loadSibling(mod, "src/omni.lua", true)
