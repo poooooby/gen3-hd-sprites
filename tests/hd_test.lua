@@ -1882,6 +1882,8 @@ do
   -- the text box's line: docked at y 120 + 112 * 6 = 792 (the 1440x960 box at the bottom)
   check(g and near(g.args[2], 0) and near(g.args[2] + g.vp[3] * g.args[5], 1920),
     "filled: the grass reaches both sides of the screen")
+  check(hd.uiMap.winSerial == hd.uiMap.serial and hd.uiMap.winTop == hd.uiMap.winBottom and hd.uiMap.winTop > 0,
+    "...and uiMap says which rows the bars left open")
   check(g and g.scissor and near(g.scissor[2], 0) and near(g.scissor[2] + g.scissor[4], 792),
     "...and is hidden below the text box's line, as the cart's text box hides it")
   -- a band ending on a solid row (grass, sand, waves): not hidden below the line, its last solid

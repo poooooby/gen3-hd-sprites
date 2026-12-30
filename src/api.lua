@@ -68,6 +68,9 @@
 --                         window (map.x + x * map.sx, Y + y * map.sy), Y = map.topY when
 --                         map.banded and y < map.split (an upright battle's top band, moved up),
 --                         else map.y; clip to map.box (or topBox / lowBox by band), {x, y, w, h}.
+--                         map.winSerial == map.serial: a battle intro's black bars went across
+--                         the whole view, open between window rows map.winTop and map.winBottom
+--                         (else they are in the UI's own place).
 --                         The Renderer may blit the UI canvas again in the same frame: the
 --                         first is the one placed, the rest are taken as done.
 --   battlerRect(key)      a battle Pokemon's body box as this frame drew it on the window: x0, y0,

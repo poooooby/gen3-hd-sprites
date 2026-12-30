@@ -105,7 +105,10 @@ function HD.new(G, opts)
     -- above `split` moved up to `topY` (an upright battle's top band), clipped to topBox, the
     -- rest to lowBox
     uiMap = { cur = nil, x = 0, y = 0, sx = 1, sy = 1, box = { 0, 0, 0, 0 },
-              banded = false, split = 0, topY = 0, topBox = { 0, 0, 0, 0 }, lowBox = { 0, 0, 0, 0 } },
+              banded = false, split = 0, topY = 0, topBox = { 0, 0, 0, 0 }, lowBox = { 0, 0, 0, 0 },
+              -- the intro's black bars drawn across the view: the window rows they left open, in
+              -- the pass numbered winSerial (0: none yet)
+              winSerial = 0, winTop = 0, winBottom = 0 },
     -- this frame's UI canvas went where uiMap says (a filled screen or a card placed it): set
     -- by the engine wrap's blit, cleared as a frame begins; false when the Renderer blitted it
     -- itself (exports.uiMap, read until the next frame begins: render.hud too)
@@ -4350,6 +4353,12 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
     end
   end
 
+  -- the intro's bars went across this pass's view: the window rows they left open
+  function self.noteBars(cur, top, bottom)
+    local map = self.uiMap
+    map.winSerial, map.winTop, map.winBottom = cur.serial, top, bottom
+  end
+
   -- a card's state for its rim and bar (compositeCard's, set each call; read by cardRim / cardBar)
   local cardState = {}
   -- the picture's rim fades into the backdrop: the backdrop again, opaque at an edge with a gap
@@ -4986,6 +4995,7 @@ vec4 effect(vec4 c, Image t, vec2 tc, vec2 sc) {
           local b = yc + math.max(0, item.bottom - mid) / (cur.h - mid) * (vBot - yc)
           if t > vTop then real.rectangle("fill", v[1], vTop, v[3], t - vTop) end
           if b < vBot then real.rectangle("fill", v[1], b, v[3], vBot - b) end
+          self.noteBars(cur, t, b)
         else
           -- the cart's: over the UI's box
           scissor(uiBox)

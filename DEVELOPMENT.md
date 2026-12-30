@@ -2809,7 +2809,8 @@ the UI canvas's blit until the next frame begins (`hd.uiLive`: set by the engine
 WoobleView placed the UI canvas, cleared by its `beginFrame` wrap). It is the live `hd.uiMap`: read it, never write or keep it. UI canvas pixel
 (x, y) lands at window (`x + x * sx`, `Y + y * sy`), `Y` = `topY` when `banded` and y < `split` (an
 upright battle's top band, moved up), else `y`; clip to `box` (or `topBox` / `lowBox` by band),
-each `{x, y, w, h}`. The Renderer may blit the UI canvas again in the same frame (a docked text
+each `{x, y, w, h}`. While `winSerial == serial` the intro's black bars were drawn across the whole view,
+open between the window rows `winTop` and `winBottom` (WoobOS puts them over its own boxes). The Renderer may blit the UI canvas again in the same frame (a docked text
 box apart): the first is the one placed, the rest are taken as done. Tags are weak: an image that is freed drops its tag. Keep the tagged
 image itself a real low-res picture: it is what shows whenever a frame falls back.
 
