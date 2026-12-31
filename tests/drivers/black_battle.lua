@@ -2,6 +2,7 @@
 -- as pictures in SHOT_DIR, with the frame times in driver.log. Set
 --   BW_W, BW_H the window   BW_HI=1 High Res Models   BW_DUAL=1 both screens   BW_NOFILL=1 Fill Screen off   BW_NOFIT=1 Battle Fit off
 --   BW_OWN=1 the game's own Pokemon   BW_OPEN=n a picture each n frames from the send-out
+--   BW_3D=1 Battle Scene on 3D   BW_SURF=1 surfing   BW_FLASH=1 Flash used   BW_SWIRL=1 the way into a battle first
 --   BW_FILM=n a picture each n frames of the whole move
 --   BW_AT zone:id,x,y       BW_MON, BW_FOE, BW_MOVE species and move   BW_TRAINER a trainer's number, or BW_FORMAT 1 double, 2 triple, 3 rotation: the first such trainer
 -- POKEPORT_GAME=black POKEPORT_DRIVER=<this file> lovec . --game=black
@@ -37,6 +38,7 @@ return function(game)
     L.modOptions[id] = L.modOptions[id] or {}
     L.modOptions[id].fill_screen = env("BW_NOFILL") == nil
     L.modOptions[id].battle_fit = env("BW_NOFIT") == nil
+    L.modOptions[id].battle_scene = env("BW_3D") and "overworld" or "classic"
     if env("BW_OWN") then
       local pack = "g9-battle-sprites-gen3"
       L.modOptions[pack] = L.modOptions[pack] or {}
@@ -58,6 +60,8 @@ return function(game)
     game.player, game.continue = p, nil
     require("src.core.game5.Lifecycle").write = function() return true end
     game:scene("field")
+    if p.services and env("BW_SURF") then p.services.surf = map end
+    if p.services and env("BW_FLASH") then p.services.flash = true end
     for _ = 1, 40 do frame() end
     shot("field")
     local trainer = tonumber(env("BW_TRAINER") or 0)
@@ -70,6 +74,7 @@ return function(game)
     end
     count, slow = 0, {}
     game:event(function(g)
+      if env("BW_SWIRL") then require("src.core.game5.Encounter").play(g, 1) end
       if trainer > 0 then g:fight("trainer", { trainerId = trainer })
       else g:fight("wild", { mon = g.battle:mon(tonumber(env("BW_FOE") or 506), 20) }) end
     end)
@@ -89,6 +94,7 @@ return function(game)
     local ex = L.exports[id]
     local hd = ex and ex._core and ex._core()
     log("wide", hd and hd.ds and hd.ds.stats.wide, "fitted", hd and hd.ds and hd.ds.stats.fitted)
+    log("spot", hd and hd.ds and hd.ds.stats.spot, "drawn", hd and hd.ds and hd.ds.stats.drawn, "err", hd and hd.ds and hd.ds.stats.error)
     local t = love.timer.getTime()
     for _ = 1, 60 do frame() end
     log("rest frame ms", (love.timer.getTime() - t) / 60 * 1000)

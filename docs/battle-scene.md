@@ -40,6 +40,24 @@ These games' own world is already in 3D, so their battles need no other mod: set
   towers over a Pikachu. The camera stays put here, so on Medium the biggest are scaled down to about
   2.3 m, and Accurate shrinks them only as far as the screen needs. Double battles keep the usual sizes.
 
+## Black and White
+
+These games' battles need no other mod either: set **Battle Scene** to **3D**, and instead of in an arena
+they take place on the map you're exploring.
+
+- Battles are set at an open spot near you: on the route, in town, in the cave or building you're in, or
+  out on the water while you surf. Trainer, double, triple and rotation battles too.
+- The game's own battle camera moves through that place as it does through its arenas: the sweep at the
+  start, the close-ups of moves, the slow drift while you think.
+- The season and the time of day are the ones outside.
+- In a dark cave, the battle shows the cave around you in a dim light, and at its full brightness once
+  you've used Flash.
+- Pokémon keep the game's own sizes, and **Battle Fit** keeps the tall ones' heads in view.
+- Places with no room for two Pokémon keep the game's arenas, and so do those with moving floors or curved
+  paths, such as the gyms of Nimbasa, Driftveil, Mistralton, Icirrus and Opelucid. So do battles held
+  elsewhere, such as link battles and the Battle Subway.
+- It needs Gen1Recomp 0.4.32 or later; with an older one, battles keep the arenas.
+
 The Battle Camera and the rest of this page are about the Gen 3 games.
 
 ## Where battles happen 🗺️

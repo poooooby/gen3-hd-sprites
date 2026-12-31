@@ -63,7 +63,8 @@ These games fill a wide window by themselves while you walk around, but show the
 small 4:3 picture. With **Fill Screen** on, the battle goes on to the edges:
 
 - In HeartGold and SoulSilver, the 3D world or the game's own backdrop reaches across the screen, and
-  so do the backgrounds, flashes and waves of moves. In Black and White it's the battle's 3D arena.
+  so do the backgrounds, flashes and waves of moves. In Black and White it's the battle's 3D arena, or
+  the map with Battle Scene on 3D.
 - The Pokémon, HP boxes, text and menus keep their usual size and place in the middle. Where a menu
   takes the battle's place, such as the Bag, the battle shows darkened around it.
 - On a phone held upright, the battle fills the space above and below.

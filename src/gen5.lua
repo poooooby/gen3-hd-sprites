@@ -68,18 +68,63 @@ function Gen5.backdrop(put, quad, image, x, y, ox, oy, across, down)
   end
 end
 
---- deps = { Wide = src/gen4wide.lua, option(key, default), log }. Returns the adapter: install(),
+--- deps = { Wide = src/gen4wide.lua, World = src/gen5world.lua, option(key, default), log }. Returns the adapter: install(),
 --- step(game), apply() the options, remove(); .active, .stats.
 function Gen5.new(deps)
   local A = { active = false, fill = false, fit = false, stats = {} }
   local G, Wide = love.graphics, deps.Wide
   local undo
+  local world, fails = nil, 0
+
+  local function fail(err)
+    fails = fails + 1
+    A.stats.error = tostring(err)
+    if fails == 1 then deps.log:warn("Battle Scene: %s", tostring(err)) end
+  end
 
   function A.apply()
+    A.enabled = deps.option("battle_scene", "classic") ~= "classic"
     A.fill = deps.option("fill_screen", true) == true
     A.fit = deps.option("battle_fit", true) == true
   end
-  function A.step() end
+
+  --- Each frame: the map's battle spots searched a little while its field is up, and the place a
+  --- battle will be in made ready while the way into it covers the screen.
+  local made
+  function A.step(game)
+    if not (A.active and A.enabled and world and fails < 3 and type(game) == "table") then return end
+    if game.mode == "field" then
+      made = nil
+      local ok, err = pcall(world.plan, world, game)
+      if not ok then fail(err) end
+    elseif game.mode == "encounter" and not made then
+      local ok, done, err = pcall(function()
+        local Camera = require("src.core.game5.battle.Camera")
+        return world:ready(game, Camera.project(Camera.action))
+      end)
+      if not ok or err then fail(err or done) end
+      made = done or not ok
+    end
+  end
+
+  -- a battle's spot on the map, or nil: the game's own arena. Battles held elsewhere than where the
+  -- player stands (a link battle, a recording, the Battle Subway, a lesson) keep theirs.
+  local at = {}
+  local function spotOf(b, route)
+    local game, place = b.game, b.place
+    if not (A.enabled and world and fails < 3 and game and place) then return nil end
+    if at.place == place then return at.spot end
+    at.place, at.spot = place, nil
+    if place == route or b.kind == "tutorial" or b.facility or b.duel or b.tape then return nil end
+    local ok, spot = pcall(function()
+      local zone = game.field:zone(game.player.map)
+      return zone and zone.background == place.background and world:spot(game) or nil
+    end)
+    if not ok or world.error then fail(world.error or spot) end
+    at.spot = ok and spot or nil
+    A.stats.spot = at.spot and ("%d,%d score %.2f"):format(at.spot.x, at.spot.z, at.spot.score) or "none"
+    return at.spot
+  end
 
   function A.install()
     if A.active then return true end
@@ -196,7 +241,54 @@ function Gen5.new(deps)
         end)
       end
       View.draw = mine
+      -- Battle Scene (an engine without what it draws through: the game's own arenas)
+      local okL, Lighting, Arena, Scene = pcall(function()
+        local L = require("src.core.game5.battle.Lighting")
+        local S = require("src.core.game5.battle.MoveScene")
+        if type(L.draw) ~= "function" or type(L.tint) ~= "function" or type(S.live) ~= "function" then error("the engine has no arena", 0) end
+        return L, require("src.core.game5.battle.Arena"), S
+      end)
+      local arena, mapped = okL and Lighting.draw or nil, nil
+      if okL and deps.World then
+        world = deps.World.new(G)
+        A.world = world
+        mapped = function(lighting, time, camera, b, ...)
+          local spot = b and spotOf(b, Arena.route)
+          if not spot then return arena(lighting, time, camera, b, ...) end
+          -- (the arena's sky alone: not its floor, nor what the Pokemon stand on)
+          local put = G.draw
+          G.draw = function(mesh, ...)
+            if mesh == lighting.stage or mesh == lighting.meshes[lighting.ground] then return end
+            return put(mesh, ...)
+          end
+          local okA, errA = pcall(arena, lighting, time, camera, b, ...)
+          G.draw = put
+          if not okA then error(errA, 0) end
+          local live = Scene.live(b)
+          local layer = live and live.layers and live.layers.field
+          if layer and layer.hidden then return end
+          local ok, drawn, err = pcall(world.draw, world, b.game, spot, camera)
+          if not (ok and drawn) then
+            fail(ok and err or drawn)
+            at.spot = nil
+            return arena(lighting, time, camera, b, ...)
+          end
+          A.stats.drawn = (A.stats.drawn or 0) + 1
+          local tint = Lighting.tint(layer)
+          if tint[4] > 0 then
+            G.push("all")
+            G.setShader()
+            G.setDepthMode()
+            G.setColor(tint[1] / 31, tint[2] / 31, tint[3] / 31, tint[4])
+            G.rectangle("fill", 0, 0, 256, 192)
+            G.pop()
+          end
+          G.setColor(1, 1, 1)
+        end
+        Lighting.draw = mapped
+      elseif not okL then deps.log:warn("Battle Scene: %s", tostring(Lighting)) end
       undo = function()
+        if mapped and Lighting.draw == mapped then Lighting.draw = arena end
         if View.draw == mine then View.draw = draw end
         if Motion.actor == fitted then Motion.actor = actor end
         if backdrop and Stage.backdrop == wider then Stage.backdrop = backdrop end
@@ -210,7 +302,8 @@ function Gen5.new(deps)
 
   function A.remove()
     if undo then undo() end
-    undo, A.active = nil, false
+    if world then world:release() end
+    undo, world, A.world, A.active = nil, nil, nil, false
   end
 
   return A

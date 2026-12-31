@@ -13,7 +13,7 @@ WoobleView is made for the Gen 3 games, and brings what it can to the older ones
 | Modern battle text box | ✅ | ✅ | – | – | – | – |
 | 3D battles in SuperVoxel69's world | ✅ | ✅ | – | – | – | – |
 | 3D battles in Papermon's world | ✅ | – | – | – | – | – |
-| 3D battles in the game's own world | – | – | – | – | ✅ | built in |
+| 3D battles in the game's own world | – | – | – | – | ✅ | ✅ |
 | Pokémon at their real sizes (3D battles) | ✅ | ✅ | – | – | ✅ | – |
 
 - **Gold, Silver and Crystal** keep the game's own framed battle screen, so their battles look
@@ -24,9 +24,9 @@ WoobleView is made for the Gen 3 games, and brings what it can to the older ones
   Pokémon at their real sizes. Their boxes
   and screens are the game's own, and so are their Pokémon unless your sprite mod draws them. Fill
   Screen takes their battles out to the edges of your screen.
-- **Black and White** already battle in 3D arenas of their own. Fill Screen shows those arenas across
-  your whole screen, and Battle Fit keeps big Pokémon's heads in view; everything else is the game's
-  own.
+- **Black and White** battle in 3D arenas of their own, or, with Battle Scene on 3D, on the map itself, with
+  no other mod. Fill Screen shows either across your whole screen, and Battle Fit keeps big Pokémon's
+  heads in view; everything else is the game's own.
 - **3D battles in the Gen 3 games** take place in the 3D world of a 3D overworld mod, so they need
   [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69) or
   [Papermon](https://github.com/Nexhas28/papermon) with its 3D view on

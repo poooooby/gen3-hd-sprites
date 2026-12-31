@@ -23,14 +23,14 @@ The Pokémon games were drawn for a small, square-ish screen. Played on a phone 
 they come out blocky and boxed in. WoobleView makes them look at home on the screen you're
 playing on. Pokémon are drawn sharp instead of as blown-up pixels, and battles stretch to fill
 your screen without black bars. And in the Gen 3 games, with a 3D overworld mod such as
-SuperVoxel69 or Papermon, your battles can take place in that same 3D world. In HeartGold and
-SoulSilver they can take place in the game's own, and on a wide screen their battles, and Black
-and White's, fill it from edge to edge.
+SuperVoxel69 or Papermon, your battles can take place in that same 3D world. In HeartGold,
+SoulSilver, Black and White they can take place in the game's own, and on a wide screen those
+battles fill it from edge to edge.
 
 It's a display mod for [Gen1Recomp](https://github.com/bryanthaboi/gen1recomp), made for FireRed,
 LeafGreen, Ruby, Sapphire and Emerald. Red, Blue, Yellow, Gold, Silver and Crystal get the sharp
-Pokémon too, HeartGold and SoulSilver the 3D battles and full-screen battles, and Black and White
-full-screen battles ([what works in which game](docs/games.md)).
+Pokémon too, and HeartGold, SoulSilver, Black and White the 3D battles and full-screen battles
+([what works in which game](docs/games.md)).
 
 ## ✨ What it does
 
@@ -74,7 +74,8 @@ the battle, and the left stick, the mouse wheel or a pinch zooms.
 
 HeartGold and SoulSilver are already in 3D, so their battles need no other mod: set **Battle Scene** to
 **3D** and they take place on the route, in the town or in the cave you're in, moves and all, with the
-Pokémon at their real sizes there too.
+Pokémon at their real sizes there too. Black and White do the same, with the game's own battle camera
+sweeping through the place you're in.
 
 Without a 3D overworld mod, Gen 3 battles keep the game's own backgrounds, sharp and fitted to your
 screen as ever.
@@ -92,7 +93,7 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
 | **Battle Fit** | On | Pokémon at your sprite mod's sizes, never cut off. |
 | **Fill Screen** | On | Battles and full screens fill your screen. |
 | **Battle Textbox** | On | The modern battle text box (Gen 3 games). |
-| **Battle Scene** | Classic | 3D: battles in SuperVoxel69's or Papermon's world while one is on, or in HeartGold's and SoulSilver's own. |
+| **Battle Scene** | Classic | 3D: battles in SuperVoxel69's or Papermon's world while one is on, or in HeartGold's, SoulSilver's, Black's and White's own. |
 | **3D Sizing** | Medium | How true to life the sizes are in 3D battles. |
 | **Battle Camera** | On | Look around and zoom in 3D battles with a controller, mouse or touch screen. |
 | **Camera Invert** | Off | Swap the camera's left-right, up-down, or both. |

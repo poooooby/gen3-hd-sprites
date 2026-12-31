@@ -323,7 +323,7 @@ local Motion5 = { camera = function() return "camera" end, actor = actor5 }
 package.loaded["src.core.game5.battle.Motion"] = Motion5
 package.loaded["src.core.game5.battle.BattleParty"] = { owns = function(mode) return mode == "party" end }
 local draw5, arena = View5.draw, 0
-local B = Gen5.new({ Wide = Wide, option = function() return true end })
+local B = Gen5.new({ Wide = Wide, log = { warn = function() end }, option = function() return true end })
 check(B.install() and B.active, "Black: installed")
 do -- a move's backdrop past the DS picture: on where its sheet is filled, mirrored elsewhere
   local quad = { setViewport = function(q, ...) q.at = { ... } end }
@@ -384,6 +384,86 @@ do -- doubles on two screens: no swelling while the camera draws back (more room
   package.loaded["src.core.game5.battle.Camera"] = kept
 end
 check(Motion5.actor == actor5, "...and removed")
+
+-- Black and White: the map under a battle
+do
+  local World5 = dofile("src/gen5world.lua")
+  local need, most = World5.needs(), 0
+  for _, n in ipairs(need) do most = most + n[3] end
+  -- a map drawn in letters: . floor, g tall grass, # wall, ~ water, ^ higher floor
+  local function map(rows, o)
+    o = o or {}
+    local kinds = { ["."] = { 1, 0 }, g = { 4, 4 }, ["#"] = { 1, 1 }, ["~"] = { 63, 2 }, ["^"] = { 1, 0, 32 } }
+    local field = { ids = {} }
+    local function at(x, y) return kinds[rows[y + 1] and rows[y + 1]:sub(x + 1, x + 1) or ""] end
+    package.loaded["src.core.game5.field.Forest"] = { height = function(_, _, x, y)
+      local k = at(math.floor(x + 0.5), math.floor(y + 0.5)) return k and k[3] or 0 end }
+    function field:zone() return { indoor = o.indoor ~= false, matrix = { width = 1, height = 1 } } end
+    function field:cell(_, cx, cy) if cx == 0 and cy == 0 then return 1, 1 end end
+    function field:mapName() return "m" end
+    function field:block() return {} end
+    function field:isRailMap() return false end
+    function field:curtains() return o.curtains end
+    function field:surface(_, x, y) local k = at(x, y) if k then return k[1], k[2] end end
+    return field
+  end
+  local function spots(field, x, y, water)
+    return World5.search(field, { map = "m", x = x, y = y }, water or false, need, most, function() end)
+  end
+  local room = {}
+  for y = 1, 20 do room[y] = "####################" end
+  for y = 3, 17 do room[y] = "##..............####" end
+  local list, reach = spots(map(room), 5, 5)
+  check(#list >= 1 and close(list[1].score, 1), "map battles: open ground is a whole spot")
+  check(reach(5, 5) and not reach(0, 0), "...of the ground the player reaches")
+  local own, clear = true, true
+  for _, s in ipairs(list) do
+    if s.z - 3 < 2 or s.z + 2 > 16 then own = false end
+    if s.z + 7 > 16 or s.x + 4 > 15 then clear = false end
+  end
+  check(own, "...both Pokemon on it")
+  check(clear, "...and nothing before the camera, where there is room for that")
+  check(#spots(map({ "#####", "#...#", "#...#", "#...#", "#####" }), 2, 2) == 0, "...none in a cramped room")
+  local steps = {}
+  for y = 1, 20 do steps[y] = room[y] end
+  for y = 3, 9 do steps[y] = "##^^^^^^^^^^^^^^####" end
+  local split = true
+  for _, s in ipairs((spots(map(steps), 5, 14))) do
+    local up, down = s.z - 3 <= 8, s.z + 2 <= 8
+    if up ~= down then split = false end
+  end
+  check(split, "...both on the same height")
+  local sea = {}
+  for y = 1, 20 do sea[y] = room[y]:gsub("%.", "~") end
+  check(#spots(map(sea), 5, 5) == 0 and #spots(map(sea), 5, 5, true) >= 1, "...on water only while surfing")
+  local hung = true
+  for _, s in ipairs((spots(map(room, { curtains = { { x = 2, y = 9 }, { x = 9, y = 9 } } }), 5, 5))) do
+    if s.z <= 9 and s.z + 5 >= 9 or s.z > 9 and s.z - 3 <= 9 then hung = false end
+  end
+  check(hung, "...no closed curtain in the way")
+  -- the battle's camera handed on: a point of the battle lands where the battle itself draws it
+  local e, t = { x = 6.7, y = 6.7, z = 17.3 }, { x = 0, y = 2.6, z = 0 }
+  local x, y, z = e.x - t.x, e.y - t.y, e.z - t.z
+  local r = math.sqrt(x * x + z * z)
+  local d = math.sqrt(r * r + y * y)
+  local cos, sin, pitch, up = z / r, x / r, y / d, r / d
+  local fy = 400
+  local v = World5.look({ lens = { own = {} } }, { eye = e, target = t, right = { x = cos, y = 0, z = -sin },
+    back = { x = sin * up, y = pitch, z = cos * up }, up = { x = -sin * pitch, y = up, z = -cos * pitch } }, 30, 40, fy)
+  local px, py, pz = 0.5, World5.FLOOR, 7
+  local dx, dy, dz = px - e.x, py - e.y, pz - e.z
+  local depth = -(sin * dx + cos * dz)
+  local far = up * depth - pitch * dy
+  local X, Y = 128 + fy * (cos * dx - sin * dz) / far, 96 - fy * (pitch * depth + up * dy) / far
+  -- (the field's: its shader's own steps, src/core/game5/field/Scene.lua)
+  local K = World5.K
+  local wx, wy, wz = (30 - v.x) * 16 + px * K, -v.raised, (40 - v.z) * 16 + pz * K
+  local ax, az = wx * v.rx + wz * v.rz, -wx * v.rz + wz * v.rx
+  local q = 1 - (wy * v.sin + az * v.cos) * v.inv
+  check(close(128 + v.scale * ax / q, X) and close(96 + v.scale * (az * v.sin - wy * v.cos) / q, Y),
+    "...the camera's picture of the map is the battle's own")
+  package.loaded["src.core.game5.field.Forest"] = nil
+end
 
 -- 3D Sizing
 local Size = dofile("src/gen4size.lua")

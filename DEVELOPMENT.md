@@ -442,6 +442,25 @@ on, some 60 moves put a picture behind the battlers (`MoveStage:backdrop`), cut 
 and `battle_fit`. In the game:
 `tests/drivers/black_battle.lua`; units in `tests/gen4_test.lua`.
 
+**Battle Scene** (`src/gen5world.lua`) wraps `Lighting.draw`: the arena's sky is drawn, its floor and
+platforms left out, then the field scene over it, through the camera of the battle. The field takes one
+from outside, `field.gateCamera` (`project` and `axis`); `World.look` fills it in from `Camera.project`'s
+eye, target and axes, `World.K` field units to a battle unit. It is told of a player who stands at the spot,
+its actors are hidden (`hideActors`), and all it lends is put back (`FIELD`, `SCENE`). A move that hides the
+scenery (`layers.field.hidden`) hides the map, and one that tints it tints the map.
+
+- **Spots:** `World.search`, a coroutine given 1 ms a frame while the field is up: at most `LIST` a map and
+  season, spread out, on level ground reached on foot (or by water while surfing), scored by `World.needs`.
+  Its `clear` tiles are where the camera passes, at rest and drawn back for the send-out; something in one
+  right before the camera costs the spot 12%, and between the drawn-back camera and the player's Pokemon
+  rules it out. Tall grass counts 0.6. The nearest is used.
+- **Arena kept:** no spot of `LEAST`; maps on rails or with moving floors (`NEVER`); a battle whose place
+  isn't the player's (`Arena.route`, a facility, a link battle, a recording); after three errors.
+- **Loaded ahead:** while the way into a battle plays (`mode == "encounter"`) the place is drawn once on a small
+  canvas, so its blocks are loaded.
+- **The map's rim:** blocks that belong to no map have buildings the current one doesn't know, an error in the
+  engine, which never draws them that near: `lenient` draws them without.
+
 ## Battle Fit
 
 The own-size rule below, the side shift and the player's drop apply to the classic backgrounds.
