@@ -53,6 +53,20 @@ When KantoGear's GEAR screens take the battle's menus to their own screen, nothi
 the bottom of the battle, so your Pokémon's HP box moves down into that space to sit level
 with your Pokémon's feet, upright or sideways, and always stays on the screen.
 
+### HeartGold, SoulSilver, Black and White
+
+These games fill a wide window by themselves while you walk around, but show their battles in a
+small 4:3 picture. With **Fill Screen** on, the battle goes on to the edges:
+
+- In HeartGold and SoulSilver, the 3D world or the game's own backdrop reaches across the screen, and
+  so do the backgrounds, flashes and waves of moves. In Black and White it's the battle's 3D arena.
+- The Pokémon, HP boxes, text and menus keep their usual size and place in the middle. Where a menu
+  takes the battle's place, such as the Bag, the battle shows darkened around it.
+- On a phone held upright, the battle fills the space above and below.
+- With the game's two screens shown one above the other, both keep their usual shape.
+
+It needs Gen1Recomp 0.4.25 or later.
+
 ## On a phone 📱
 
 Held upright, the text box runs full width above the touch controls and the battle grows into

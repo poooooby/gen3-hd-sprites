@@ -4,8 +4,8 @@
 
 Pick **WOOBLEVIEW** on the game's own OPTION screen, or open **OPTIONS → MODS → WoobleView**.
 Pressing B there takes you straight back. Battle Textbox and the 3D battle options only show in
-FireRed, LeafGreen, Ruby, Sapphire and Emerald. HeartGold and SoulSilver have one
-option, Battle Scene.
+FireRed, LeafGreen, Ruby, Sapphire and Emerald. HeartGold and SoulSilver have two
+options, Fill Screen and Battle Scene, and Black and White have Fill Screen.
 
 ## Sharp Pokémon
 
@@ -20,7 +20,7 @@ option, Battle Scene.
 | Option | Choices | Default | What it does |
 |---|---|---|---|
 | **Battle Fit** | On / Off | On | Pokémon at your sprite mod's own size, with one too big for its space shrunk just enough to fit. The camera pulls back if anything still doesn't fit. Off: your sprite mod's own sizes. Needs Battle HD. |
-| **Fill Screen** | On / Off | On | Battles and full screens fill your screen in any shape. Needs Battle Fit. Not in Gold, Silver and Crystal. |
+| **Fill Screen** | On / Off | On | Battles and full screens fill your screen in any shape. Needs Battle Fit. Not in Gold, Silver and Crystal. In HeartGold, SoulSilver, Black and White it is for battles, and needs no other option. |
 | **Battle Textbox** | On / Off | On | Ruby, Sapphire, Emerald, FireRed and LeafGreen: the battle's text box and menus redrawn as one sharp bar across the bottom, a quarter shorter, in each game's colours; the same bar after a catch, an evolution and an egg hatching. Off: the game's own boxes. Needs Battle HD. |
 
 More in [Fitting battles to your screen](fitting-the-screen.md).

@@ -4,6 +4,7 @@
 --             surf: on the water, t68: against trainer 68)
 --   HG_MOVE, HG_FOE   the move used and the foe's species     HG_OFF=1   Battle Scene CLASSIC
 --   HG_HI=1   High Res Models    HG_DUAL=1   both screens     HG_OPEN    pictures of the opening
+--   HG_NOFILL=1   Fill Screen off    HG_W, HG_H   the window
 -- POKEPORT_GAME=heartgold POKEPORT_DRIVER=<this file> lovec . --game=heartgold
 return function(game)
   -- (a driver takes the place of the game's own update: its mods' core.update is called here)
@@ -22,7 +23,7 @@ return function(game)
       g.captureScreenshot(function(d) local h=io.open(("%s/%02d_%s.png"):format(dir,want,name),"wb"); h:write(d:encode("png"):getString()); h:close(); got=true end)
       for _=1,5 do frame(); if got then break end end end
     local id="gen3-hd-sprites"
-    L.modOptions=L.modOptions or {}; L.modOptions[id]=L.modOptions[id] or {}; L.modOptions[id].battle_scene=env("HG_OFF") and "classic" or "overworld"
+    L.modOptions=L.modOptions or {}; L.modOptions[id]=L.modOptions[id] or {}; L.modOptions[id].fill_screen=env("HG_NOFILL")==nil; L.modOptions[id].battle_scene=env("HG_OFF") and "classic" or "overworld"
     L.events:emit("mod.options_changed",{mod=id,key="battle_scene",value="overworld"})
     game.options.highResModels=env("HG_HI")~=nil; game.options.dualScreen=env("HG_DUAL")~=nil; game:applyOptions(game.options)
     local Profile=require("src.core.game4.Profile"); local Roster=require("src.core.game4.battle.Roster")
@@ -56,7 +57,7 @@ return function(game)
     local hd=ex._core and ex._core(); if hd and hd.ds then log("spot",hd.ds.stats.spot,"drawn",hd.ds.stats.drawn,"err",hd.ds.stats.error) end
     log("opened; slow frames",table.concat(slow," "))
     for _=1,40 do frame() end
-    if not game.dualScreen then b.menu="field" end; for _=1,3 do frame() end; shot("rest")
+    if not game.dualScreen then b.menu="command"; for _=1,3 do frame() end; shot("menu"); b.menu="field" end; for _=1,3 do frame() end; shot("rest")
     local t=love.timer.getTime(); for _=1,60 do frame() end log("rest frame ms",(love.timer.getTime()-t)/60*1000)
     local s=0; b:_act(b.ally.moves[1])
     local worst=0

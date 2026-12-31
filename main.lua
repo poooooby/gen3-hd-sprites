@@ -64,12 +64,16 @@ return function(mod)
     end
     schema = kept
   end
-  -- (HeartGold and SoulSilver: Battle Scene alone, in the game's own 3D world)
-  if type(schema) == "table" and Engine.generation() == 4 then
+  -- (HeartGold and SoulSilver: Fill Screen, and Battle Scene in the game's own 3D world; Black and
+  -- White: Fill Screen)
+  if type(schema) == "table" and Engine.generation() >= 4 then
     local kept = {}
     for _, row in ipairs(schema) do
-      if type(row) == "table" and row.key == "battle_scene" then
+      if type(row) == "table" and row.key == "battle_scene" and Engine.generation() == 4 then
         row.description = "3D: battles take place in the game's own 3D world, at an open spot near where they started, moves and all. Dark caves and places with no room for two Pokemon keep the game's own backgrounds. CLASSIC: the game's own battle backgrounds."
+        kept[#kept + 1] = row
+      elseif type(row) == "table" and row.key == "fill_screen" then
+        row.description = "Battles fill your whole screen, out to the sides, as the game does while you walk about: the battle's background goes on to the edges, and shows darkened round the menus that cover it. Off: the game's 4:3 battle screen with bars beside it."
         kept[#kept + 1] = row
       end
     end
@@ -81,12 +85,14 @@ return function(mod)
 
   local hd = HD.new(love.graphics, { log = mod.log })
   local state = { active = false }
-  -- HeartGold and SoulSilver share none of what follows (src/gen4.lua): theirs is started here, and
+  -- HeartGold, SoulSilver, Black and White share none of what follows (src/gen4.lua, src/gen5.lua): theirs is started here, and
   -- the exports answer that nothing is drawn sharp, so a sprite mod draws its own way
   if Engine.generation() >= 4 then
-    local Gen4, World = loadSibling(mod, "src/gen4.lua"), loadSibling(mod, "src/gen4world.lua")
-    if Engine.generation() == 4 and Gen4 and World then
-      local ds = Gen4.new({ World = World, log = mod.log, option = function(key, default)
+    local four = Engine.generation() == 4
+    local Adapter = loadSibling(mod, four and "src/gen4.lua" or "src/gen5.lua")
+    local World, Wide = four and loadSibling(mod, "src/gen4world.lua") or nil, loadSibling(mod, "src/gen4wide.lua")
+    if Engine.generation() <= 5 and Adapter and Wide and (World or not four) then
+      local ds = Adapter.new({ World = World, Wide = Wide, log = mod.log, option = function(key, default)
         local ok, v = pcall(function() return mod.options:get(key) end)
         if ok and v ~= nil then return v end
         return default

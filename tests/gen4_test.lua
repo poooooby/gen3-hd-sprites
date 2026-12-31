@@ -46,7 +46,7 @@ local function map(f)
   end
   return fake(rows)
 end
-local w = World.new({})
+local w = World.new({}, nil)
 local function search(world, water, x, z)
   return World.search(world, 1, water, w.need, w.most, function() end, x, z)
 end
@@ -127,7 +127,7 @@ local view, frame = View.draw, Draw.frame
 local spot, option = { x = 1, z = 1, score = 1 }, "overworld"
 local fakeWorld = { new = function() return {
   ready = function() readied = (readied or 0) + 1 return readied == 2 end,
-  spot = function() return spot end, draw = function() return "sheet" end, plan = function() end, release = function() end } end }
+  spot = function() return spot end, draw = function() return { image = "sheet", w = 512, h = 256 } end, plan = function() end, release = function() end } end }
 local A = Gen4.new({ World = fakeWorld, log = { warn = function() end }, option = function() return option end })
 check(A.install() and A.active, "installed")
 local game = { scene = {}, modelDpi = 1 }
@@ -170,6 +170,117 @@ View.draw(battle())
 check(seen[1] == "own", "CLASSIC: the game's own backdrop")
 A.remove()
 check(View.draw == view and Draw.frame == frame, "removed: the engine's own functions back")
+
+-- Fill Screen: rectangles as wide as the DS picture go on to the layer's edges, others stay
+local Wide = dofile("src/gen4wide.lua")
+local function same(a, b) for i = 1, 4 do if a[i] ~= b[i] then return false end end return true end
+check(same({ Wide.reach(40, 10, 0, 0, 256, 192) }, { -40, -10, 336, 212 }), "a fade covers the whole layer")
+check(same({ Wide.reach(40, 10, 0, 144, 256, 48) }, { -40, 144, 336, 58 }), "the text box's ground goes down and out")
+check(same({ Wide.reach(40, 10, 0, 40, 256, 8) }, { -40, 40, 336, 8 }), "a band only out")
+check(same({ Wide.reach(40, 10, 16, 144, 216, 32) }, { 16, 144, 216, 32 }), "a box stays")
+local filled
+local R = { rectangle = function(_, x, _, w) filled = { x, w } end }
+local rectangle = R.rectangle
+Wide.fills(R, 40, 0, function() R.rectangle("fill", 0, 0, 256, 192) end)
+check(filled[1] == -40 and filled[2] == 336 and R.rectangle == rectangle, "love's own rectangle widened and put back")
+check(not pcall(Wide.fills, R, 40, 0, function() error("x") end) and R.rectangle == rectangle, "...after an error too")
+
+-- a sheet: every spot of the screen painted where the sheet, repeating, is looked up
+local function sheets(ox, oy, x0, y0, x1, y1)
+  local tx, ty, sx, sy, stack, box, spots = 0, 0, 1, 1, {}, nil, {}
+  local S = {}
+  local function nop() end
+  S.newCanvas = function() return { setFilter = nop, setWrap = nop, release = nop } end
+  S.reset, S.setCanvas, S.clear, S.setShader, S.setBlendMode = nop, nop, nop, nop, nop
+  S.push = function() stack[#stack + 1] = { tx, ty, sx, sy } end
+  S.pop = function() tx, ty, sx, sy = unpack(table.remove(stack)) end
+  S.translate = function(x, y) tx, ty = tx + sx * x, ty + sy * y end
+  S.scale = function(x, y) sx, sy = sx * x, sy * y end
+  S.setScissor = function(...) box = { ... } end
+  local s
+  s = Wide.sheet(S, nil, { ox = ox, oy = oy, dpi = 2, x0 = x0, y0 = y0, x1 = x1, y1 = y1 }, function()
+    spots[#spots + 1] = { tx, ty, sx, sy, box }
+  end)
+  -- the picture's own point shown at a point of the screen
+  return function(px, py)
+    local x, y, found = px % s.w, py % s.h, nil
+    for _, p in ipairs(spots) do
+      local b = p[5]
+      local u, v = (x - p[1]) / p[3], (y - p[2]) / p[4]
+      if x >= b[1] and x < b[1] + b[3] and y >= b[2] and y < b[2] + b[4] and u >= x0 and u <= x1 and v >= y0 and v <= y1 then found = { u, v } end
+    end
+    return found
+  end
+end
+local world = sheets(46, 2, -46, -2, 302, 194)
+for _, p in ipairs({ { 0.5, 0.5 }, { -45.5, -1.5 }, { 301.5, 193.5 }, { 128.5, 96.5 }, { -0.5, 100.5 } }) do
+  local at = world(p[1], p[2])
+  check(at and close(at[1], p[1]) and close(at[2], p[2]), "the world where the screen shows it " .. p[1])
+end
+local flat = sheets(46, 60, 0, 0, 256, 144)
+local at = flat(-10.5, 20.5)
+check(at and close(at[1], 10.5) and close(at[2], 20.5), "past the left edge the game's backdrop mirrored")
+at = flat(266.5, 150.5)
+check(at and close(at[1], 245.5) and close(at[2], 137.5), "...and past the right and the bottom")
+
+-- Fill Screen on: painted on the engine's layer, the game's own functions back after
+local layer = { x = 80, y = 0, width = 672, height = 384, modelDpi = 1 }
+local engineLayer = { draw = function(g, _, _, _, paint) g.layer = layer paint(layer) end }
+package.loaded["src.core.ds.FieldLayer"] = engineLayer
+G.getCanvas = function() return { { "lcd" } } end
+G.origin = function() end
+G.push, G.pop, G.setColor, G.rectangle = function() end, function() end, function() end, function() end
+G.scale = function() end
+local laid
+local wideOf = {}
+for k, v in pairs(Wide) do wideOf[k] = v end
+wideOf.lay = function(_, sheet, dim) laid = { sheet.image, dim } end
+spot, option = { x = 1, z = 1, score = 1 }, "overworld"
+local fill = true
+A = Gen4.new({ World = fakeWorld, Wide = wideOf, log = { warn = function() end },
+  option = function(key) if key == "fill_screen" then return fill end return option end })
+check(A.install() and A.fill, "installed with Fill Screen")
+game = { scene = {}, modelDpi = 1, canvas = "lcd", screen = function() end }
+View.draw(battle())
+check(laid and laid[1] == "sheet" and laid[2] == 0 and seen[1] ~= "sheet", "the world laid over the layer, not under the picture alone")
+check(game.layerVeil == 0 and ui.field.scene == "own", "...and all is put back")
+b = battle()
+b.phase, b.menu = "choose", "command"
+View.draw(b)
+check(laid[2] > 0, "darker round a menu")
+G.getCanvas = function() return "a wipe's copy" end
+laid = nil
+View.draw(battle())
+check(not laid and seen[1] == "sheet", "a copy of the picture stays 4:3")
+G.getCanvas = function() return { { "lcd" } } end
+fill = false
+A.apply()
+View.draw(battle())
+check(not laid, "Fill Screen off: 4:3")
+A.remove()
+check(View.draw == view, "removed")
+
+-- Black and White
+local Gen5 = dofile("src/gen5.lua")
+local calls = {}
+local View5 = { draw = function(_, _, _, screen) calls[#calls + 1] = { screen, game.layer } end }
+package.loaded["src.core.game5.battle.View"] = View5
+package.loaded["src.core.game5.battle.Motion"] = { camera = function() return "camera" end }
+package.loaded["src.core.game5.battle.BattleParty"] = { owns = function(mode) return mode == "party" end }
+local draw5, arena = View5.draw, 0
+local B = Gen5.new({ Wide = Wide, option = function() return true end })
+check(B.install() and B.active, "Black: installed")
+local scene = { art = { background = function() arena = arena + 1 end } }
+game.layer = nil
+View5.draw(scene, { game = game, mode = "commands" }, 0, nil)
+check(calls[1][2] == layer and arena == 0, "...a battle on the layer")
+View5.draw(scene, { game = game, mode = "party" }, 0, nil)
+check(arena == 1, "...the arena round the party")
+game.layer = nil
+View5.draw(scene, { game = game, mode = "commands" }, 0, 2)
+check(calls[3][1] == 2 and calls[3][2] == nil, "...the lower screen left alone")
+B.remove()
+check(View5.draw == draw5, "...and removed")
 
 print(string.format("%d/%d checks passed (gen3-hd-sprites gen4)", passed, passed + failed))
 os.exit(failed == 0 and 0 or 1)

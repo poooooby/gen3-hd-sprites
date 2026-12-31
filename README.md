@@ -24,11 +24,13 @@ they come out blocky and boxed in. WoobleView makes them look at home on the scr
 playing on. Pokémon are drawn sharp instead of as blown-up pixels, and battles stretch to fill
 your screen without black bars. And in the Gen 3 games, with a 3D overworld mod such as
 SuperVoxel69 or Papermon, your battles can take place in that same 3D world. In HeartGold and
-SoulSilver they can take place in the game's own.
+SoulSilver they can take place in the game's own, and on a wide screen their battles, and Black
+and White's, fill it from edge to edge.
 
 It's a display mod for [Gen1Recomp](https://github.com/bryanthaboi/gen1recomp), made for FireRed,
 LeafGreen, Ruby, Sapphire and Emerald. Red, Blue, Yellow, Gold, Silver and Crystal get the sharp
-Pokémon too, and HeartGold and SoulSilver the 3D battles ([what works in which game](docs/games.md)).
+Pokémon too, HeartGold and SoulSilver the 3D battles and full-screen battles, and Black and White
+full-screen battles ([what works in which game](docs/games.md)).
 
 ## ✨ What it does
 
@@ -46,6 +48,9 @@ fit, it's shrunk just enough, or the camera pulls back for a moment. Move effect
 the edges of your screen. Turn on **Fill Screen** and battles, menus, the Pokédex, the summary,
 the bag and the intro fill any screen shape. On a phone held upright, the battle fills the space
 above the text box and the touch controls.
+
+HeartGold, SoulSilver, Black and White fill a wide window while you walk around, and with Fill
+Screen their battles do too, moves and all.
 
 In every Gen 3 game, the battle's text box and menus become one sharp, modern bar across the
 bottom of the screen, in the game's own colours, and the same bar shows after a catch, when a

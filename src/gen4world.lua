@@ -3,11 +3,13 @@
 -- camera (the field scene takes one in scene.shot, as its own wipes for the legendary Pokemon do).
 -- Nothing of the game's is copied or kept: its scene draws, from the player's cartridge.
 --
---   World.new(G)                    a world (one per game)
+--   World.new(G, Wide)              a world (one per game); Wide = src/gen4wide.lua; w.wide: battles
+--                                   fill the window, so what is made ahead is made that wide
 --   w:plan(game)                    a step of the map's battle spots, ahead of any battle
 --   w:spot(game, battle)            the battle's spot { x, z, y }, or nil (none on this map)
---   w:draw(game, spot)              the picture, a 512 x 256 canvas in DS pixels: the world at its
---                                   top left (256 x 192), mirrored past its edges
+--   w:draw(game, spot, host)        the picture: a sheet { image, w, h } (Wide.sheet), the world under
+--                                   the DS picture and as far round it as host, a layer of the
+--                                   engine's (src/core/ds/FieldLayer.lua), is wider; nil: no wider
 --
 -- Units: the field's, 16 to a tile, x east, y up, z south. DS pixels: 256 x 192.
 
@@ -72,8 +74,8 @@ function World.needs(at)
   return order
 end
 
-function World.new(G)
-  local w = setmetatable({ G = G, maps = {} }, World)
+function World.new(G, Wide)
+  local w = setmetatable({ G = G, Wide = Wide, maps = {} }, World)
   w.shot, w.at = World.camera()
   w.need = World.needs(w.at)
   for _, n in ipairs(w.need) do w.most = (w.most or 0) + n[3] end
@@ -228,25 +230,28 @@ local INSIDE = [[
   }
 ]]
 
--- the picture's canvases, made again when the game's own screen changes its samples (High Res Models)
-local function canvases(self, dpi)
-  if self.view and self.dpi == dpi then return end
-  if self.view then self.view:release() self.sheet:release() end
+-- the size of what is drawn on, in the game's units (512 x 384 a DS picture), and its samples
+local function span(game, host)
+  if host then return host.width, host.height, host.modelDpi or 1 end
+  return 512, 384, game.modelDpi or 1
+end
+
+-- the picture's canvas, made again when the screen's shape or samples (High Res Models) change
+local function canvases(self, w, h, dpi)
+  if self.view and self.dpi == dpi and self.w == w and self.h == h then return end
+  if self.view then self.view:release() end
   local G = self.G
-  self.dpi = dpi
-  self.view = G.newCanvas(512, 384, { dpiscale = dpi })
-  self.sheet = G.newCanvas(512, 256, { dpiscale = 2 * dpi })
-  self.sheet:setFilter(dpi > 1 and "linear" or "nearest", "nearest")
-  self.sheet:setWrap("repeat", "repeat")
+  self.w, self.h, self.dpi = w, h, dpi
+  self.view = G.newCanvas(w, h, { dpiscale = dpi })
   self.inside = self.inside or G.newShader(INSIDE)
-  self.inside:send("rim", { 1.5 / (256 * dpi), 1.5 / (192 * dpi) })
+  self.inside:send("rim", { 3 / (w * dpi), 3 / (h * dpi) })
 end
 
 function World:plan(game)
   local p = game.player
   if not (p and p.map and game.world) or World.dark(game, p.map) then return end
   -- (made ahead, so the first battle doesn't wait for them)
-  canvases(self, game.modelDpi or 1)
+  canvases(self, span(game, self.wide and game.wide or nil))
   local e = entry(self, game, p.map, false)
   if e.co then return advance(e, clock() + World.STEP_SEC) end
   if p.travel == "surf" then
@@ -260,14 +265,13 @@ end
 function World:ready(game, battle)
   local p = game.player
   if not (p and p.map and game.world and game.scene) or World.dark(game, p.map) then return true end
-  canvases(self, game.modelDpi or 1)
   local e = entry(self, game, p.map, battle.terrain == 7)
   if e.co then
     advance(e, clock() + World.STEP_SEC * 2)
     return false
   end
   local spot = self:spot(game, battle)
-  if spot then self:draw(game, spot) end
+  if spot then self:draw(game, spot, self.wide and game.wide or nil) end
   return true
 end
 
@@ -286,23 +290,48 @@ function World:spot(game, battle)
 end
 
 function World:release()
-  if self.view then self.view:release() self.sheet:release() end
+  if self.view then self.view:release() end
   if self.inside then self.inside:release() end
+  if self.sheet then self.sheet.image:release() end
   self.view, self.sheet, self.inside = nil, nil, nil
+end
+
+-- The field scene draws as wide as the layer it is given, but leans its camera for it, and the
+-- battlers' feet would leave the ground: it is told of a DS picture until its camera is set, and of
+-- the layer from its first material on.
+local function widened(scene, Shading, w, h, draw)
+  local prepare, bind = scene.prepareScreen, Shading.bind
+  scene.prepareScreen = function(s, ...)
+    prepare(s, ...)
+    s.spanX, s.spanY = 512, 384
+  end
+  Shading.bind = function(program, ...)
+    if program == scene.shader then
+      scene.spanX, scene.spanY = w, h
+      program:send("dots", { w / 2, h / 2 })
+    end
+    return bind(program, ...)
+  end
+  local ok, err = pcall(draw)
+  scene.prepareScreen, Shading.bind = nil, bind
+  scene.spanX, scene.spanY = w, h
+  if not ok then error(err, 0) end
 end
 
 -- what the scene and its world lend the battle's picture, each put back after it
 local KEEP = { "shot", "zoom", "tilt", "trail", "view", "over", "shown", "light", "passage", "lifting", "pass" }
 
-function World:draw(game, spot)
+function World:draw(game, spot, host)
   local G, scene, world = self.G, game.scene, game.world
-  canvases(self, game.modelDpi or 1)
+  local w, h, dpi = span(game, host)
+  canvases(self, w, h, dpi)
   local Actors, Trees = require("src.core.game4.Actors"), require("src.core.game4.field.Trees")
   local kept = {}
   for _, k in ipairs(KEEP) do kept[k] = scene[k] end
   local objects, focus, legend = rawget(world, "objects"), world.focus, world.legend
   local all = world.objects
   scene.shot, scene.zoom, scene.tilt = self.shot, 1, 0
+  self.shot.reach = max(1, w / 512, h / 384)
   scene.passage, scene.lifting, scene.pass = nil, nil, nil
   self.trail = self.trail or setmetatable({}, getmetatable(scene.trail))
   scene.trail = self.trail
@@ -316,30 +345,30 @@ function World:draw(game, spot)
     return list
   end
   local hero = { x = spot.x, z = spot.z, y = spot.y, dir = "up", frame = 0, sprite = 0, hidden = true }
+  local fieldHost = game.fieldHost
+  local ox, oy = (w - 512) / 4, (h - 384) / 4
   G.push("all")
   local ok, err = pcall(function()
     G.reset()
-    G.setCanvas({ self.view, depthstencil = game.depth })
+    G.setCanvas({ self.view, depthstencil = (host or game).depth })
     G.clear(0, 0, 0, 1, 0, 1)
-    scene:draw(game.player.map, spot.x, spot.z, { hero }, game.time)
-    G.reset()
-    G.setCanvas(self.sheet)
-    G.clear(0, 0, 0, 1)
-    G.setBlendMode("replace", "premultiplied")
-    G.setShader(self.inside)
-    -- (past its edges the picture goes on mirrored: a move that shakes the backdrop shows no gap)
-    for x = 0, 1 do
-      local at, sx = x == 0 and 0 or 512, x == 0 and 0.5 or -0.5
-      G.setScissor(0, 0, 512, 192)
-      G.draw(self.view, at, 0, 0, sx, 0.5)
-      G.setScissor(0, 192, 512, 32)
-      G.draw(self.view, at, 384, 0, sx, -0.5)
-      G.setScissor(0, 224, 512, 32)
-      G.draw(self.view, at, 256, 0, sx, -0.5)
+    if spot.sky then
+      G.setColor(spot.sky)
+      G.rectangle("fill", 0, 0, w, h / 2)
+      G.setColor(1, 1, 1)
     end
-    G.setScissor()
+    local function draw() scene:draw(game.player.map, spot.x, spot.z, { hero }, game.time) end
+    if host then
+      game.fieldHost = host
+      G.translate(2 * ox, 2 * oy)
+      widened(scene, require("src.core.game4.field.Shading"), w, h, draw)
+    else draw() end
+    -- (past its edges the picture goes on mirrored: a move that shakes the backdrop shows no gap)
+    self.sheet = self.Wide.sheet(G, self.sheet, { ox = ox, oy = oy, dpi = 2 * dpi, shader = self.inside,
+      x0 = -ox, y0 = -oy, x1 = 256 + ox, y1 = 192 + oy }, function() G.draw(self.view, -ox, -oy, 0, 0.5, 0.5) end)
   end)
   G.pop()
+  game.fieldHost = fieldHost
   world.objects, world.focus, world.legend = objects, focus, legend
   for _, k in ipairs(KEEP) do scene[k] = kept[k] end
   if not ok then return nil, err end

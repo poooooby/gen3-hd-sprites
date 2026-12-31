@@ -377,13 +377,23 @@ UI across the width, the enemy's HP box up at the top, the scene growing between
 
 They draw nothing through the Renderer: `Game4` paints its own 512 x 384 canvas. `main.lua`
 starts `Gen4.new` in place of everything above when `Engine.generation() == 4`, defines only the
-`battle_scene` option and leaves the exports answering that nothing is drawn sharp. G1R knows the
+`battle_scene` and `fill_screen` options and leaves the exports answering that nothing is drawn sharp. G1R knows the
 `gen4` target from 0.4.22; an older one refuses the manifest, hence `game_version`.
 
 - **Backdrop:** `View.draw` is wrapped to lend the battle's `ui.field.scene` (and nothing for the
   ground, `near` / `far`) and, for moves, `ui.pictures.scenery`: the layer `battle/anim/Draw.lua`
-  shakes, tints and fades. All are put back after each draw. The picture is 512 x 256, mirrored past
-  256 x 192, as moves scroll it.
+  shakes, tints and fades. All are put back after each draw. The picture is a sheet (`Wide.sheet`), at
+  least 512 x 256, repeating, mirrored past what the screen shows, as moves scroll it.
+- **Fill Screen** (`src/gen4wide.lua`, shared with Black and White): the engine paints its field on
+  a layer larger than the DS picture (`src/core/ds/FieldLayer.lua`, 0.4.25 on) and battles not. The
+  battle's `View.draw` runs inside `FieldLayer.draw`, so the engine presents it like the field. While
+  it runs, `love.graphics.rectangle` widens fills as wide as the DS picture (fades, flashes, the text
+  box's ground). A draw onto any other canvas (a wipe's copy) stays 4:3.
+  - The field scene leans its camera when it is told of a wider picture, which would lift the
+    battlers off the ground: `widened` (gen4world.lua) tells it 512 x 384 until `Shading.bind`.
+  - `Gen4.painter` widens the move painter's canvases. The scenery goes on through a wider quad; a
+    move's own background holds leftover tiles past 256, so its mirror image is painted beside it,
+    cut by the shader (`cell`): scissors take whole units only, a gap at 3.75 samples to a unit.
 - **Finer moves:** `Draw.lua` paints on 256 x 192 canvases made with the graphics module it is
   passed. `Gen4.painter` stands in for that module: finer canvases, and a `unit` uniform in its
   shader. If the shader's `effect` line changes, moves fall back to the game's own coarser picture.
@@ -396,6 +406,13 @@ starts `Gen4.new` in place of everything above when `Engine.generation() == 4`, 
   battle's first frame has only the game's own loading. (A driver replaces the game's update: call
   `core.update` in it, or none of this runs.)
 - **Checks:** `luajit tests/gen4_test.lua`, and in the game `tests/drivers/heartgold_battle.lua`.
+
+### Black and White (`src/gen5.lua`)
+
+Their battles are drawn in 3D arenas by a shader that follows the transform, so `Gen5` only runs
+`battle/View.lua`'s `draw` inside the wide layer, and draws the arena itself round the Bag and the
+party, where the engine doesn't. `fill_screen` is the only option. In the game:
+`tests/drivers/black_battle.lua`; units in `tests/gen4_test.lua`.
 
 ## Battle Fit
 

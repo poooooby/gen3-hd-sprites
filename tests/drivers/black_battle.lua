@@ -1,0 +1,91 @@
+-- Black's or White's battles, in the game: the arena as it opens, the command menu, a move and the Bag,
+-- as pictures in SHOT_DIR, with the frame times in driver.log. Set
+--   BW_W, BW_H the window   BW_HI=1 High Res Models   BW_DUAL=1 both screens   BW_NOFILL=1 Fill Screen off
+--   BW_AT zone:id,x,y       BW_FOE, BW_MOVE species and move   BW_TRAINER a trainer's number
+-- POKEPORT_GAME=black POKEPORT_DRIVER=<this file> lovec . --game=black
+return function(game)
+  local env, RT, none = os.getenv, require("src.mods.Runtime"), function() end
+  local dir = env("SHOT_DIR")
+  local f = io.open(dir .. "/driver.log", "w")
+  local function log(...) local t = { ... } for i = 1, select("#", ...) do t[i] = tostring(t[i]) end f:write(table.concat(t, " "), "\n") f:flush() end
+  local slow, count = {}, 0
+  local function frame()
+    local t = love.timer.getTime()
+    coroutine.yield()
+    count = count + 1
+    local ms = (love.timer.getTime() - t) * 1000
+    if ms > 16 then slow[#slow + 1] = ("%d:%.0f"):format(count, ms) end
+  end
+  local n = 0
+  local function shot(name)
+    n = n + 1
+    local got, want = false, n
+    love.graphics.captureScreenshot(function(d)
+      local h = io.open(("%s/%02d_%s.png"):format(dir, want, name), "wb") h:write(d:encode("png"):getString()) h:close() got = true
+    end)
+    for _ = 1, 5 do frame() if got then break end end
+  end
+  local ok, err = xpcall(function()
+    love.window.setMode(tonumber(env("BW_W") or 1280), tonumber(env("BW_H") or 720), { resizable = true, vsync = 0 })
+    love.audio.setVolume(0)
+    frame()
+    local L, id = game.mods, "gen3-hd-sprites"
+    log("mod", L.exports[id] ~= nil)
+    L.modOptions = L.modOptions or {}
+    L.modOptions[id] = L.modOptions[id] or {}
+    L.modOptions[id].fill_screen = env("BW_NOFILL") == nil
+    L.events:emit("mod.options_changed", { mod = id, key = "fill_screen" })
+    game.host.highResModels = env("BW_HI") ~= nil
+    game.dualScreen = env("BW_DUAL") ~= nil
+    game:applyDisplay()
+    local p = require("src.core.game5.Profile").new(game.version)
+    p.name, p.stage, p.starter, p.postgame = "Hilbert", 65, 495, true
+    local map, x, y = (env("BW_AT") or "zone:41,10,5"):match("([^,]+),(%d+),(%d+)")
+    p.map, p.x, p.y, p.dir = map, tonumber(x), tonumber(y), "up"
+    p.party = {}
+    for i, s in ipairs({ 497, 500, 503 }) do p.party[i] = game.battle:mon(s, 40 + i * 5) end
+    local move = tonumber(env("BW_MOVE") or 0)
+    if move > 0 then p.party[1].moves[1] = { id = move, pp = game.battle:move(move).pp } end
+    game.player, game.continue = p, nil
+    require("src.core.game5.Lifecycle").write = function() return true end
+    game:scene("field")
+    for _ = 1, 40 do frame() end
+    shot("field")
+    local trainer = tonumber(env("BW_TRAINER") or 0)
+    count, slow = 0, {}
+    game:event(function(g)
+      if trainer > 0 then g:fight("trainer", { trainerId = trainer })
+      else g:fight("wild", { mon = g.battle:mon(tonumber(env("BW_FOE") or 506), 20) }) end
+    end)
+    local b, shots = game.battle, 0
+    for i = 1, 3000 do
+      frame()
+      if game.mode == "battle" and i % 55 == 0 and shots < 6 then shots = shots + 1 shot("open") end
+      if game.mode == "battle" and b.mode == "commands" then break end
+      if i % 20 == 0 then game:press("a") end
+    end
+    log("opened", b.mode, "slow frames", table.concat(slow, " "))
+    for _ = 1, 30 do frame() end
+    shot("commands")
+    local ex = L.exports[id]
+    local hd = ex and ex._core and ex._core()
+    log("wide", hd and hd.ds and hd.ds.stats.wide)
+    local t = love.timer.getTime()
+    for _ = 1, 60 do frame() end
+    log("rest frame ms", (love.timer.getTime() - t) / 60 * 1000)
+    local function press(key, frames) game:press(key) for _ = 1, frames or 12 do frame() end end
+    b.cursor = 2
+    press("a", 30)
+    shot("bag")
+    press("b", 30)
+    b.cursor = 1
+    press("a")
+    shot("moves")
+    press("a", 1)
+    for i = 1, 5 do for _ = 1, 30 do frame() end shot("move") end
+    log("done")
+  end, debug.traceback)
+  if not ok then log("ERROR", err) end
+  f:close()
+  love.event.quit(0)
+end
