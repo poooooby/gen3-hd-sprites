@@ -345,6 +345,28 @@ check(close(got.scale * 100, 124 - Gen5.HEAD), "...a tall one ends under the top
 View5.draw(view5, { game = game, mon = { rows = 100 }, effect = {} }, 0, 2)
 check(close(got.scale * 100, (124 - Gen5.HEAD) / 4), "...measured at rest while it comes out of its Ball")
 B.remove()
+do -- doubles on two screens: no swelling while the camera draws back (more room on the way than at its ends)
+  local kept = package.loaded["src.core.game5.battle.Camera"]
+  package.loaded["src.core.game5.battle.Camera"] = { action = {} }
+  local small, large = {}, {}
+  Motion5.isMulti = function() return true end
+  Motion5.menuView = function(b) local u = math.min(1, b.elapsed) return nil, u, large, b.cut and large or small end
+  Motion5.actor = function(b) local u = math.min(1, b.elapsed) return { scale = 2 - u, ground = 83 + 40 * u } end
+  local plain = Motion5.actor
+  B.install()
+  local function at(elapsed, more)
+    local b = { game = game, mon = { rows = 100 }, mode = "moves", elapsed = elapsed, format = 1 }
+    for k, v in pairs(more or {}) do b[k] = v end
+    View5.draw(view5, b, 0, 2)
+    return got.scale
+  end
+  check(close(at(0), 0.8) and close(at(1), 1) and at(0.5) <= 1 and at(0.9) <= 1, "Black, doubles: between its sizes at the two ends")
+  check(close(at(1, { cut = true, mode = "commands", pageBefore = "target", heroBefore = 1, hero = 2 }), 1), "...its last size as the next one's turn begins")
+  B.remove()
+  check(Motion5.actor == plain, "...and removed")
+  Motion5.isMulti, Motion5.menuView, Motion5.actor = nil, nil, actor5
+  package.loaded["src.core.game5.battle.Camera"] = kept
+end
 check(Motion5.actor == actor5, "...and removed")
 
 -- 3D Sizing

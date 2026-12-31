@@ -11,6 +11,7 @@ local Gen5 = {}
 
 Gen5.DIM = 0.55    -- how much darker the arena is round a menu
 Gen5.HEAD = 3      -- the rows kept free over a head
+Gen5.TURNED = 5    -- seconds into a menu when its camera has long come to rest
 
 --- The size, 1 or less, at which a Pokemon `rows` tall over the ground (in its art), drawn `scale`
 --- times with its feet at `ground`, stays under the row `top`.
@@ -85,6 +86,7 @@ function Gen5.new(deps)
     local ok, err = pcall(function()
       local View = require("src.core.game5.battle.View")
       local Motion = require("src.core.game5.battle.Motion")
+      local hasCamera, Camera = pcall(require, "src.core.game5.battle.Camera")
       local Party = require("src.core.game5.battle.BattleParty")
       local FieldLayer = require("src.core.ds.FieldLayer")
       for _, f in ipairs({ { View, "draw" }, { Motion, "camera" }, { Motion, "actor" }, { Party, "owns" }, { FieldLayer, "draw" } }) do
@@ -97,13 +99,40 @@ function Gen5.new(deps)
       local still, of = {}, {}
       setmetatable(still, of)
       still.effect = false
+      -- (doubles and triples on two screens: the camera draws back or in as a move is picked, and the
+      -- game's own size changes with it. On the way there is more room over a tall one than at either
+      -- end, and it would swell and shrink again: it stays within its sizes at the two ends. The turn of
+      -- the next Pokemon begins with a cut, and a way in from there: its size at the end from the cut on)
+      local ends = setmetatable({ effect = false }, of)
+      local picking = { moves = true, target = true }
+      local function turning(b, compact)      -- whether it is under way, and whether only its end counts
+        if compact or b.effect or b.mode == "message" or b.mode == "done" then return false end
+        if not hasCamera or type(Motion.menuView) ~= "function" or not (Motion.isMulti and Motion.isMulti(b)) then return false end
+        local t = math.floor(b.elapsed * 60 + 1e-6)
+        local _, share, old, new = Motion.menuView(b, b.cameraStart or Camera.action, t)
+        if share > 0 and share < 1 and old ~= new then return true, false end
+        local cut = share == 1 and t < 60 and b.format ~= 3 and picking[b.pageBefore] and not picking[b.mode] and b.heroBefore ~= b.hero
+        return cut, cut
+      end
+      local function at_end(elapsed, rows, mon, back, ...)
+        ends.elapsed = elapsed
+        local p = actor(ends, mon, back, Motion.camera(ends, false), false, ...)
+        return p.scale * Gen5.fitted(rows, p.scale, p.ground, top)
+      end
       local function fitted(b, mon, back, camera, compact, ...)
         local p = actor(b, mon, back, camera, compact, ...)
         if not (A.fit and art and type(mon) == "table") then return p end
         of.__index = b
         local rest = b.effect and actor(still, mon, back, camera, compact, ...) or p
         local at, _, frame = art:pose(mon, 0, back)
-        local size = Gen5.fitted(Gen5.rows(at, frame), rest.scale, rest.ground, top)
+        local rows = Gen5.rows(at, frame)
+        local size = Gen5.fitted(rows, rest.scale, rest.ground, top)
+        local under, last = turning(b, compact)
+        if under then
+          local most = at_end(Gen5.TURNED, rows, mon, back, ...)
+          if not last then most = math.max(most, at_end(0, rows, mon, back, ...)) end
+          size = math.min(size, most / rest.scale)
+        end
         if size < 1 then
           p.scale = p.scale * size
           A.stats.fitted = size

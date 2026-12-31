@@ -432,7 +432,10 @@ Their battles are drawn in 3D arenas by a shader that follows the transform, so 
 party, where the engine doesn't. **Battle Fit** wraps `Motion.actor`: the one-screen menu view
 (`Camera.compact`) stands the player's Pokemon at row 124 and draws it at twice its art's size, so one
 over 62 rows lost its head. Its scale is lowered to fit under the view's first row, measured at rest
-(the actor with no effect under way), so its way out of a Ball isn't squashed. From Gen1Recomp 0.4.32
+(the actor with no effect under way), so its way out of a Ball isn't squashed. In doubles and triples on
+two screens the camera moves as a move is picked (`Motion.menuView`): there a Pokemon stays within its
+fitted sizes at the two ends of that move, or a tall one would swell on the way; when the turn passes to
+the next Pokemon, it has its last size from the cut on. From Gen1Recomp 0.4.32
 on, some 60 moves put a picture behind the battlers (`MoveStage:backdrop`), cut to the DS picture:
 `Gen5.backdrop` carries it to the layer's edges, going on where its 512 x 512 sheet is filled
 (`Gen5.filled` reads two of its pixels) and mirrored where it isn't. Options: `fill_screen`
