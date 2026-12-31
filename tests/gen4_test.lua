@@ -113,6 +113,22 @@ P.newShader("something else")
 canvas = P.newCanvas(256, 192)
 P.setCanvas(canvas)
 check(G_canvas == canvas, "an unknown shader: as the game has it")
+do
+  -- another mod's move draws the backdrop with no shader: it reaches the edges; with one, as the game has it
+  local bound, got, at = nil, nil, nil
+  local H = setmetatable({
+    getShader = function() return bound end,
+    newQuad = function(...) local q = { ... } q.setViewport = function(_, ...) got = { ... } end return q end,
+    draw = function(_, _, x, y) at = { x, y } end,
+  }, { __index = G })
+  local plain = Gen4.painter(H, function() return 1, 40, 10, "field" end)
+  local quad = plain.newQuad(0, 0, 256, 192, 512, 256)
+  plain.draw("field", quad, 0, 0)
+  check(got[1] == -40 and got[3] == 336 and got[4] == 212 and at[1] == -40 and at[2] == -10, "a backdrop drawn with no shader reaches the edges")
+  bound = {}
+  plain.draw("field", quad, 0, 0)
+  check(got[1] == 0 and got[3] == 256 and at[1] == 0, "...and with a shader not known, as the game has it")
+end
 
 -- installed: a battle's backdrop lent and taken back; off, dark or removed: the game's own
 love = { graphics = G }

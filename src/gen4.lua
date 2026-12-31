@@ -139,7 +139,10 @@ function Gen4.painter(G, view, put)
     local _, ox, oy, scenery = view()
     ox, oy = ox or 0, oy or 0
     local kept = a ~= nil and quads[a]
-    if not able or ox <= 0 and oy <= 0 then
+    -- (not able: no shader of the game's was made for the wide picture. The backdrop alone, drawn with
+    -- none by another mod's moves, goes on to the edges all the same)
+    local plain = kept and what == scenery and G.getShader and G.getShader() == nil
+    if not (able or plain) or ox <= 0 and oy <= 0 then
       if not kept then return put(what, a, b, c, ...) end
       kept.quad:setViewport(unpack(kept.at))
       return put(what, kept.quad, b, c, ...)
