@@ -1,7 +1,7 @@
 {
   "id": "gen3-hd-sprites",
   "name": "WoobleView",
-  "version": "0.22.0-beta.3",
+  "version": "0.22.0-beta.6",
   "api": 3,
   "game_version": ">=0.4.22",
   "entry": "main.lua",
@@ -23,6 +23,6 @@
   "optional_dependencies": [],
   "conflicts": [],
   "incompatible": [],
-  "description": "Sharp Pokemon and battles that fit any screen on FireRed, LeafGreen, Ruby, Sapphire and Emerald (Red, Blue, Yellow, Gold, Silver, Crystal, HeartGold, SoulSilver, Black and White in part). Fills the battle to your screen in any shape (Fill Screen). With a sprite mod that supports it, draws its battle, Pokedex and overworld Pokemon at your screen's full resolution and pulls the battle camera back so tall Pokemon fit (Battle Fit). On FireRed, LeafGreen, Ruby, Sapphire and Emerald, battles can take place in the 3D world of SuperVoxel69 or Papermon while one of them is on, the Pokemon at their real sizes, and on HeartGold and SoulSilver in the game's own 3D world (Battle Scene).",
+  "description": "Sharp Pokemon and battles that fit any screen on FireRed, LeafGreen, Ruby, Sapphire and Emerald (Red, Blue, Yellow, Gold, Silver, Crystal, HeartGold, SoulSilver, Black and White in part). Fills the battle to your screen in any shape (Fill Screen). With a sprite mod that supports it, draws its battle, Pokedex and overworld Pokemon at your screen's full resolution and pulls the battle camera back so tall Pokemon fit (Battle Fit). On FireRed, LeafGreen, Ruby, Sapphire and Emerald, battles can take place in the 3D world of SuperVoxel69 or Papermon while one of them is on, the Pokemon at their real sizes, and on HeartGold, SoulSilver, Black and White in the game's own 3D world (Battle Scene).",
   "github": "poooooby/gen3-hd-sprites"
 }
