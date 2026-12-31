@@ -30,7 +30,8 @@ battles fill it from edge to edge.
 It's a display mod for [Gen1Recomp](https://github.com/bryanthaboi/gen1recomp), made for FireRed,
 LeafGreen, Ruby, Sapphire and Emerald. Red, Blue, Yellow, Gold, Silver and Crystal get the sharp
 Pokémon too, and HeartGold, SoulSilver, Black and White the 3D battles and full-screen battles
-([what works in which game](docs/games.md)).
+([what works in which game](docs/games.md)). 🧪 Support for HeartGold, SoulSilver, Black and White
+is in **beta**.
 
 ## ✨ What it does
 
@@ -72,10 +73,11 @@ coming in close for small Pokémon. 🎮 Want a closer look? In Papermon's world
 right stick, a right-mouse drag or a finger dragged across a touch screen moves the camera around
 the battle, and the left stick, the mouse wheel or a pinch zooms.
 
-HeartGold and SoulSilver are already in 3D, so their battles need no other mod: set **Battle Scene** to
-**3D** and they take place on the route, in the town or in the cave you're in, moves and all, with the
-Pokémon at their real sizes there too. Black and White do the same, with the game's own battle camera
-sweeping through the place you're in.
+HeartGold, SoulSilver, Black and White are already in 3D, so their battles need no other mod: set
+**Battle Scene** to **3D** and they take place on the route, in the town or in the cave you're in,
+moves and all. In HeartGold and SoulSilver the Pokémon stand at their real sizes there too. In Black
+and White they keep the game's sizes, while its own battle camera sweeps through the place you're in.
+A spot too cramped for a battle keeps the game's usual background.
 
 Without a 3D overworld mod, Gen 3 battles keep the game's own backgrounds, sharp and fitted to your
 screen as ever.
@@ -85,7 +87,8 @@ screen as ever.
 ## ⚙️ Options
 
 Pick **WOOBLEVIEW** on the game's own OPTION screen, or open **OPTIONS → MODS → WoobleView**.
-Everything is on by default except the 3D battles, which you can turn on whenever you like.
+Everything is on by default except the 3D battles, which you can turn on whenever you like. Each game
+shows only the options it can use.
 
 | Option | Default | In short |
 |---|---|---|
@@ -105,7 +108,8 @@ Everything is on by default except the 3D battles, which you can turn on wheneve
 
 ## 💾 Installation
 
-You need Gen1Recomp 0.4.22 or later.
+You need Gen1Recomp 0.4.22 or later. Full-screen battles in HeartGold, SoulSilver, Black and White
+need 0.4.25, and 3D battles in Black and White need 0.4.32.
 
 1. Download the latest release from the
    [Releases](https://github.com/poooooby/gen3-hd-sprites/releases) page.
@@ -148,8 +152,11 @@ You need Gen1Recomp 0.4.22 or later.
 
 ## 📌 Good to Know
 
+- 🧪 HeartGold, SoulSilver, Black and White support is in beta, so you may come across a battle in an odd
+  spot or something that looks off. [Tell us](https://github.com/poooooby/gen3-hd-sprites/issues) the game
+  and the place if you do.
 - 🏞️ In the Gen 3 games, 3D battles need SuperVoxel69 or Papermon (FireRed and LeafGreen) with its 3D overworld on.
-  WoobleView brings no 3D world of its own.
+  HeartGold, SoulSilver, Black and White need neither: they use the game's own 3D world.
 - 🖼️ Sharp, true-to-size Pokémon need a supported sprite mod. With the game's own sprites, Fill
   Screen still fits battles to your screen.
 - 🛟 If something can't be drawn the new way, that moment is drawn the game's usual way and
@@ -159,7 +166,7 @@ You need Gen1Recomp 0.4.22 or later.
 ## 🪪 Credits
 
 - **3D battles** build on [Emerald 3DS](https://github.com/ZallaxDev/emerald-3ds) by Zallax and
-  contributors: the camera, its entrance, the way a battle finds its place, and the light and
+  contributors: the camera, the way a battle finds its place, and the light and
   weather in Galar Rising's Ultra Space are adapted from it. The battle text box's modern look
   follows its HD text box.
 - The 3D worlds themselves are the work of

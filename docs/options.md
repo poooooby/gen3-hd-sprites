@@ -3,10 +3,16 @@
 [← Back to the README](../README.md)
 
 Pick **WOOBLEVIEW** on the game's own OPTION screen, or open **OPTIONS → MODS → WoobleView**.
-Pressing B there takes you straight back. Battle Textbox and the 3D battle options only show in
-FireRed, LeafGreen, Ruby, Sapphire and Emerald. HeartGold and SoulSilver have
-three options, Fill Screen, Battle Scene and 3D Sizing, and Black and White have three, Battle
-Fit, Fill Screen and Battle Scene.
+Pressing B there takes you straight back.
+
+Each game shows only the options it can use:
+
+- **FireRed, LeafGreen, Ruby, Sapphire and Emerald:** all of them. The ones that go with 3D battles
+  show once Battle Scene is on 3D.
+- **Red, Blue and Yellow:** Battle HD, Battle Fit, Fill Screen, Field HD, and Pokedex & Summary HD.
+- **Gold, Silver and Crystal:** the same, without Fill Screen.
+- **HeartGold and SoulSilver (beta):** Fill Screen, Battle Scene and 3D Sizing.
+- **Black and White (beta):** Battle Fit, Fill Screen and Battle Scene.
 
 ## Sharp Pokémon
 

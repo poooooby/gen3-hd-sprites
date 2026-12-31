@@ -4,7 +4,7 @@
 
 WoobleView is made for the Gen 3 games, and brings what it can to the older ones.
 
-| | FireRed, LeafGreen | Ruby, Sapphire, Emerald | Red, Blue, Yellow | Gold, Silver, Crystal | HeartGold, SoulSilver | Black, White |
+| | FireRed, LeafGreen | Ruby, Sapphire, Emerald | Red, Blue, Yellow | Gold, Silver, Crystal | HeartGold, SoulSilver (beta) | Black, White (beta) |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | Sharp battle and Pokédex Pokémon | ✅ | ✅ | ✅ | ✅ | – | – |
 | Sharp overworld Pokémon (from supported mods) | ✅ | ✅ | ✅ | ✅ | – | – |
@@ -20,6 +20,8 @@ WoobleView is made for the Gen 3 games, and brings what it can to the older ones
   the way other mods (such as Facets' battle scenes) draw them.
 - **Red, Blue and Yellow with Facets** keep the game's own battle screen too, so Facets' battle
   scenes, boxes and borders show its way; without Facets their battles fit and fill as usual.
+- **HeartGold, SoulSilver, Black and White** support is in beta 🧪: it works, but expect a rough edge here
+  and there.
 - **HeartGold and SoulSilver** get 3D battles, in their own 3D world with no other mod, the
   Pokémon at their real sizes. Their boxes
   and screens are the game's own, and so are their Pokémon unless your sprite mod draws them. Fill

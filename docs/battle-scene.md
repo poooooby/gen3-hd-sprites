@@ -3,14 +3,15 @@
 [← Back to the README](../README.md)
 
 With **Battle Scene** set to **3D**, your battles take place in the 3D world you're exploring
-instead of on the game's flat backdrop. The world comes from a 3D overworld mod:
+instead of on the game's usual backdrop. HeartGold, SoulSilver, Black and White bring that world
+themselves. In the Gen 3 games it comes from a 3D overworld mod:
 
 | 3D overworld | Games |
 |---|---|
 | [SuperVoxel69](https://github.com/bryanthaboi/supervoxel69) | FireRed, LeafGreen, Ruby, Sapphire and Emerald |
 | [Papermon](https://github.com/Nexhas28/papermon) | FireRed and LeafGreen |
 
-## Getting started
+## Getting started in the Gen 3 games
 
 1. Install SuperVoxel69 or Papermon and turn its 3D overworld on.
 2. In WoobleView's options, set **Battle Scene** to **3D**.
@@ -19,7 +20,7 @@ That's all: your next battle is in 3D. Until that world has finished loading, an
 overworld is on, battles use the game's own backgrounds, with sharp Pokémon and Fill Screen as
 usual. WoobleView brings no 3D world of its own.
 
-## HeartGold and SoulSilver
+## HeartGold and SoulSilver (beta)
 
 These games' own world is already in 3D, so their battles need no other mod: set **Battle Scene** to
 **3D** and that's it.
@@ -40,7 +41,7 @@ These games' own world is already in 3D, so their battles need no other mod: set
   towers over a Pikachu. The camera stays put here, so on Medium the biggest are scaled down to about
   2.3 m, and Accurate shrinks them only as far as the screen needs. Double battles keep the usual sizes.
 
-## Black and White
+## Black and White (beta)
 
 These games' battles need no other mod either: set **Battle Scene** to **3D**, and instead of in an arena
 they take place on the map you're exploring.

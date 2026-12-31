@@ -57,7 +57,7 @@ When KantoGear's GEAR screens take the battle's menus to their own screen, nothi
 the bottom of the battle, so your Pokémon's HP box moves down into that space to sit level
 with your Pokémon's feet, upright or sideways, and always stays on the screen.
 
-### HeartGold, SoulSilver, Black and White
+### HeartGold, SoulSilver, Black and White (beta)
 
 These games fill a wide window by themselves while you walk around, but show their battles in a
 small 4:3 picture. With **Fill Screen** on, the battle goes on to the edges:
