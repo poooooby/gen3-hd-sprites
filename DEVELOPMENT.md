@@ -402,7 +402,10 @@ starts `Gen4.new` in place of everything above when `Engine.generation() == 4`, 
   it lent put back. The near plane is just before the player's Pokemon, so nothing blocks the view.
 - **Dark caves** (`World.lit`; weather 11, nine maps): black but for a circle round the player, so
   `Weather.dark` answers no while the battle's picture is drawn, which is tinted `World.DIM` until
-  flag 2419 (Flash). The Ecruteak Gym stays out (`World.dark`): lit, its hidden path would show.
+  flag 2419 (Flash).
+- **Ecruteak Gym:** its path over the pit is a secret, so every battle there uses one spot by the
+  door (`World.GYM`), drawn without the fog but in a glow (`World.GLOW`) that ends before the path
+  turns. Moving the spot or widening the glow can give the path away.
 - **Spots:** `World.search` scores every tile that can be walked to from the player (round a room
   the void counts as open ground), 1 ms a frame while walking; the nearest of the best 8 is used.
   `World:ready` finishes it and draws the world once during the swirl into the battle, so the

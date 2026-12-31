@@ -213,18 +213,30 @@ local function advance(e, till)
   elseif coroutine.status(e.co) == "dead" then e.list, e.reach, e.co = list, reach, nil end
 end
 
---- The gym of black fog, whose path over the pit is its secret: a battle there keeps the game's own
---- backdrop.
-function World.dark(game, map)
-  local okE, Gym = pcall(require, "src.core.game4.EcruteakGym")
-  return okE and Gym.map == map
+--- The Ecruteak Gym's one spot, for all its battles: between the candles by its door, looking up the
+--- start of the path, which the player sees on coming in. The turns of that path over the pit are the
+--- gym's secret, so the light ends before them: GLOW is its middle and half its size (DS pixels).
+World.GYM = { x = 15, z = 51.4, score = 1 }
+World.GLOW = { 128, 118, 200, 116 }
+local NOGLOW = { 0, 0, 0, 0 }
+local function gym(map)
+  local ok, Gym = pcall(require, "src.core.game4.EcruteakGym")
+  return ok and type(Gym) == "table" and Gym.map ~= nil and Gym.map == map and Gym or nil
 end
 
 --- A cave that needs Flash is black but for a circle round the player, who isn't in the battle's
---- picture: it is drawn as if it needed none. Runs draw(shade): the light it is seen in, dim until
---- Flash was used.
+--- picture: it is drawn as if it needed none, and so is the gym of black fog. Runs draw(shade, glow):
+--- the light it is seen in, dim until Flash was used, and the gym's.
 World.DIM = { 0.62, 0.64, 0.74 }
 function World.lit(game, map, draw)
+  local Gym = gym(map)
+  if Gym then
+    Gym.map = nil
+    local okD, err = pcall(draw, nil, World.GLOW)
+    Gym.map = map
+    if not okD then error(err, 0) end
+    return
+  end
   local ok, Weather = pcall(require, "src.core.game4.field.Weather")
   local dark = ok and type(Weather) == "table" and Weather.dark
   if type(dark) ~= "function" or not dark(game.world:weather(map)) then return draw(nil) end
@@ -238,7 +250,9 @@ end
 -- the pixels beside the edge stand for it
 local INSIDE = [[
   uniform vec2 rim;
+  uniform vec4 glow;
   vec4 effect(vec4 color, Image tex, vec2 uv, vec2 px) {
+    if (glow.z > 0.0) color.rgb *= 1.0 - smoothstep(0.55, 1.0, length((uv - glow.xy) / glow.zw));
     return vec4(Texel(tex, clamp(uv, rim, 1.0 - rim)).rgb * color.rgb, 1.0);
   }
 ]]
@@ -262,7 +276,7 @@ end
 
 function World:plan(game)
   local p = game.player
-  if not (p and p.map and game.world) or World.dark(game, p.map) then return end
+  if not (p and p.map and game.world) or gym(p.map) then return end
   -- (made ahead, so the first battle doesn't wait for them)
   canvases(self, span(game, self.wide and game.wide or nil))
   local e = entry(self, game, p.map, false)
@@ -277,9 +291,9 @@ end
 --- in small shares, then the picture once, so its land is loaded. True when all is ready.
 function World:ready(game, battle)
   local p = game.player
-  if not (p and p.map and game.world and game.scene) or World.dark(game, p.map) then return true end
-  local e = entry(self, game, p.map, battle.terrain == 7)
-  if e.co then
+  if not (p and p.map and game.world and game.scene) then return true end
+  local e = not gym(p.map) and entry(self, game, p.map, battle.terrain == 7)
+  if e and e.co then
     advance(e, clock() + World.STEP_SEC * 2)
     return false
   end
@@ -290,7 +304,12 @@ end
 
 function World:spot(game, battle)
   local p = game.player
-  if not (p and p.map and game.world and game.scene) or World.dark(game, p.map) then return nil end
+  if not (p and p.map and game.world and game.scene) then return nil end
+  if gym(p.map) then
+    local s = World.GYM
+    s.y = game.world:height(p.map, floor(s.x), floor(s.z))
+    return s
+  end
   local e = entry(self, game, p.map, battle.terrain == 7)
   -- (not searched to its end yet: the rest now)
   while e.co do advance(e, nil) end
@@ -361,7 +380,7 @@ function World:draw(game, spot, host)
   local fieldHost = game.fieldHost
   local ox, oy = (w - 512) / 4, (h - 384) / 4
   G.push("all")
-  local ok, err = pcall(World.lit, game, game.player.map, function(shade)
+  local ok, err = pcall(World.lit, game, game.player.map, function(shade, glow)
     G.reset()
     G.setCanvas({ self.view, depthstencil = (host or game).depth })
     G.clear(0, 0, 0, 1, 0, 1)
@@ -376,6 +395,8 @@ function World:draw(game, spot, host)
       G.translate(2 * ox, 2 * oy)
       widened(scene, require("src.core.game4.field.Shading"), w, h, draw)
     else draw() end
+    local wide, high = 256 + 2 * ox, 192 + 2 * oy
+    self.inside:send("glow", glow and { (glow[1] + ox) / wide, (glow[2] + oy) / high, glow[3] / wide, glow[4] / high } or NOGLOW)
     -- (past its edges the picture goes on mirrored: a move that shakes the backdrop shows no gap)
     self.sheet = self.Wide.sheet(G, self.sheet, { ox = ox, oy = oy, dpi = 2 * dpi, shader = self.inside,
       x0 = -ox, y0 = -oy, x1 = 256 + ox, y1 = 192 + oy }, function()

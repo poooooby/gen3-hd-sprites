@@ -70,7 +70,7 @@ return function(mod)
     local kept = {}
     for _, row in ipairs(schema) do
       if type(row) == "table" and row.key == "battle_scene" and Engine.generation() == 4 then
-        row.description = "3D: battles take place in the game's own 3D world, at an open spot near where they started, moves and all. The Ecruteak Gym and places with no room for two Pokemon keep the game's own backgrounds. CLASSIC: the game's own battle backgrounds."
+        row.description = "3D: battles take place in the game's own 3D world, at an open spot near where they started, moves and all. Places with no room for two Pokemon keep the game's own backgrounds. CLASSIC: the game's own battle backgrounds."
         kept[#kept + 1] = row
       elseif type(row) == "table" and row.key == "fill_screen" then
         row.description = "Battles fill your whole screen, out to the sides, as the game does while you walk about: the battle's background goes on to the edges, and shows darkened round the menus that cover it. Off: the game's 4:3 battle screen with bars beside it."

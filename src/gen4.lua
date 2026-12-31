@@ -207,7 +207,7 @@ function Gen4.new(deps)
       if not ok then fail(s) end
       spot = ok and s or false
       spots[battle] = spot
-      A.stats.spot = spot and ("%d,%d score %.2f"):format(spot.x, spot.z, spot.score) or "none"
+      A.stats.spot = spot and ("%g,%g score %.2f"):format(spot.x, spot.z, spot.score) or "none"
     end
     if not spot then return nil end
     -- (over land's end, seen on a tall screen: the colour the game has behind its outdoor backdrops)

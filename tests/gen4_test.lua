@@ -280,6 +280,23 @@ do
   package.loaded["src.core.game4.field.Weather"] = kept
 end
 
+-- the Ecruteak Gym: one spot, by its door, its fog off only while the battle's world is drawn
+do
+  local kept = package.loaded["src.core.game4.EcruteakGym"]
+  local Gym = { map = 80 }
+  package.loaded["src.core.game4.EcruteakGym"] = Gym
+  local seen, glow = 80, nil
+  local function draw(_, g) seen, glow = Gym.map, g end
+  World.lit({}, 80, draw)
+  check(seen == nil and glow == World.GLOW and Gym.map == 80, "the gym of fog: drawn lit, in its glow, and foggy again after")
+  check(not pcall(World.lit, {}, 80, function() error("no") end) and Gym.map == 80, "...foggy again after an error")
+  local inGym = { scene = {}, world = { height = function(_, map, x, z) return map == 80 and x == 15 and z == 51 and 3 end },
+    player = { map = 80, x = 9, z = 12 } }
+  local s = World.spot({}, inGym, { terrain = 0 })
+  check(s == World.GYM and s.y == 3, "...its one spot, from anywhere in it")
+  package.loaded["src.core.game4.EcruteakGym"] = kept
+end
+
 -- Black and White
 local Gen5 = dofile("src/gen5.lua")
 local calls = {}

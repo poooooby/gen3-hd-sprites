@@ -4,6 +4,7 @@
 --             surf: on the water, t68: against trainer 68)
 --   HG_FILM=n   a picture each n frames of the send-out and of what a move does   HG_FAINT=1 the foe at 1 HP
 --   HG_FLASH=1   a dark cave lit with Flash
+--   HG_BALL=n   a Ball thrown in place of a move (1 the Master Ball)
 --   HG_MON, HG_SIZE   the player's species, 3D Sizing's choice
 --   HG_MOVE, HG_FOE   the move used and the foe's species     HG_OFF=1   Battle Scene CLASSIC
 --   HG_HI=1   High Res Models    HG_DUAL=1   both screens     HG_OPEN    pictures of the opening
@@ -66,13 +67,16 @@ return function(game)
     if not game.dualScreen then b.menu="command"; for _=1,3 do frame() end; shot("menu"); b.menu="field" end; for _=1,3 do frame() end; shot("rest")
     local t=love.timer.getTime(); for _=1,60 do frame() end log("rest frame ms",(love.timer.getTime()-t)/60*1000)
     if env("HG_FAINT") then b.foe.hp=1 end
-    filmed=0; local s=0; b:_act(b.ally.moves[1])
+    filmed=0; local s=0
+    -- (a Ball thrown: 1 the Master Ball, 4 a Poke Ball)
+    local ball=tonumber(env("HG_BALL") or 0)
+    if ball>0 then require("src.core.game4.Inventory").add(p,ball,5); log("thrown",b:_throw(ball,"BALL")) else b:_act(b.ally.moves[1]) end
     local worst=0
     for i=1,2500 do local t=love.timer.getTime(); frame(); local d=(love.timer.getTime()-t)*1000; if d>worst then worst=d end; local a=b.anim
       if a and a.kind=="move" and s<4 and a.frame>=4+s*(tonumber(env("HG_STEP") or 9)) then s=s+1; shot("move") end
       if game.battle~=b then break end
       if film>0 and i%film==0 and a and filmed<24 and (a.kind=="move" and next(a.bars or {}) or a.kind=="capture") then filmed=filmed+1; shot("film") end
-      if s==4 and b.phase=="choose" and not a then break end
+      if (s==4 or ball>0 and i>60) and b.phase=="choose" and not a then break end
       if i%20==0 and not a then game:keypressed("z"); game:keyreleased("z") end end
     log("move shots",s,"worst ms",worst); if game.battle==b then shot("after") end end
     game.battle=nil
