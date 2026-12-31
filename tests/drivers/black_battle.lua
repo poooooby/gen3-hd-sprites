@@ -2,6 +2,7 @@
 -- as pictures in SHOT_DIR, with the frame times in driver.log. Set
 --   BW_W, BW_H the window   BW_HI=1 High Res Models   BW_DUAL=1 both screens   BW_NOFILL=1 Fill Screen off   BW_NOFIT=1 Battle Fit off
 --   BW_OWN=1 the game's own Pokemon   BW_OPEN=n a picture each n frames from the send-out
+--   BW_FILM=n a picture each n frames of the whole move
 --   BW_AT zone:id,x,y       BW_MON, BW_FOE, BW_MOVE species and move   BW_TRAINER a trainer's number, or BW_FORMAT 1 double, 2 triple, 3 rotation: the first such trainer
 -- POKEPORT_GAME=black POKEPORT_DRIVER=<this file> lovec . --game=black
 return function(game)
@@ -100,7 +101,28 @@ return function(game)
     press("a")
     shot("moves")
     press("a", 1)
-    for i = 1, 5 do for _ = 1, 30 do frame() end shot("move") end
+    local film = tonumber(env("BW_FILM") or 0)
+    if film > 0 then
+      -- (a double battle: the target, then the second Pokemon's move)
+      local worst, seen, own = 0, false, b.hero
+      for i = 1, 2400 do
+        local t0 = love.timer.getTime()
+        frame()
+        local e = b.effect
+        local on = e and e.move and b.elapsed >= 0
+        if on then
+          seen = seen or e.source
+          if e.source == seen then
+            worst = math.max(worst, (love.timer.getTime() - t0) * 1000)
+            if math.floor(b.elapsed * 60) % film == 0 then shot("film") end
+          end
+        elseif seen then break
+        elseif i % 30 == 0 and b.mode ~= "message" then game:press("a") end
+      end
+      log("filmed", seen and seen.id, "worst ms", worst)
+    else
+      for i = 1, 5 do for _ = 1, 30 do frame() end shot("move") end
+    end
     log("done")
   end, debug.traceback)
   if not ok then log("ERROR", err) end

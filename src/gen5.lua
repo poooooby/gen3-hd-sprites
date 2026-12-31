@@ -26,6 +26,47 @@ function Gen5.rows(at, frame)
   return at.baseline * (frame.scale_y or 4096) / 4096 - (frame.translate_y or 0)
 end
 
+--- A move's backdrop: a sheet of 512 x 512 that repeats, filled along the way it moves; across it,
+--- most hold little more than the DS picture. Whether it is filled across and down.
+function Gen5.filled(G, image)
+  local across, down
+  G.push("all")
+  local ok = pcall(function()
+    local spots = G.newCanvas(2, 1, { dpiscale = 1 })
+    G.reset()
+    G.setCanvas(spots)
+    G.clear(0, 0, 0, 0)
+    local w, h = image:getDimensions()
+    for i, at in ipairs({ { 384, 96 }, { 64, 400 } }) do
+      G.draw(image, G.newQuad(at[1], at[2], 1, 1, w, h), i - 1, 0)
+    end
+    G.setCanvas()
+    local data = spots:newImageData()
+    local _, _, _, a = data:getPixel(0, 0)
+    local _, _, _, b = data:getPixel(1, 0)
+    across, down = a > 0.5, b > 0.5
+    data:release()
+    spots:release()
+  end)
+  G.pop()
+  return ok and across or false, ok and down or false
+end
+
+--- Its part from x, y over the DS picture and `ox`, `oy` more on each side: where it is filled it goes
+--- on, elsewhere as its mirror image.
+function Gen5.backdrop(put, quad, image, x, y, ox, oy, across, down)
+  local w, h = across and 256 + 2 * ox or 256, down and 192 + 2 * oy or 192
+  local nx, ny = across and 0 or math.ceil(ox / 256), down and 0 or math.ceil(oy / 192)
+  quad:setViewport(across and x - ox or x, down and y - oy or y, w, h, image:getWidth(), image:getHeight())
+  for i = -nx, nx do
+    for j = -ny, ny do
+      local flipX, flipY = i % 2 == 1, j % 2 == 1
+      put(image, quad, across and -ox or (flipX and i + 1 or i) * 256, down and -oy or (flipY and j + 1 or j) * 192,
+        0, flipX and -1 or 1, flipY and -1 or 1)
+    end
+  end
+end
+
 --- deps = { Wide = src/gen4wide.lua, option(key, default), log }. Returns the adapter: install(),
 --- step(game), apply() the options, remove(); .active, .stats.
 function Gen5.new(deps)
@@ -70,11 +111,37 @@ function Gen5.new(deps)
         return p
       end
       Motion.actor = fitted
+      -- (0.4.32 on: a move's own backdrop, a picture that repeats, cut to the DS picture's size)
+      local wx, wy = 0, 0          -- how much further the picture goes, while a wide one is drawn
+      local hasStage, Stage = pcall(require, "src.core.game5.battle.MoveStage")
+      local backdrop = hasStage and type(Stage) == "table" and type(Stage.backdrop) == "function" and Stage.backdrop
+      local window, fills = nil, setmetatable({}, { __mode = "k" })
+      local function wider(...)
+        if wx <= 0 and wy <= 0 then return backdrop(...) end
+        local put = G.draw
+        G.draw = function(image, quad, ...)
+          if select("#", ...) > 0 or type(quad) ~= "userdata" or not quad.getViewport then return put(image, quad, ...) end
+          local x, y, w, h = quad:getViewport()
+          if w ~= 256 or h ~= 192 then return put(image, quad) end
+          window = window or G.newQuad(0, 0, 1, 1, 1, 1)
+          local f = fills[image]
+          if not f then
+            G.draw = put
+            f = { Gen5.filled(G, image) }
+            fills[image] = f
+          end
+          Gen5.backdrop(put, window, image, x, y, wx, wy, f[1], f[2])
+        end
+        local okB, errB = pcall(backdrop, ...)
+        G.draw = put
+        if not okB then error(errB, 0) end
+      end
+      if backdrop then Stage.backdrop = wider end
       local draw = View.draw
       local function first(view, ...)
         art = view.art
         local ok, err = pcall(draw, view, ...)
-        art, top = nil, 0
+        art, top, wx, wy = nil, 0, 0, 0
         if not ok then error(err, 0) end
       end
       local function mine(view, b, time, screen, ...)
@@ -95,6 +162,7 @@ function Gen5.new(deps)
             G.setColor(1, 1, 1)
             return first(view, b, time, screen, unpack(more))
           end
+          wx, wy = ox, oy
           Wide.fills(G, ox, oy, function() first(view, b, time, screen, unpack(more)) end)
         end)
       end
@@ -102,6 +170,7 @@ function Gen5.new(deps)
       undo = function()
         if View.draw == mine then View.draw = draw end
         if Motion.actor == fitted then Motion.actor = actor end
+        if backdrop and Stage.backdrop == wider then Stage.backdrop = backdrop end
       end
     end)
     if not ok then return false, err end

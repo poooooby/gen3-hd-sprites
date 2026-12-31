@@ -309,6 +309,18 @@ package.loaded["src.core.game5.battle.BattleParty"] = { owns = function(mode) re
 local draw5, arena = View5.draw, 0
 local B = Gen5.new({ Wide = Wide, option = function() return true end })
 check(B.install() and B.active, "Black: installed")
+do -- a move's backdrop past the DS picture: on where its sheet is filled, mirrored elsewhere
+  local quad = { setViewport = function(q, ...) q.at = { ... } end }
+  local image = { getWidth = function() return 512 end, getHeight = function() return 512 end }
+  local put = {}
+  local function paint(_, q, x, y, _, sx, sy) put[#put + 1] = { q.at[1], q.at[3], x, y, sx, sy } end
+  Gen5.backdrop(paint, quad, image, 10, 0, 40, 0, true, false)
+  check(#put == 1 and put[1][1] == -30 and put[1][2] == 336 and put[1][3] == -40, "a backdrop filled across goes on")
+  put = {}
+  Gen5.backdrop(paint, quad, image, 0, 7, 40, 0, false, true)
+  check(#put == 3 and put[1][3] == 0 and put[1][5] == -1 and put[2][3] == 0 and put[2][5] == 1 and put[3][3] == 512 and put[3][5] == -1,
+    "...one that isn't: its mirror image on either side")
+end
 local scene = { art = { background = function() arena = arena + 1 end } }
 game.layer = nil
 View5.draw(scene, { game = game, mode = "commands" }, 0, nil)
