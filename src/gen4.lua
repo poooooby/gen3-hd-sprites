@@ -27,7 +27,9 @@ Gen4.DIM = 0.55    -- how much darker the battle is round a menu
 --- The graphics module battle/anim/Draw.lua paints with: love.graphics, but its two canvases stand
 --- for finer and wider ones (`view()`: samples a DS pixel, the DS pixels more on each side, the backdrop) and
 --- its shader is told of it. Where its shader is not the one known here, all is as the game has it.
-function Gen4.painter(G, view)
+--- `put(image, ...)`: draws one of its pictures that is not the backdrop (default: G.draw).
+function Gen4.painter(G, view, put)
+  put = put or function(...) return G.draw(...) end
   local P = {}
   local fine = {}                    -- the painter's canvas -> { canvas, dpi, ox, oy }
   local real = {}                    -- its shader's stand-in -> the shader
@@ -138,12 +140,12 @@ function Gen4.painter(G, view)
     ox, oy = ox or 0, oy or 0
     local kept = a ~= nil and quads[a]
     if not able or ox <= 0 and oy <= 0 then
-      if not kept then return G.draw(what, a, b, c, ...) end
+      if not kept then return put(what, a, b, c, ...) end
       kept.quad:setViewport(unpack(kept.at))
-      return G.draw(what, kept.quad, b, c, ...)
+      return put(what, kept.quad, b, c, ...)
     end
     if not kept then
-      if not (wide(what) and (a == nil or type(a) == "number")) then return G.draw(what, a, b, c, ...) end
+      if not (wide(what) and (a == nil or type(a) == "number")) then return put(what, a, b, c, ...) end
       return mirrored(ox, oy, function() G.draw(what, a, b) end)
     end
     local x, y, w, h, sw, sh = unpack(kept.at)
@@ -156,7 +158,7 @@ function Gen4.painter(G, view)
     if wide(what) and (b == nil or type(b) == "number") then
       return mirrored(ox, oy, function() G.draw(what, kept.quad, b or 0, c or 0) end)
     end
-    return G.draw(what, kept.quad, b, c, ...)
+    return put(what, kept.quad, b, c, ...)
   end
   return setmetatable(P, { __index = G })
 end
@@ -166,8 +168,8 @@ local function need(t, name)
   return t[name]
 end
 
---- deps = { World = src/gen4world.lua, Wide = src/gen4wide.lua, option(key, default), log }. Returns
---- the adapter:
+--- deps = { World = src/gen4world.lua, Wide = src/gen4wide.lua, Size = src/gen4size.lua,
+--- height(species), option(key, default), log }. Returns the adapter:
 --- install(game), step(game) each frame, apply() the options, remove(); .active, .stats.
 function Gen4.new(deps)
   local A = { active = false, enabled = false, stats = {} }
@@ -177,7 +179,10 @@ function Gen4.new(deps)
 
   local Wide = deps.Wide
   local FieldLayer
+  local size = deps.Size and deps.Size.new({ G = G, height = deps.height }) or nil
+  A.size = size
   function A.apply()
+    if size then size.mode = deps.option("scene_sizes", "medium") end
     A.enabled = deps.option("battle_scene", "classic") ~= "classic"
     A.fill = Wide ~= nil and FieldLayer ~= nil and deps.option("fill_screen", true) == true
     if world then world.wide = A.fill end
@@ -273,12 +278,40 @@ function Gen4.new(deps)
       local now = { 2, 0, 0 }
       Draw.woobleviewView = Draw.woobleviewView or now
       now = Draw.woobleviewView
-      local painter = Draw.woobleviewPainter or Gen4.painter(G, function() return now[1], now[2], now[3], now[4] end)
+      local painter = Draw.woobleviewPainter or Gen4.painter(G, function() return now[1], now[2], now[3], now[4] end,
+        function(...) if now.put then return now.put(...) end return G.draw(...) end)
       Draw.woobleviewPainter = painter
       for _, name in ipairs({ "frame", "sparkle" }) do
         wrap(Draw, name, function(first)
           return function(g, ...) return first(g == G and painter or g, ...) end
         end)
+      end
+
+      -- 3D Sizing (an engine without what it draws through: the game's own sizes)
+      if size then
+        local okS, Motion, Show, Animation, Portrait, Shiny = pcall(function()
+          local M, S = require("src.core.game4.battle.MotionView"), require("src.core.game4.battle.anim.Show")
+          local An, P = require("src.core.game4.battle.Animation"), require("src.core.game4.battle.Portrait")
+          local Sh = require("src.core.game4.battle.Shiny")
+          need(M, "battler") need(S, "picture") need(Sh, "of")
+          for _, n in ipairs({ "body", "look", "center", "doll" }) do need(An, n) end
+          for _, n in ipairs({ "get", "timing", "shadow" }) do need(P, n) end
+          return M, S, An, P, Sh
+        end)
+        if okS then
+          size.Animation, size.Portrait, size.Shiny = Animation, Portrait, Shiny
+          wrap(Motion, "battler", function(first)
+            return function(g, battle, mon)
+              if not (size.on and g == G) then return first(g, battle, mon) end
+              return size:battler(first, g, battle, mon)
+            end
+          end)
+          wrap(Show, "picture", function(first)
+            return function(show, pic, ...) return size:seen(show, pic, first(show, pic, ...)) end
+          end)
+          now.put = function(...) return size:paint(G.draw, ...) end
+          undo[#undo + 1] = function() now.put = nil end
+        else deps.log:warn("3D Sizing: %s", tostring(Motion)) end
       end
 
       wrap(View, "draw", function(first)
@@ -294,6 +327,14 @@ function Gen4.new(deps)
           local pictures = ui.pictures
           local scene, near, far, scenery = field.scene, field.near, field.far, pictures.scenery
           local whole = sheet
+          if size and size.Animation then
+            size.on = sheet ~= nil and size.mode ~= "off"
+            size.ox, size.oy = now[2], now[3]
+            if size.on then
+              local okS, errS = pcall(size.begin, size, battle)
+              if not okS then size.on = false fail(errS) end
+            end
+          end
           if sheet then field.near, field.far = none, none
           else sheet, whole = classic(field, layer) end
           field.scene = layer and nothing or sheet.image
@@ -313,6 +354,7 @@ function Gen4.new(deps)
           local okD, errD
           if layer then okD, errD = pcall(Wide.fills, G, now[2], now[3], draw) else okD, errD = pcall(draw) end
           field.scene, field.near, field.far, pictures.scenery = scene, near, far, scenery
+          if size then size.on, size.battle = false, nil end
           if not okD then error(errD, 0) end
         end
         return function(battle, ...)

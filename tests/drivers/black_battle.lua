@@ -1,7 +1,8 @@
 -- Black's or White's battles, in the game: the arena as it opens, the command menu, a move and the Bag,
 -- as pictures in SHOT_DIR, with the frame times in driver.log. Set
---   BW_W, BW_H the window   BW_HI=1 High Res Models   BW_DUAL=1 both screens   BW_NOFILL=1 Fill Screen off
---   BW_AT zone:id,x,y       BW_FOE, BW_MOVE species and move   BW_TRAINER a trainer's number
+--   BW_W, BW_H the window   BW_HI=1 High Res Models   BW_DUAL=1 both screens   BW_NOFILL=1 Fill Screen off   BW_NOFIT=1 Battle Fit off
+--   BW_OWN=1 the game's own Pokemon   BW_OPEN=n a picture each n frames from the send-out
+--   BW_AT zone:id,x,y       BW_MON, BW_FOE, BW_MOVE species and move   BW_TRAINER a trainer's number, or BW_FORMAT 1 double, 2 triple, 3 rotation: the first such trainer
 -- POKEPORT_GAME=black POKEPORT_DRIVER=<this file> lovec . --game=black
 return function(game)
   local env, RT, none = os.getenv, require("src.mods.Runtime"), function() end
@@ -34,6 +35,13 @@ return function(game)
     L.modOptions = L.modOptions or {}
     L.modOptions[id] = L.modOptions[id] or {}
     L.modOptions[id].fill_screen = env("BW_NOFILL") == nil
+    L.modOptions[id].battle_fit = env("BW_NOFIT") == nil
+    if env("BW_OWN") then
+      local pack = "g9-battle-sprites-gen3"
+      L.modOptions[pack] = L.modOptions[pack] or {}
+      L.modOptions[pack].enable_battle_sprites = false
+      L.events:emit("mod.options_changed", { mod = pack, key = "enable_battle_sprites" })
+    end
     L.events:emit("mod.options_changed", { mod = id, key = "fill_screen" })
     game.host.highResModels = env("BW_HI") ~= nil
     game.dualScreen = env("BW_DUAL") ~= nil
@@ -43,7 +51,7 @@ return function(game)
     local map, x, y = (env("BW_AT") or "zone:41,10,5"):match("([^,]+),(%d+),(%d+)")
     p.map, p.x, p.y, p.dir = map, tonumber(x), tonumber(y), "up"
     p.party = {}
-    for i, s in ipairs({ 497, 500, 503 }) do p.party[i] = game.battle:mon(s, 40 + i * 5) end
+    for i, s in ipairs({ tonumber(env("BW_MON") or 497), 500, 503 }) do p.party[i] = game.battle:mon(s, 40 + i * 5) end
     local move = tonumber(env("BW_MOVE") or 0)
     if move > 0 then p.party[1].moves[1] = { id = move, pp = game.battle:move(move).pp } end
     game.player, game.continue = p, nil
@@ -52,14 +60,24 @@ return function(game)
     for _ = 1, 40 do frame() end
     shot("field")
     local trainer = tonumber(env("BW_TRAINER") or 0)
+    if env("BW_FORMAT") then
+      for i = 1, 600 do
+        local ok, t = pcall(game.battle.data.trainer, game.battle.data, i)
+        if ok and type(t) == "table" and t.format == tonumber(env("BW_FORMAT")) then trainer = i break end
+      end
+      log("trainer", trainer)
+    end
     count, slow = 0, {}
     game:event(function(g)
       if trainer > 0 then g:fight("trainer", { trainerId = trainer })
       else g:fight("wild", { mon = g.battle:mon(tonumber(env("BW_FOE") or 506), 20) }) end
     end)
     local b, shots = game.battle, 0
+    local each = tonumber(env("BW_OPEN") or 0)
     for i = 1, 3000 do
       frame()
+      local e = b.effect
+      if each > 0 and game.mode == "battle" and e and e.firstThrow and b.elapsed > 2.4 and i % each == 0 then shot("out") end
       if game.mode == "battle" and i % 55 == 0 and shots < 6 then shots = shots + 1 shot("open") end
       if game.mode == "battle" and b.mode == "commands" then break end
       if i % 20 == 0 then game:press("a") end
@@ -69,7 +87,7 @@ return function(game)
     shot("commands")
     local ex = L.exports[id]
     local hd = ex and ex._core and ex._core()
-    log("wide", hd and hd.ds and hd.ds.stats.wide)
+    log("wide", hd and hd.ds and hd.ds.stats.wide, "fitted", hd and hd.ds and hd.ds.stats.fitted)
     local t = love.timer.getTime()
     for _ = 1, 60 do frame() end
     log("rest frame ms", (love.timer.getTime() - t) / 60 * 1000)

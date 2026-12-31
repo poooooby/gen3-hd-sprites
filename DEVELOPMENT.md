@@ -377,7 +377,7 @@ UI across the width, the enemy's HP box up at the top, the scene growing between
 
 They draw nothing through the Renderer: `Game4` paints its own 512 x 384 canvas. `main.lua`
 starts `Gen4.new` in place of everything above when `Engine.generation() == 4`, defines only the
-`battle_scene` and `fill_screen` options and leaves the exports answering that nothing is drawn sharp. G1R knows the
+`battle_scene`, `scene_sizes` and `fill_screen` options and leaves the exports answering that nothing is drawn sharp. G1R knows the
 `gen4` target from 0.4.22; an older one refuses the manifest, hence `game_version`.
 
 - **Backdrop:** `View.draw` is wrapped to lend the battle's `ui.field.scene` (and nothing for the
@@ -405,13 +405,29 @@ starts `Gen4.new` in place of everything above when `Engine.generation() == 4`, 
   `World:ready` finishes it and draws the world once during the swirl into the battle, so the
   battle's first frame has only the game's own loading. (A driver replaces the game's update: call
   `core.update` in it, or none of this runs.)
+- **3D Sizing** (`src/gen4size.lua`; single battles in the 3D world): `Size.rule` turns a height into
+  a scale: metres times the pixels a metre takes at that side's feet (`ppm`, from `World.camera`:
+  change them together), over the body's rows, measured once per picture (`Size.measure`). No camera
+  pulls back here, as boxes, moves and particles are made for a still picture: a foe has 88 rows,
+  2.4 m, hence the low ceilings (`cap`) and the higher floor (`LEAST`).
+  - Heights: WoobleDex's `artHeightOf(...).standing` (an added species by its id), else the game's
+    own Pokedex (`main.lua`, `heightOf4`).
+  - Drawn at rest by `MotionView.battler` (given a graphics stand-in) and in moves by `Draw.lua`
+    (`Show.picture`'s images remembered, scaled by the painter's `put`). `Size.scaled` scales about
+    the ground under the feet, however the picture is turned; the shadow and the faint's cut too.
+  - Particles stay where the game aims them.
+  - No Battle Fit: the pictures always fit (80 x 80, WoobleSpritePack shrinks a tall foe).
 - **Checks:** `luajit tests/gen4_test.lua`, and in the game `tests/drivers/heartgold_battle.lua`.
 
 ### Black and White (`src/gen5.lua`)
 
 Their battles are drawn in 3D arenas by a shader that follows the transform, so `Gen5` only runs
 `battle/View.lua`'s `draw` inside the wide layer, and draws the arena itself round the Bag and the
-party, where the engine doesn't. `fill_screen` is the only option. In the game:
+party, where the engine doesn't. **Battle Fit** wraps `Motion.actor`: the one-screen menu view
+(`Camera.compact`) stands the player's Pokemon at row 124 and draws it at twice its art's size, so one
+over 62 rows lost its head. Its scale is lowered to fit under the view's first row, measured at rest
+(the actor with no effect under way), so its way out of a Ball isn't squashed. Options: `fill_screen`
+and `battle_fit`. In the game:
 `tests/drivers/black_battle.lua`; units in `tests/gen4_test.lua`.
 
 ## Battle Fit

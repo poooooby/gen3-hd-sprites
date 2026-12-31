@@ -265,7 +265,9 @@ local Gen5 = dofile("src/gen5.lua")
 local calls = {}
 local View5 = { draw = function(_, _, _, screen) calls[#calls + 1] = { screen, game.layer } end }
 package.loaded["src.core.game5.battle.View"] = View5
-package.loaded["src.core.game5.battle.Motion"] = { camera = function() return "camera" end }
+local actor5 = function(b, _, back) return { scale = b.effect and 0.5 or 2, ground = 124, back = back } end
+local Motion5 = { camera = function() return "camera" end, actor = actor5 }
+package.loaded["src.core.game5.battle.Motion"] = Motion5
 package.loaded["src.core.game5.battle.BattleParty"] = { owns = function(mode) return mode == "party" end }
 local draw5, arena = View5.draw, 0
 local B = Gen5.new({ Wide = Wide, option = function() return true end })
@@ -279,8 +281,48 @@ check(arena == 1, "...the arena round the party")
 game.layer = nil
 View5.draw(scene, { game = game, mode = "commands" }, 0, 2)
 check(calls[3][1] == 2 and calls[3][2] == nil, "...the lower screen left alone")
+-- Battle Fit there: a head that would pass the top, about the ground
+local got
+local view5 = { art = { background = function() end, pose = function(_, mon)
+  return { baseline = mon.rows }, nil, { translate_y = 0, scale_y = 4096 } end } }
 B.remove()
-check(View5.draw == draw5, "...and removed")
+View5.draw = function(_, b) got = Motion5.actor(b, b.mon, true) end
+B.install()
+game.layer = nil
+View5.draw(view5, { game = game, mon = { rows = 40 } }, 0, 2)
+check(got.scale == 2, "Black: a Pokemon that fits keeps its size")
+View5.draw(view5, { game = game, mon = { rows = 100 } }, 0, 2)
+check(close(got.scale * 100, 124 - Gen5.HEAD), "...a tall one ends under the top")
+View5.draw(view5, { game = game, mon = { rows = 100 }, effect = {} }, 0, 2)
+check(close(got.scale * 100, (124 - Gen5.HEAD) / 4), "...measured at rest while it comes out of its Ball")
+B.remove()
+check(Motion5.actor == actor5, "...and removed")
+
+-- 3D Sizing
+local Size = dofile("src/gen4size.lua")
+local function tall(h, rows, side, mode, oy) return rows * Size.rule(h, { rows = rows, left = rows / 2, right = rows / 2 }, side, mode, 43, oy or 0, 0) end
+check(tall(0.4, 45, "foe", "medium") < tall(1, 60, "foe", "medium"), "sizes: the taller is drawn taller")
+check(tall(3.5, 80, "foe", "medium") < tall(5.8, 60, "foe", "medium"), "...the giants too")
+check(tall(5.8, 60, "foe", "accurate") <= 90 - Size.HEAD + 1e-6, "...never past the top")
+check(tall(5.8, 60, "foe", "accurate", 60) > 90, "...but on a tall screen")
+check(tall(0.4, 45, "own", "medium") > tall(0.4, 45, "foe", "medium"), "...nearer the camera larger")
+check(tall(0.4, 45, "foe", "minimal") > tall(0.4, 45, "foe", "medium") and tall(5.8, 60, "own", "minimal") < tall(5.8, 60, "own", "medium"), "...Minimal toward the middle")
+check(tall(0.2, 45, "foe", "accurate") < tall(0.2, 45, "foe", "medium"), "...Accurate leaves the small ones small")
+check(Size.rule(1, { rows = 0, left = 0, right = 0 }, "foe", "medium", 0, 0, 0) == 1, "...no picture: as it is")
+do
+  -- the spot it is scaled about stays where the game draws it, turned and stretched
+  local at, G2 = { 1, 0, 0 }, {}
+  function G2.push() end
+  function G2.pop() end
+  function G2.translate(x, y) at[2], at[3] = at[2] + at[1] * x, at[3] + at[1] * y end
+  function G2.scale(k) at[1] = at[1] * k end
+  local seen
+  local x, y, r, sx, sy, ox, oy, px, py = 100, 50, 0.7, 1.5, 0.5, 40, 40, 40, 75
+  Size.scaled(G2, 3, px, py, function() seen = { at[1], at[2], at[3] } end, "image", x, y, r, sx, sy, ox, oy)
+  local u, v = (px - ox) * sx, (py - oy) * sy
+  local X, Y = x + u * math.cos(r) - v * math.sin(r), y + u * math.sin(r) + v * math.cos(r)
+  check(seen[1] == 3 and close(seen[1] * X + seen[2], X) and close(seen[1] * Y + seen[3], Y), "...about its feet, however it is turned")
+end
 
 print(string.format("%d/%d checks passed (gen3-hd-sprites gen4)", passed, passed + failed))
 os.exit(failed == 0 and 0 or 1)

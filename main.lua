@@ -65,7 +65,7 @@ return function(mod)
     schema = kept
   end
   -- (HeartGold and SoulSilver: Fill Screen, and Battle Scene in the game's own 3D world; Black and
-  -- White: Fill Screen)
+  -- White: Fill Screen and Battle Fit)
   if type(schema) == "table" and Engine.generation() >= 4 then
     local kept = {}
     for _, row in ipairs(schema) do
@@ -74,6 +74,12 @@ return function(mod)
         kept[#kept + 1] = row
       elseif type(row) == "table" and row.key == "fill_screen" then
         row.description = "Battles fill your whole screen, out to the sides, as the game does while you walk about: the battle's background goes on to the edges, and shows darkened round the menus that cover it. Off: the game's 4:3 battle screen with bars beside it."
+        kept[#kept + 1] = row
+      elseif type(row) == "table" and row.key == "scene_sizes" and Engine.generation() == 4 then
+        row.description = "With Battle Scene on 3D, the Pokemon stand in the world sized by their real heights, a tile about a metre (double battles: the usual sizes). MEDIUM: real sizes, the biggest scaled down to fit the screen and the smallest raised so they are easy to see. MINIMAL: as MEDIUM, drawn toward the middle: small ones a little less small, big ones a little less big. ACCURATE: every Pokemon's real height, scaled down only to fit the screen. OFF: the usual sizes."
+        kept[#kept + 1] = row
+      elseif type(row) == "table" and row.key == "battle_fit" and Engine.generation() == 5 then
+        row.description = "A battle Pokemon whose head would leave the top of the screen is drawn just small enough to show it. Every other one keeps the game's size. Off: the game's own sizes, whatever they cut off."
         kept[#kept + 1] = row
       end
     end
@@ -85,6 +91,31 @@ return function(mod)
 
   local hd = HD.new(love.graphics, { log = mod.log })
   local state = { active = false }
+  -- how tall a Pokemon of HeartGold's stands, metres (3D Sizing): as WoobleDex measured it, else the
+  -- game's own Pokedex height
+  local function heightOf4(self)
+    local dex, own = nil, {}
+    return function(cart, species)
+      if own[species] ~= nil then return own[species] or nil end
+      if dex == nil then
+        local ok, found = pcall(function() return self:find("national_dex_gen3") end)
+        local e = ok and type(found) == "table" and found.exports
+        dex = type(e) == "table" and type(e.artHeightOf) == "function" and e.artHeightOf or false
+      end
+      local ok, h = pcall(function()
+        local Species = require("src.core.game4.Species")
+        local id = species
+        if Species.added(species) then
+          id = require("src.mods.DSRecords").id(species, "species", 4, require("src.mods.DSHost").game().data)
+        end
+        local row = dex and id and dex(id)
+        if row and tonumber(row.standing) then return tonumber(row.standing) end
+        return require("src.core.game4.dex.Data").new(cart, {}):measure("height", species) / 10
+      end)
+      own[species] = ok and type(h) == "number" and h > 0 and h or false
+      return own[species] or nil
+    end
+  end
   -- HeartGold, SoulSilver, Black and White share none of what follows (src/gen4.lua, src/gen5.lua): theirs is started here, and
   -- the exports answer that nothing is drawn sharp, so a sprite mod draws its own way
   if Engine.generation() >= 4 then
@@ -92,7 +123,8 @@ return function(mod)
     local Adapter = loadSibling(mod, four and "src/gen4.lua" or "src/gen5.lua")
     local World, Wide = four and loadSibling(mod, "src/gen4world.lua") or nil, loadSibling(mod, "src/gen4wide.lua")
     if Engine.generation() <= 5 and Adapter and Wide and (World or not four) then
-      local ds = Adapter.new({ World = World, Wide = Wide, log = mod.log, option = function(key, default)
+      local ds = Adapter.new({ World = World, Wide = Wide, log = mod.log,
+        Size = four and loadSibling(mod, "src/gen4size.lua") or nil, height = four and heightOf4(mod) or nil, option = function(key, default)
         local ok, v = pcall(function() return mod.options:get(key) end)
         if ok and v ~= nil then return v end
         return default

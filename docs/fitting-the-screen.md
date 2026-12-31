@@ -14,6 +14,10 @@ never cut off by the top or the sides of the screen.
 Sometimes a Pokémon still won't fit, say when a head is flung high in its animation. Then the
 camera pulls back just enough to show it in full, and eases back in once it's done.
 
+In Black and White, big Pokémon such as Serperior lose their heads off the top of the screen while
+you pick a move. With Battle Fit on they're drawn just small enough to show whole; every other
+Pokémon keeps the game's size.
+
 ## Moves in full
 
 When the camera pulls back, a move's effects, backgrounds and waves reach the edges of your

@@ -2,6 +2,8 @@
 -- move and the field again, as pictures in SHOT_DIR, with frame times in driver.log. Set
 --   HG_AT     map,x,z[,how] places joined by ; (0,0: the map's middle, how w: its first door,
 --             surf: on the water, t68: against trainer 68)
+--   HG_FILM=n   a picture each n frames of the send-out and of what a move does   HG_FAINT=1 the foe at 1 HP
+--   HG_MON, HG_SIZE   the player's species, 3D Sizing's choice
 --   HG_MOVE, HG_FOE   the move used and the foe's species     HG_OFF=1   Battle Scene CLASSIC
 --   HG_HI=1   High Res Models    HG_DUAL=1   both screens     HG_OPEN    pictures of the opening
 --   HG_NOFILL=1   Fill Screen off    HG_W, HG_H   the window
@@ -24,7 +26,7 @@ return function(game)
       for _=1,5 do frame(); if got then break end end end
     local id="gen3-hd-sprites"
     L.modOptions=L.modOptions or {}; L.modOptions[id]=L.modOptions[id] or {}; L.modOptions[id].fill_screen=env("HG_NOFILL")==nil; L.modOptions[id].battle_scene=env("HG_OFF") and "classic" or "overworld"
-    L.events:emit("mod.options_changed",{mod=id,key="battle_scene",value="overworld"})
+    L.modOptions[id].scene_sizes=env("HG_SIZE") or "medium"; L.events:emit("mod.options_changed",{mod=id,key="battle_scene",value="overworld"})
     game.options.highResModels=env("HG_HI")~=nil; game.options.dualScreen=env("HG_DUAL")~=nil; game:applyOptions(game.options)
     local Profile=require("src.core.game4.Profile"); local Roster=require("src.core.game4.battle.Roster")
     game.title=nil
@@ -38,7 +40,7 @@ return function(game)
     local p=Profile.new(0,"Ethan"); Profile.prepare(p)
     p.map,p.x,p.z,p.dir,p.starter=tonumber(m),tonumber(x),tonumber(z),"up",155
     if how=="surf" then p.travel="surf" end
-    p.party={{species=157,level=60,moves={tonumber(env("HG_MOVE") or 33),52},pid=0,ot="Ethan",otId=p.trainerId},{species=130,level=60,moves={57},pid=0,ot="Ethan",otId=p.trainerId}}
+    p.party={{species=tonumber(env("HG_MON") or 157),level=60,moves={tonumber(env("HG_MOVE") or 33),52},pid=0,ot="Ethan",otId=p.trainerId},{species=130,level=60,moves={57},pid=0,ot="Ethan",otId=p.trainerId}}
     Roster.prepare(game.cart,p); game.player=p; game:place(); game.fade,game.areaTimer=nil,0
     if game.events then game.events.thread=nil end
     local worst,at0=0
@@ -47,23 +49,27 @@ return function(game)
     if how:match("^t%d") then game:challenge("trainer",tonumber(how:sub(2)),function() end)
     else game:startBattle(tonumber(env("HG_FOE") or 19),30) end
     local b=game.battle; if not b then log("no battle") else
+    local film,filmed=tonumber(env("HG_FILM") or 0),0
     local slow={}; local k,seen=0,false; local nextShot=0
     for i=1,5000 do local t=love.timer.getTime(); frame(); local d=(love.timer.getTime()-t)*1000
       if d>14 then slow[#slow+1]=("%d:%.0f"):format(i,d) end
       if not b.transition and not seen then seen=i; nextShot=i end
       if seen and i>=nextShot and k<(tonumber(env("HG_OPEN") or 3)) then k=k+1; shot("open"); nextShot=i+45 end
       if b.phase=="choose" and not b.resume and not b.anim and not b.transition then break end
+      if film>0 and i%film==0 and b.anim and b.anim.kind=="send" and filmed<14 then filmed=filmed+1; shot("send") end
       if i%20==0 and not b.anim then game:keypressed("z"); game:keyreleased("z") end end
     local hd=ex._core and ex._core(); if hd and hd.ds then log("spot",hd.ds.stats.spot,"drawn",hd.ds.stats.drawn,"err",hd.ds.stats.error) end
     log("opened; slow frames",table.concat(slow," "))
     for _=1,40 do frame() end
     if not game.dualScreen then b.menu="command"; for _=1,3 do frame() end; shot("menu"); b.menu="field" end; for _=1,3 do frame() end; shot("rest")
     local t=love.timer.getTime(); for _=1,60 do frame() end log("rest frame ms",(love.timer.getTime()-t)/60*1000)
-    local s=0; b:_act(b.ally.moves[1])
+    if env("HG_FAINT") then b.foe.hp=1 end
+    filmed=0; local s=0; b:_act(b.ally.moves[1])
     local worst=0
     for i=1,2500 do local t=love.timer.getTime(); frame(); local d=(love.timer.getTime()-t)*1000; if d>worst then worst=d end; local a=b.anim
       if a and a.kind=="move" and s<4 and a.frame>=4+s*(tonumber(env("HG_STEP") or 9)) then s=s+1; shot("move") end
       if game.battle~=b then break end
+      if film>0 and i%film==0 and a and filmed<24 and (a.kind=="move" and next(a.bars or {}) or a.kind=="capture") then filmed=filmed+1; shot("film") end
       if s==4 and b.phase=="choose" and not a then break end
       if i%20==0 and not a then game:keypressed("z"); game:keyreleased("z") end end
     log("move shots",s,"worst ms",worst); if game.battle==b then shot("after") end end

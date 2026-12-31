@@ -32,8 +32,12 @@ These games' own world is already in 3D, so their battles need no other mod: set
 - Dark caves, the Ecruteak Gym and the few places with no room for two Pokémon keep the game's own
   backgrounds.
 - The Pokémon are the game's own, or your sprite mod's (such as WoobleSpritePack's) if it covers
-  these games, at the size the game or that mod gives them. 3D Sizing, the Battle Camera and the rest of this page
-  are about the Gen 3 games.
+  these games.
+- They stand at their real sizes, with the same **3D Sizing** choices as the Gen 3 games: a Wailord
+  towers over a Pikachu. The camera stays put here, so on Medium the biggest are scaled down to about
+  2.3 m, and Accurate shrinks them only as far as the screen needs. Double battles keep the usual sizes.
+
+The Battle Camera and the rest of this page are about the Gen 3 games.
 
 ## Where battles happen 🗺️
 

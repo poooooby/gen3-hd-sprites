@@ -73,7 +73,8 @@ right stick, a right-mouse drag or a finger dragged across a touch screen moves 
 the battle, and the left stick, the mouse wheel or a pinch zooms.
 
 HeartGold and SoulSilver are already in 3D, so their battles need no other mod: set **Battle Scene** to
-**3D** and they take place on the route, in the town or in the cave you're in, moves and all.
+**3D** and they take place on the route, in the town or in the cave you're in, moves and all, with the
+Pokémon at their real sizes there too.
 
 Without a 3D overworld mod, Gen 3 battles keep the game's own backgrounds, sharp and fitted to your
 screen as ever.
