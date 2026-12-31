@@ -213,12 +213,25 @@ local function advance(e, till)
   elseif coroutine.status(e.co) == "dead" then e.list, e.reach, e.co = list, reach, nil end
 end
 
---- Dark caves, and the gym of black fog: a battle there keeps the game's own backdrop.
+--- The gym of black fog, whose path over the pit is its secret: a battle there keeps the game's own
+--- backdrop.
 function World.dark(game, map)
-  local okW, Weather = pcall(require, "src.core.game4.field.Weather")
-  if okW and Weather.dark and Weather.dark(game.world:weather(map)) then return true end
   local okE, Gym = pcall(require, "src.core.game4.EcruteakGym")
   return okE and Gym.map == map
+end
+
+--- A cave that needs Flash is black but for a circle round the player, who isn't in the battle's
+--- picture: it is drawn as if it needed none. Runs draw(shade): the light it is seen in, dim until
+--- Flash was used.
+World.DIM = { 0.62, 0.64, 0.74 }
+function World.lit(game, map, draw)
+  local ok, Weather = pcall(require, "src.core.game4.field.Weather")
+  local dark = ok and type(Weather) == "table" and Weather.dark
+  if type(dark) ~= "function" or not dark(game.world:weather(map)) then return draw(nil) end
+  Weather.dark = function() return false end
+  local okD, err = pcall(draw, not (game.player.flags and game.player.flags["2419"]) and World.DIM or nil)
+  Weather.dark = dark
+  if not okD then error(err, 0) end
 end
 
 -- the engine outlines its models, and with them the picture's own edge, a line where it is mirrored:
@@ -226,7 +239,7 @@ end
 local INSIDE = [[
   uniform vec2 rim;
   vec4 effect(vec4 color, Image tex, vec2 uv, vec2 px) {
-    return vec4(Texel(tex, clamp(uv, rim, 1.0 - rim)).rgb, 1.0);
+    return vec4(Texel(tex, clamp(uv, rim, 1.0 - rim)).rgb * color.rgb, 1.0);
   }
 ]]
 
@@ -348,7 +361,7 @@ function World:draw(game, spot, host)
   local fieldHost = game.fieldHost
   local ox, oy = (w - 512) / 4, (h - 384) / 4
   G.push("all")
-  local ok, err = pcall(function()
+  local ok, err = pcall(World.lit, game, game.player.map, function(shade)
     G.reset()
     G.setCanvas({ self.view, depthstencil = (host or game).depth })
     G.clear(0, 0, 0, 1, 0, 1)
@@ -365,7 +378,11 @@ function World:draw(game, spot, host)
     else draw() end
     -- (past its edges the picture goes on mirrored: a move that shakes the backdrop shows no gap)
     self.sheet = self.Wide.sheet(G, self.sheet, { ox = ox, oy = oy, dpi = 2 * dpi, shader = self.inside,
-      x0 = -ox, y0 = -oy, x1 = 256 + ox, y1 = 192 + oy }, function() G.draw(self.view, -ox, -oy, 0, 0.5, 0.5) end)
+      x0 = -ox, y0 = -oy, x1 = 256 + ox, y1 = 192 + oy }, function()
+      if shade then G.setColor(shade) end
+      G.draw(self.view, -ox, -oy, 0, 0.5, 0.5)
+      G.setColor(1, 1, 1)
+    end)
   end)
   G.pop()
   game.fieldHost = fieldHost

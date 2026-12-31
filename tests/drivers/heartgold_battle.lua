@@ -3,6 +3,7 @@
 --   HG_AT     map,x,z[,how] places joined by ; (0,0: the map's middle, how w: its first door,
 --             surf: on the water, t68: against trainer 68)
 --   HG_FILM=n   a picture each n frames of the send-out and of what a move does   HG_FAINT=1 the foe at 1 HP
+--   HG_FLASH=1   a dark cave lit with Flash
 --   HG_MON, HG_SIZE   the player's species, 3D Sizing's choice
 --   HG_MOVE, HG_FOE   the move used and the foe's species     HG_OFF=1   Battle Scene CLASSIC
 --   HG_HI=1   High Res Models    HG_DUAL=1   both screens     HG_OPEN    pictures of the opening
@@ -39,6 +40,7 @@ return function(game)
     end
     local p=Profile.new(0,"Ethan"); Profile.prepare(p)
     p.map,p.x,p.z,p.dir,p.starter=tonumber(m),tonumber(x),tonumber(z),"up",155
+    if env("HG_FLASH") then p.flags=p.flags or {}; p.flags["2419"]=true end
     if how=="surf" then p.travel="surf" end
     p.party={{species=tonumber(env("HG_MON") or 157),level=60,moves={tonumber(env("HG_MOVE") or 33),52},pid=0,ot="Ethan",otId=p.trainerId},{species=130,level=60,moves={57},pid=0,ot="Ethan",otId=p.trainerId}}
     Roster.prepare(game.cart,p); game.player=p; game:place(); game.fade,game.areaTimer=nil,0

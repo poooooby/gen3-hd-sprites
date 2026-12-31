@@ -29,8 +29,9 @@ These games' own world is already in 3D, so their battles need no other mod: set
 - Moves play right in that world. Its colours dim, flash and shake with them, and a move with a
   backdrop of its own, like Psychic, still shows it.
 - With the game's **High Res Models** on, the battle's world is drawn just as finely.
-- Dark caves, the Ecruteak Gym and the few places with no room for two Pokémon keep the game's own
-  backgrounds.
+- In a dark cave such as Rock Tunnel, the battle shows the cave around you in a dim light, and at its
+  full brightness once you've used Flash.
+- The Ecruteak Gym and the few places with no room for two Pokémon keep the game's own backgrounds.
 - The Pokémon are the game's own, or your sprite mod's (such as WoobleSpritePack's) if it covers
   these games.
 - They stand at their real sizes, with the same **3D Sizing** choices as the Gen 3 games: a Wailord

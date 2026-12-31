@@ -260,6 +260,26 @@ check(not laid, "Fill Screen off: 4:3")
 A.remove()
 check(View.draw == view, "removed")
 
+-- a cave that needs Flash: lit while the battle's world is drawn, dim until Flash was used
+do
+  local Weather = { dark = function(kind) return kind == 11 end }
+  local own, kept = Weather.dark, package.loaded["src.core.game4.field.Weather"]
+  package.loaded["src.core.game4.field.Weather"] = Weather
+  local kind, seen, shade = 11, nil, nil
+  local cave = { world = { weather = function() return kind end }, player = { flags = {} } }
+  local function draw(s) seen, shade = Weather.dark(11), s end
+  World.lit(cave, 1, draw)
+  check(seen == false and shade == World.DIM and Weather.dark == own, "a dark cave: drawn lit, dim, and dark again after")
+  cave.player.flags["2419"] = true
+  World.lit(cave, 1, draw)
+  check(seen == false and shade == nil, "...as it is once Flash has lit it")
+  check(not pcall(World.lit, cave, 1, function() error("no") end) and Weather.dark == own, "...dark again after an error")
+  kind = 0
+  World.lit(cave, 1, draw)
+  check(seen == true and shade == nil, "...any other map left alone")
+  package.loaded["src.core.game4.field.Weather"] = kept
+end
+
 -- Black and White
 local Gen5 = dofile("src/gen5.lua")
 local calls = {}
