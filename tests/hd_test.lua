@@ -2930,6 +2930,42 @@ do
   check(blits[#blits].bx == nil, "Fill Screen off: as the game draws it")
 end
 
+-- Red's battle: its HP boxes and text, drawn on a sheet of their own, go over the filled scene at the
+-- UI's scale. That sheet is a canvas: it is no picture covering the whole screen, whichever LOVE made it
+-- (11 tells a canvas by its type, 12 by isCanvas), and a picture of its size is
+do
+  local function sheet(methods)
+    local u = newproxy(true)
+    local m = { getWidth = function() return 240 end, getHeight = function() return 160 end }
+    for k, v in pairs(methods) do m[k] = v end
+    getmetatable(u).__index = m
+    return u
+  end
+  local function is(name) return function(_, t) return t == name end end
+  local function says(v) return function() return v end end
+  local function covers(image)
+    local G = fakeGraphics()
+    local hd = HD.new(G)
+    hd.install()
+    hd.fit.enabled, hd.fit.fill = true, true
+    local base = canvas("ui", 240, 160)
+    G.setCanvas(base)
+    hd.beginPass("battle", base)
+    hd.backdrop(canvas("wall", 256, 160), 0, 0)
+    hd.seam("ui")
+    G.draw(image, 0, 0)
+    local screen = false
+    for _, item in ipairs(hd.cur.items) do screen = screen or item.screen == true end
+    hd.endPass()
+    hd.endFrame()
+    return screen
+  end
+  check(not covers(sheet({ typeOf = is("Canvas") })), "LOVE 11: the battle's UI sheet is not a whole-screen picture")
+  check(not covers(sheet({ typeOf = is("Texture"), isCanvas = says(true) })), "LOVE 12 (iPhone): neither is it there")
+  check(covers(sheet({ typeOf = is("Image") })), "LOVE 11: a picture over the whole screen covers it")
+  check(covers(sheet({ typeOf = is("Texture"), isCanvas = says(false) })), "LOVE 12 (iPhone): and there")
+end
+
 -- a double battle's layout: its HP boxes, from setDouble
 do
   local G = fakeGraphics()

@@ -84,6 +84,13 @@ local function isQuad(v)
   return type(v) == "userdata" or (type(v) == "table" and type(v.getViewport) == "function")
 end
 
+-- Is this image a canvas? (LOVE 12, the iPhone app's, has one type for images and canvases, "Texture",
+-- and tells them apart by isCanvas; LOVE 11 has a type for each)
+local function isCanvas(image)
+  if image.isCanvas then return image:isCanvas() end
+  return image.typeOf ~= nil and image:typeOf("Canvas")
+end
+
 --- G: the graphics table to wrap (love.graphics). opts.log: optional logger.
 function HD.new(G, opts)
   opts = opts or {}
@@ -707,7 +714,7 @@ function HD.new(G, opts)
 
   local function drawCoversScene(image, a, b, c, d, e, f, g, h, bottom)
     -- a canvas drawn over the scene is an effect drawn in scene coordinates: it zooms
-    if type(image) == "userdata" and image.typeOf and image:typeOf("Canvas") then return false end
+    if type(image) == "userdata" and isCanvas(image) then return false end
     local x, y, w, hh = drawRect(image, a, b, c, d, e, f, g, h)
     if not x then return false end
     return coversScene(x, y, w, hh, bottom)
@@ -1736,7 +1743,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     if not (real.newQuad and isQuad(a) and (t == "userdata" or t == "table") and image.getWrap and image.getWidth) then
       return nil
     end
-    if image.typeOf and image:typeOf("Canvas") then return nil end
+    if isCanvas(image) then return nil end
     if image:getWrap() ~= "repeat" then return nil end
     if (d or 0) ~= 0 or (e or 1) <= 0 or (f or e or 1) <= 0 then return nil end
     local x, y, w, hh = drawRect(image, a, b, c, d, e, f, g, h)
@@ -1810,7 +1817,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   local function rowTile(image, a, b, c, d, e, f, g, h)
     if not isQuad(a) or (d or 0) ~= 0 or (e or 1) <= 0 or (f or e or 1) <= 0 then return end
     local ty = type(image)
-    if not (ty == "userdata" or ty == "table") or (image.typeOf and image:typeOf("Canvas")) then return end
+    if not (ty == "userdata" or ty == "table") or isCanvas(image) then return end
     local x, y, w, hh = drawRect(image, a, b, c, d, e, f, g, h)
     if not x or w < rowMin then return end
     local x0, y0 = real.transformPoint(x, y)
@@ -1998,7 +2005,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local cur = self.cur
     if (cur.freeN or 0) >= freeMax then return false end
     local ty = type(image)
-    if not (ty == "userdata" or ty == "table") or (image.typeOf and image:typeOf("Canvas")) then return false end
+    if not (ty == "userdata" or ty == "table") or isCanvas(image) then return false end
     local x0, y0, x1, y1 = freeBounds(image, a, ...)
     if not x0 then return false end
     -- partly on the canvas, partly off it; or, drawn by a move's animation (hd.inAnim), wholly
@@ -2036,7 +2043,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     if fe <= 1.001 and fp <= 1.001 then return nil end
     if self.tags[image] then return nil end
     local ty = type(image)
-    if not (ty == "userdata" or ty == "table") or (image.typeOf and image:typeOf("Canvas")) then return nil end
+    if not (ty == "userdata" or ty == "table") or isCanvas(image) then return nil end
     local x0, y0, x1, y1 = freeBounds(image, ...)
     if not x0 then return nil end
     local big = fit.fxBig or 0.6
@@ -2167,7 +2174,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         local x, y, w, h = drawRect(image, ...)
         rx0, ry0, rx1, ry1 = canvasRect(real, x, y, w, h)
         rected = true
-        if x and not (type(image) == "userdata" and image.typeOf and image:typeOf("Canvas")) then
+        if x and not (type(image) == "userdata" and isCanvas(image)) then
           uiScreen = coversScene(rx0, ry0, rx1, ry1, cur.h, true)
         end
         noteUICover(uiScreen)

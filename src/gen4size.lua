@@ -15,6 +15,12 @@ local min, max, exp = math.min, math.max, math.exp
 local Size = {}
 Size.__index = Size
 
+-- (as src/hd.lua's: LOVE 12 tells a canvas by isCanvas, LOVE 11 by its type)
+local function isCanvas(image)
+  if image.isCanvas then return image:isCanvas() end
+  return image:typeOf("Canvas")
+end
+
 Size.HEAD = 2                 -- rows kept free over a head
 Size.OWN_ROWS = 1.25          -- a game's own back is cut off at the text box: its body over its rows
 -- by side: the row it is scaled about (the text box's top; the ground), the pixels a metre takes at
@@ -92,7 +98,7 @@ function Size:of(battle, mon)
     local image = P.get(battle.cart, look, back, 1, body.female, Shiny.of(battle.player, mon), "battle", mon)
     art = image and Size.measure(self.G, function() self.G.draw(image, 40, 40, 0, 1, 1, 40, 40) end) or false
     -- (one of the game's own, by its being the plain picture)
-    if art and back and art.rows > 0 and image.typeOf and not image:typeOf("Canvas") then
+    if art and back and art.rows > 0 and image.typeOf and not isCanvas(image) then
       art.rows = art.rows * Size.OWN_ROWS
     end
     self.arts[key] = art
